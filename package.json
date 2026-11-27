@@ -2,8 +2,11 @@
   "name": "cham-trac-nghiem",
   "private": true,
   "type": "module",
-  "engines": { "node": ">=20" },
+  "engines": {
+    "node": ">=20"
+  },
   "dependencies": {
-    "@vercel/blob": "^2.0.0"
+    "@vercel/blob": "^2.0.0",
+    "redis": "^4.7.0"
   }
 }

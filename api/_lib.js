@@ -28,11 +28,24 @@ function mockCmd([c, k, ...a]) {
 export async function redis(...cmd) {
   cmd = cmd.map(x => typeof x === 'number' ? String(x) : x);
   if (MOCK) return mockCmd(cmd);
+  if ((!RURL || !RTOK) && process.env.REDIS_URL) return tcpCmd(cmd);   // Redis Cloud (kết nối redis://)
   if (!RURL || !RTOK) throw httpErr(503, 'Máy chủ chưa kết nối kho dữ liệu (Redis). Vào Vercel → Storage để kết nối.');
   const r = await fetch(RURL, { method: 'POST', headers: { Authorization: 'Bearer ' + RTOK }, body: JSON.stringify(cmd) });
   const j = await r.json();
   if (j.error) throw new Error('Redis: ' + j.error);
   return j.result;
+}
+
+async function tcpCmd(cmd) {
+  let c = globalThis.__redisTcp;
+  if (!c) {
+    const { createClient } = await import('redis');
+    c = createClient({ url: process.env.REDIS_URL, socket: { connectTimeout: 8000, reconnectStrategy: n => n > 2 ? new Error('Không kết nối được Redis') : 300 } });
+    c.on('error', () => { });
+    globalThis.__redisTcp = c;
+  }
+  if (!c.isOpen) await c.connect();
+  return c.sendCommand(cmd);
 }
 
 // ---------- Ảnh (Vercel Blob) ----------
@@ -84,7 +97,7 @@ export const isAdmin = email => !!process.env.ADMIN_EMAIL && normEmail(email) ==
 export async function readBody(req) {
   if (req.body !== undefined && req.body !== null && typeof req.body === 'object' && !Buffer.isBuffer(req.body)) return req.body;
   if (typeof req.body === 'string') return JSON.parse(req.body || '{}');
-  const chunks = []; for await (const c of req) chunks.push(c);
+  const chunks = []; for await (const c of req) chunks.push(typeof c === 'string' ? Buffer.from(c) : c);
   const s = Buffer.concat(chunks).toString('utf8');
   return s ? JSON.parse(s) : {};
 }
