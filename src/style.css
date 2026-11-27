@@ -24,7 +24,7 @@ header.top .chip{background:#ffffff26;color:#fff}
 .btn.danger{color:var(--bad);border-color:#f5c2c2}
 .btn.sm{padding:6px 10px;min-height:32px;font-size:13px;border-radius:9px}
 .btn.full{width:100%}
-input[type=text],input[type=number],input[type=search],select,textarea{border:1px solid var(--line);border-radius:10px;padding:9px 11px;background:#fff;width:100%;outline:none}
+input[type=text],input[type=password],input[type=email],input[type=number],input[type=search],select,textarea{border:1px solid var(--line);border-radius:10px;padding:9px 11px;background:#fff;width:100%;outline:none}
 input:focus,select:focus,textarea:focus{border-color:var(--pri2);box-shadow:0 0 0 3px #2f6fe022}
 textarea{min-height:90px;resize:vertical}
 label.f{display:block;font-size:13px;color:var(--mute);margin:8px 0 4px}
@@ -108,3 +108,10 @@ table.mini td,table.mini th{border-bottom:1px solid var(--line);padding:5px 4px;
   #printArea .pg{width:210mm;height:297mm;page-break-after:always;overflow:hidden}
   #printArea svg{width:210mm;height:297mm;display:block}
 }
+.pw{position:relative}
+.pw input{padding-right:46px}
+.pw .eye{position:absolute;right:4px;top:50%;transform:translateY(-50%);border:0;background:none;color:#667085;width:40px;height:40px;display:grid;place-items:center;cursor:pointer;border-radius:8px}
+.pw .eye:hover{color:var(--pri);background:#eef3ff}
+button.userchip{border:0;cursor:pointer;font:inherit;font-size:12.5px;font-weight:700;max-width:140px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+header.top .sub{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:52vw}
+a{color:var(--pri2)}

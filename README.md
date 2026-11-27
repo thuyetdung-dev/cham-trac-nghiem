@@ -5,7 +5,7 @@ App web chấm phiếu trắc nghiệm bằng camera hoặc ảnh chụp. Dùng 
 - Phần II: 4 câu Đúng/Sai, mỗi câu 4 ý
 - Phần III: 6 câu trả lời ngắn
 
-App chạy hoàn toàn trên trình duyệt của điện thoại hoặc máy tính. Ảnh và điểm **không gửi lên mạng**.
+Việc nhận diện phiếu chạy ngay trên điện thoại hoặc máy tính. Khi đăng nhập, dữ liệu được lưu vào tài khoản để dùng chung giữa các máy.
 
 ## Các tệp trong thư mục
 
@@ -54,9 +54,28 @@ Lần sau muốn cập nhật app, chỉ cần tải tệp `index.html` mới l�
   - tô từ cột trái sang, ví dụ −1,5 tô là `− 1 , 5`.
 - Không viết, gạch hay làm bẩn 6 ô vuông đen. Không gấp phiếu qua vùng tô.
 
+## Tài khoản và đồng bộ
+
+App có đăng nhập để dùng chung dữ liệu giữa máy tính và điện thoại: soạn đáp án trên máy tính, chụp bài trên điện thoại. Đợt chấm, đáp án, danh sách, ảnh phiếu và điểm được lưu trong tài khoản.
+
+**Cài đặt một lần trên Vercel** (project `cham-trac-nghiem`):
+1. **Storage → Create Database → Upstash (Redis)**: chọn gói Free, rồi Connect vào project.
+2. **Storage → Create Database → Blob**: Connect vào project. Đây là kho ảnh phiếu.
+3. **Settings → Environment Variables**:
+   - `MA_MOI`: mã mời do tổ trưởng đặt. Giáo viên phải nhập đúng mã này mới đăng ký được.
+   - `ADMIN_EMAIL`: email của tài khoản quản trị, dùng để đặt lại mật khẩu cho giáo viên.
+4. Vào **Deployments**, bấm **Redeploy** để app nhận cài đặt mới.
+
+**Giáo viên dùng:**
+- Bấm **Đăng ký**, nhập họ tên, email, mật khẩu và mã mời. Bấm nút 👁 để xem lại mật khẩu vừa gõ.
+- Quên mật khẩu thì nhắn tổ trưởng. Tổ trưởng vào **👤 → Tài khoản → Quản trị** để đặt lại.
+- Dữ liệu cũ đã chấm trên máy (khi chưa đăng nhập) được tự chuyển vào tài khoản ở lần đăng nhập đầu tiên.
+- Ảnh được nhận diện ngay trên máy. Lúc mất mạng vẫn chấm bình thường; có mạng lại thì app tự gửi lên.
+- Ai không muốn đăng nhập thì bấm **Dùng không cần đăng nhập**: dữ liệu chỉ lưu trên máy đó.
+
 ## Dữ liệu
 
-Đáp án, danh sách và kết quả được lưu trong trình duyệt của máy đang dùng (IndexedDB). Vì vậy:
+Khi **không đăng nhập**, đáp án, danh sách và kết quả chỉ lưu trong trình duyệt của máy đang dùng (IndexedDB). Vì vậy:
 - Đừng xoá dữ liệu duyệt web.
 - Nhớ xuất Excel sau mỗi đợt chấm.
 - Đổi sang máy khác thì cần nhập lại đáp án.
