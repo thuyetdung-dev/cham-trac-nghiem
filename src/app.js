@@ -70,7 +70,7 @@
     schedulePush();
     return saved;
   };
-  const APP_BUILD = 'v22';
+  const APP_BUILD = 'v23';
   const B = () => S.batches.find(b => b.id === S.cur);
   // ---- nhắc tải bảng điểm / ảnh phiếu sau mỗi phòng thi (ghi nhận trên từng thiết bị) ----
   const expKey = id => 'tn_exp_' + id, lastKey = id => 'tn_last_' + id;
@@ -108,6 +108,11 @@
     const hits = Object.keys(b.keys).filter(c => /^[0-9]+$/.test(c) && Number(c) === Number(m));
     if (hits.length === 1) return { k: b.keys[hits[0]], code: hits[0] };
     return null;
+  }
+  function keyMax(b) {
+    const cfg = b.cfg, k = Object.values(b.keys)[0];
+    if (!k) return 12 * cfg.pts1 + 4 * cfg.pts2 + 6 * cfg.pts3;
+    return k.p1.filter(Boolean).length * cfg.pts1 + k.p2.filter(r => r.some(Boolean)).length * cfg.pts2 + k.p3.filter(v => String(v).trim()).length * cfg.pts3;
   }
   function missingP2(k) {
     return Array.from({ length: 4 }, (_, q) => {
@@ -1158,7 +1163,7 @@
       <div><label class="f">Phần I / câu</label><input type="number" step="0.05" min="0" data-cfg="pts1" value="${cfg.pts1}"></div>
       <div><label class="f">Phần II / câu</label><input type="number" step="0.05" min="0" data-cfg="pts2" value="${cfg.pts2}"></div>
       <div><label class="f">Phần III / câu</label><input type="number" step="0.05" min="0" data-cfg="pts3" value="${cfg.pts3}"></div></div>
-      <div class="mute" style="margin-top:6px">Tổng tối đa: <b>${fmt(12 * cfg.pts1 + 4 * cfg.pts2 + 6 * cfg.pts3)}</b></div>
+      <div class="mute" style="margin-top:6px">Tổng tối đa phần trắc nghiệm: <b>${fmt(keyMax(b))}</b>${codes.length ? ' (theo các câu đã nhập đáp án)' : ''}</div>
       <label class="f">Cách tính Phần II</label><select data-cfg="p2mode">
         <option value="qc" ${cfg.p2mode === 'qc' ? 'selected' : ''}>Theo quy chế: đúng 1 ý 10%, 2 ý 25%, 3 ý 50%, 4 ý 100%</option>
         <option value="even" ${cfg.p2mode === 'even' ? 'selected' : ''}>Chia đều: mỗi ý đúng 1/4 điểm câu</option></select>
@@ -1802,12 +1807,13 @@
       <label class="f">Kiểu trang</label>
       <label class="toggle"><input type="radio" name="prMode" value="phach" checked> 1 phiếu/A4 <b>có đầu phách</b> (rọc phách trước khi chấm), phần trắc nghiệm</label>
       <label class="toggle" style="margin-top:6px;margin-left:26px"><input type="checkbox" id="prBack" checked> Kèm trang tự luận riêng (có phách riêng; in mặt sau hoặc tờ rời đều được)</label>
+      <label class="toggle" style="margin-top:6px"><input type="radio" name="prMode" value="phach4"> <b>Mẫu 12 · 4 · 4 + tự luận 2 câu</b>, có đầu phách (Phần 1: 3,0đ · Phần 2: 4,0đ · Phần 3: 4 câu 2,0đ · Phần 4: 2 câu 1,0đ)</label>
       <label class="toggle" style="margin-top:6px"><input type="radio" name="prMode" value="single"> 1 phiếu/A4, không phách, nửa dưới kẻ dòng tự luận</label>
       <label class="toggle" style="margin-top:6px"><input type="radio" name="prMode" value="double"> 2 phiếu/A4 (cắt đôi) – chỉ trắc nghiệm, tiết kiệm giấy</label>
       <div class="mute" style="margin-top:8px">Bấm nút dưới → chọn máy in, hoặc chọn “Lưu dưới dạng PDF” rồi photo. In màu hay đen trắng, phóng to/thu nhỏ đều được – chỉ cần không cắt mất 6 ô vuông đen.</div>
       <button class="btn pri full" id="prGo" style="margin-top:10px">🖨 In / Lưu PDF</button>
       <h3>Xem trước</h3><div id="prPrev" style="background:#fff;border:1px solid var(--line);border-radius:10px;overflow:hidden"></div></div>`, (mb) => {
-      const pages = (school) => { const mode = mb.querySelector('input[name=prMode]:checked').value; const back = mode === 'phach' && mb.querySelector('#prBack').checked; mb.querySelector('#prBack').disabled = mode !== 'phach'; return [mode].concat(back ? ['back'] : []).map(m => L.pageSVG(m, { school })); };
+      const pages = (school) => { const mode = mb.querySelector('input[name=prMode]:checked').value; const ph = mode === 'phach' || mode === 'phach4', back = ph && mb.querySelector('#prBack').checked; mb.querySelector('#prBack').disabled = !ph; return [mode].concat(back ? [mode === 'phach4' ? 'back4' : 'back'] : []).map(m => L.pageSVG(m, { school })); };
       const prev = () => { mb.querySelector('#prPrev').innerHTML = pages(mb.querySelector('#prSchool').value).map(s => s.replace('width="210mm" height="297mm"', 'width="100%"')).join('<div style="border-top:2px dashed var(--line)"></div>'); };
       prev();
       mb.addEventListener('input', prev); mb.addEventListener('change', prev);

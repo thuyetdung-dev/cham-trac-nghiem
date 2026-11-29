@@ -12,6 +12,7 @@ Việc nhận diện phiếu chạy ngay trên điện thoại hoặc máy tính
 | Tệp | Dùng để |
 |---|---|
 | `index.html` | Toàn bộ app, chỉ cần một tệp này để chạy |
+| `Phieu_TN_12-4-4_tu_luan_2cau_co_phach.pdf` | Mẫu **12 · 4 · 4 + tự luận 2 câu** có đầu phách: Phần 1 (3,0đ), Phần 2 (4,0đ), Phần 3 4 câu (2,0đ), Phần 4 tự luận 2 câu (1,0đ); trang 2 là phiếu tự luận Câu 1, Câu 2 |
 | `Phieu_TN_12-4-6_co_phach.pdf` | Phiếu in sẵn **có đầu phách** (2 trang): trang 1 là phách + phần tô trắc nghiệm; trang 2 là phiếu tự luận riêng, có phách riêng (in mặt sau hoặc tờ rời đều được) |
 | `Phieu_TN_12-4-6_co_tu_luan.pdf` | Phiếu in sẵn: 1 phiếu/A4, nửa dưới kẻ dòng cho phần tự luận |
 | `Phieu_TN_12-4-6_2phieu_A4.pdf` | Phiếu in sẵn: 2 phiếu/A4, cắt đôi (chỉ trắc nghiệm) |
