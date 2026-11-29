@@ -109,6 +109,23 @@ table.mini td,table.mini th{border-bottom:1px solid var(--line);padding:5px 4px;
   #printArea{display:block;position:absolute;left:0;top:0}
   #printArea .pg{width:210mm;height:297mm;page-break-after:always;overflow:hidden}
   #printArea svg{width:210mm;height:297mm;display:block}
+  body.printdoc{background:#fff!important}
+  body.printdoc>*:not(#printArea){display:none!important}
+  body.printdoc #printArea{position:static}
+  #printArea .doc{position:static;width:auto;color:#000;font-family:'Times New Roman',serif;font-size:12pt}
+  #printArea .doc .dh{display:flex;justify-content:space-between;font-size:11pt}
+  #printArea .doc h1{text-align:center;font-size:16pt;margin:10px 0 2px}
+  #printArea .doc h2{text-align:center;font-size:13pt;margin:0 0 6px;font-weight:600}
+  #printArea .doc .ds{text-align:center;font-size:11pt;margin-bottom:8px}
+  #printArea .doc table{width:100%;border-collapse:collapse}
+  #printArea .doc th,#printArea .doc td{border:1px solid #000;padding:3px 5px;text-align:center;font-size:11pt}
+  #printArea .doc th{background:#eee}
+  #printArea .doc td.l,#printArea .doc th.l{text-align:left}
+  #printArea .doc td.b{font-weight:700}
+  #printArea .doc thead{display:table-header-group}
+  #printArea .doc tr{page-break-inside:avoid}
+  #printArea .doc .sig{display:flex;justify-content:space-around;text-align:center;margin-top:18px;page-break-inside:avoid}
+  #printArea .doc .sig div{min-height:90px}
 }
 .pw{position:relative}
 .pw input{padding-right:46px}

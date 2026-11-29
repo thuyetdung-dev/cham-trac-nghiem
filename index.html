@@ -123,6 +123,23 @@ table.mini td,table.mini th{border-bottom:1px solid var(--line);padding:5px 4px;
   #printArea{display:block;position:absolute;left:0;top:0}
   #printArea .pg{width:210mm;height:297mm;page-break-after:always;overflow:hidden}
   #printArea svg{width:210mm;height:297mm;display:block}
+  body.printdoc{background:#fff!important}
+  body.printdoc>*:not(#printArea){display:none!important}
+  body.printdoc #printArea{position:static}
+  #printArea .doc{position:static;width:auto;color:#000;font-family:'Times New Roman',serif;font-size:12pt}
+  #printArea .doc .dh{display:flex;justify-content:space-between;font-size:11pt}
+  #printArea .doc h1{text-align:center;font-size:16pt;margin:10px 0 2px}
+  #printArea .doc h2{text-align:center;font-size:13pt;margin:0 0 6px;font-weight:600}
+  #printArea .doc .ds{text-align:center;font-size:11pt;margin-bottom:8px}
+  #printArea .doc table{width:100%;border-collapse:collapse}
+  #printArea .doc th,#printArea .doc td{border:1px solid #000;padding:3px 5px;text-align:center;font-size:11pt}
+  #printArea .doc th{background:#eee}
+  #printArea .doc td.l,#printArea .doc th.l{text-align:left}
+  #printArea .doc td.b{font-weight:700}
+  #printArea .doc thead{display:table-header-group}
+  #printArea .doc tr{page-break-inside:avoid}
+  #printArea .doc .sig{display:flex;justify-content:space-around;text-align:center;margin-top:18px;page-break-inside:avoid}
+  #printArea .doc .sig div{min-height:90px}
 }
 .pw{position:relative}
 .pw input{padding-right:46px}
@@ -762,6 +779,7 @@ a{color:var(--pri2)}
     schedulePush();
     return saved;
   };
+  const APP_BUILD = 'v16';
   const B = () => S.batches.find(b => b.id === S.cur);
 
   const emptyKey = () => ({ p1: Array(12).fill(''), p2: [0, 1, 2, 3].map(() => ['', '', '', '']), p3: Array(6).fill('') });
@@ -1434,7 +1452,7 @@ a{color:var(--pri2)}
     const u = CL.user;
     modal('Tài khoản', `<div class="card"><b style="font-size:16px">${esc(u.name)}</b><div class="mute">${esc(u.email)}${u.admin ? ' · quản trị' : ''}</div>
       <div class="mute" style="margin-top:6px" id="accSt">${statusHTML()}</div>
-      <div class="row" style="margin-top:10px"><button class="btn sm" id="accSync">⟳ Đồng bộ ngay</button><button class="btn sm danger" id="accOut">Đăng xuất</button></div></div>
+      <div class="mute" style="font-size:12px;margin-top:4px">Phiên bản app: ${APP_BUILD}</div><div class="row" style="margin-top:10px"><button class="btn sm" id="accSync">⟳ Đồng bộ ngay</button><button class="btn sm danger" id="accOut">Đăng xuất</button></div></div>
       <div class="card"><h3 style="margin-top:0">Đổi mật khẩu</h3>
       <label class="f">Mật khẩu hiện tại</label>${pwField('cpOld', 'Mật khẩu hiện tại', 'current-password')}
       <label class="f">Mật khẩu mới</label>${pwField('cpNew', 'Ít nhất 6 ký tự', 'new-password')}
@@ -1929,7 +1947,7 @@ a{color:var(--pri2)}
     const b = B();
     if (!RES.length) return `<div class="card"><h2>Ảnh phiếu đã chấm</h2><div class="mute">Đợt này chưa có bài nào.</div></div>`;
     const a = RES.slice().sort((x, y) => (+normSbd(x.sbd) || 1e12) - (+normSbd(y.sbd) || 1e12));
-    return `<div class="card"><h2>Ảnh phiếu đã chấm (${a.length})</h2>
+    return `<div class="card"><div class="row" style="align-items:center"><h2 style="margin:0;flex:1">Ảnh phiếu đã chấm (${a.length})</h2><button class="btn sm pri" data-act="zipmarked">⬇ Tải tất cả ảnh đã chấm</button></div>
       <div class="mute">Xếp theo số báo danh. Vòng <b style="color:#16a34a">xanh</b>: tô đúng · <b style="color:#dc2626">đỏ</b>: tô sai · <b style="color:#16a34a">xanh nét đứt</b>: đáp án đúng mà học sinh không tô. Chạm vào ảnh để xem lớn và sửa.</div>
       <div class="thumbs">${a.map(r => {
         const g = grade(r, b), s = studentOf(b, r.sbd);
@@ -1978,7 +1996,7 @@ a{color:var(--pri2)}
     let h = `<div class="card"><h2>Kết quả đã lưu</h2>${st}
       ${toReview ? `<div class="warnbox">Có <b>${toReview}</b> số báo danh cần xác nhận phiếu chính thức.</div>` : ''}
       ${nDup ? `<div class="warnbox" style="margin-top:8px">Có <b>${nDup}</b> bài bị chấm trùng (cùng một phiếu chấm nhiều lần). <button class="btn sm" data-act="dedupres" style="margin-left:6px">Xoá bài trùng</button></div>` : ''}
-      <div class="row" style="margin-top:10px"><button class="btn sm pri" data-act="exportres">⬇ Tải bảng điểm Excel</button><button class="btn sm" data-act="zipimg">🗂 Tải tất cả ảnh phiếu (ZIP)</button><button class="btn sm danger" data-act="clearres">Xoá tất cả</button></div></div>
+      <div class="row" style="margin-top:10px"><button class="btn sm pri" data-act="exportres">⬇ Tải bảng điểm Excel</button><button class="btn sm pri" data-act="printscores">📄 Tải bảng điểm PDF</button><button class="btn sm" data-act="zipimg">🗂 Tải tất cả ảnh phiếu (ZIP)</button><button class="btn sm danger" data-act="clearres">Xoá tất cả</button></div></div>
       <div class="card"><div class="row"><span class="mute">Sắp xếp:</span><select data-sort style="width:auto"><option value="new" ${resSort === 'new' ? 'selected' : ''}>Mới chấm trước</option><option value="sbd" ${resSort === 'sbd' ? 'selected' : ''}>Theo số báo danh</option><option value="score" ${resSort === 'score' ? 'selected' : ''}>Điểm cao trước</option></select></div>
       <div style="margin-top:6px">${sortedRes().map(r => {
         const g = grade(r, b), s = studentOf(b, r.sbd), group = groups.get(normSbd(r.sbd));
@@ -2104,6 +2122,17 @@ a{color:var(--pri2)}
   }
   function resultWorkbook(b, papers) {
     const wb = XLSX.utils.book_new(), groups = paperGroups(b, papers);
+    const summary = summaryRows(b, papers, groups);
+    const ws1 = XLSX.utils.aoa_to_sheet([[...SCORE_HEAD, 'Trạng thái'], ...summary]);
+    ws1['!cols'] = [{ wch: 5 }, { wch: 11 }, { wch: 24 }, { wch: 7 }, { wch: 7 }, { wch: 7 }, { wch: 7 }, { wch: 8 }, { wch: 10 }, { wch: 32 }];
+    XLSX.utils.book_append_sheet(wb, ws1, 'Bang diem');
+    const ws = XLSX.utils.aoa_to_sheet([RES_HEAD, ...papers.map((r, i) => resRow(r, b, i, groups.get(normSbd(r.sbd))))]);
+    ws['!cols'] = [{ wch: 5 }, { wch: 11 }, { wch: 24 }, { wch: 7 }, { wch: 7 }];
+    XLSX.utils.book_append_sheet(wb, ws, 'Chi tiet bai lam');
+    return wb;
+  }
+  // Mỗi số báo danh một dòng (lấy phiếu chính thức), dùng chung cho Excel và PDF
+  function summaryRows(b, papers, groups = paperGroups(b, papers)) {
     const summary = [];
     for (const group of groups.values()) {
       const paper = group.paper;
@@ -2118,13 +2147,68 @@ a{color:var(--pri2)}
       const status = scoreStatus(b, r);
       summary.push([...scoreRow(summary.length, r.sbd, undefined, r, null, status).slice(0, 9), status]);
     }
-    const ws1 = XLSX.utils.aoa_to_sheet([[...SCORE_HEAD, 'Trạng thái'], ...summary]);
-    ws1['!cols'] = [{ wch: 5 }, { wch: 11 }, { wch: 24 }, { wch: 7 }, { wch: 7 }, { wch: 7 }, { wch: 7 }, { wch: 8 }, { wch: 10 }, { wch: 32 }];
-    XLSX.utils.book_append_sheet(wb, ws1, 'Bang diem');
-    const ws = XLSX.utils.aoa_to_sheet([RES_HEAD, ...papers.map((r, i) => resRow(r, b, i, groups.get(normSbd(r.sbd))))]);
-    ws['!cols'] = [{ wch: 5 }, { wch: 11 }, { wch: 24 }, { wch: 7 }, { wch: 7 }];
-    XLSX.utils.book_append_sheet(wb, ws, 'Chi tiet bai lam');
-    return wb;
+    return summary;
+  }
+
+  // ---- Bảng điểm PDF: in ra hoặc chọn “Lưu dưới dạng PDF” ----
+  function printScores() {
+    const b = B(); if (!b) return;
+    const rows = summaryRows(b, RES.slice().sort(bySbd));
+    if (!rows.length) return toast('Đợt này chưa có bài nào');
+    const ok = rows.filter(r => r[8] !== '' && r[8] !== undefined && !r[9]);
+    const tot = ok.map(r => +r[8]), mx = Math.max(0, ...RES.map(r => grade(r, b).max));
+    const avg = tot.length ? tot.reduce((a, c) => a + c, 0) / tot.length : 0;
+    const v = x => x === '' || x === undefined || x === null ? '' : typeof x === 'number' ? fmt(x) : esc(String(x));
+    const anyStatus = rows.some(r => r[9]);
+    const html = `<div class="doc">
+      <div class="dh"><div>${esc(S.set.school || '')}</div><div>Ngày in: ${new Date().toLocaleDateString('vi-VN')}</div></div>
+      <h1>BẢNG ĐIỂM TRẮC NGHIỆM</h1><h2>${esc(b.name)}</h2>
+      <div class="ds">Số bài có điểm: <b>${ok.length}</b>${mx ? ` · Điểm tối đa phần trắc nghiệm: <b>${fmt(mx)}</b>` : ''}${tot.length ? ` · Trung bình: <b>${fmt(Math.round(avg * 100) / 100)}</b> · Cao nhất: <b>${fmt(Math.max(...tot))}</b> · Thấp nhất: <b>${fmt(Math.min(...tot))}</b>` : ''}</div>
+      <table><thead><tr><th>STT</th><th>SBD</th><th class="l">Họ và tên</th><th>Lớp</th><th>Mã đề</th><th>Phần I</th><th>Phần II</th><th>Phần III</th><th>Tổng</th>${anyStatus ? '<th class="l">Ghi chú</th>' : ''}</tr></thead>
+      <tbody>${rows.map(r => `<tr><td>${r[0]}</td><td>${v(r[1])}</td><td class="l">${v(r[2])}</td><td>${v(r[3])}</td><td>${v(r[4])}</td><td>${v(r[5])}</td><td>${v(r[6])}</td><td>${v(r[7])}</td><td class="b">${v(r[8])}</td>${anyStatus ? `<td class="l">${v(r[9])}</td>` : ''}</tr>`).join('')}</tbody></table>
+      <div class="sig"><div>Giáo viên chấm<br><i>(ký, ghi rõ họ tên)</i></div><div>Tổ trưởng chuyên môn<br><i>(ký, ghi rõ họ tên)</i></div></div></div>`;
+    $('#printArea').innerHTML = html;
+    let st = document.getElementById('printPage');
+    if (!st) { st = document.createElement('style'); st.id = 'printPage'; document.head.appendChild(st); }
+    st.textContent = '@media print{@page{size:A4;margin:12mm 12mm 14mm}}';
+    document.body.classList.add('printdoc');
+    const done = () => { st.textContent = ''; document.body.classList.remove('printdoc'); window.removeEventListener('afterprint', done); };
+    window.addEventListener('afterprint', done);
+    const old = document.title; document.title = 'bang_diem_' + b.name.replace(/[^\p{L}\p{N}]+/gu, '_');
+    setTimeout(() => { window.print(); setTimeout(() => { document.title = old; }, 1000); }, 120);
+  }
+
+  // ---- Tải tất cả ảnh đã chấm (có vòng đánh dấu đúng/sai) ----
+  let zippingMarked = false;
+  async function zipMarked() {
+    if (zippingMarked) return;
+    if (!window.JSZip) return toast('Chưa tải được thư viện ZIP – kiểm tra mạng');
+    const b = B(), a = RES.slice().sort(bySbd), groups = paperGroups(b, a);
+    if (!a.length) return toast('Đợt này chưa có bài nào');
+    zippingMarked = true;
+    let miss = 0;
+    try {
+      const zip = new JSZip();
+      for (const [i, r] of a.entries()) {
+        if (i % 5 === 0) toast(`Đang tạo ảnh đã chấm ${i + 1}/${a.length}…`, 1500);
+        const cv = document.createElement('canvas');
+        try { await drawSheet(cv, r); } catch (e) { miss++; continue; }
+        if (!cv.width) { miss++; continue; }
+        const blob = await new Promise(ok => cv.toBlob(ok, 'image/jpeg', 0.88));
+        const student = studentOf(b, r.sbd), g = grade(r, b);
+        const name = [String(i + 1).padStart(3, '0'), 'SBD ' + (r.sbd || '_'), student?.name, student?.cls,
+          'Đề ' + (r.made || '_'), !scoreStatus(b, r, groups.get(normSbd(r.sbd))) ? fmt(g.total) + 'đ' : ''].filter(Boolean).map(filePart).join(' - ');
+        zip.file(name + '.jpg', blob);
+      }
+      if (window.XLSX) zip.file('_bang_diem.xlsx', XLSX.write(resultWorkbook(b, a), { type: 'array', bookType: 'xlsx' }));
+      const url = URL.createObjectURL(await zip.generateAsync({ type: 'blob' }));
+      const link = document.createElement('a');
+      link.href = url; link.download = `anh_da_cham_${filePart(b.name)}.zip`;
+      document.body.appendChild(link); link.click(); link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 60000);
+      toast(`Đã tải ${a.length - miss} ảnh đã chấm` + (miss ? ` (${miss} bài chưa tải được ảnh)` : ''), 5000);
+    } catch (e) { toast('Không tạo được ZIP: ' + e.message, 5000); }
+    finally { zippingMarked = false; }
   }
   const bySbd = (x, y) => Number(normSbd(x.sbd) || Infinity) - Number(normSbd(y.sbd) || Infinity);
   function exportRes() {
@@ -2262,6 +2346,8 @@ a{color:var(--pri2)}
     }
     else if (act === 'exportres') exportRes();
     else if (act === 'zipimg') zipImages();
+    else if (act === 'zipmarked') zipMarked();
+    else if (act === 'printscores') printScores();
     else if (act === 'exportlist') exportList();
     else if (act === 'keytab') { keyIdx = +t.dataset.i; render(); }
     else if (act === 'addkey') {
@@ -2367,7 +2453,22 @@ a{color:var(--pri2)}
   }
   window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; header(); if (view === 'home') render(); });
   window.addEventListener('appinstalled', () => { installEvt = null; header(); toast('Đã cài xong. Lần sau mở app từ biểu tượng “Chấm TN” trên màn hình hoặc menu Start.', 6000); if (view === 'home') render(); });
-  if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('/sw.js').catch(() => { });
+  // Tự cập nhật: kiểm tra bản mới mỗi khi mở lại app; có bản mới thì tải lại trang (khi không đang chấm/sửa)
+  if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+    const hadCtl = !!navigator.serviceWorker.controller;
+    let reloading = false, pendingReload = false;
+    const tryReload = () => {
+      if (reloading) return;
+      if ($('#cam') || document.querySelector('.modal')) { pendingReload = true; return; }
+      reloading = true; location.reload();
+    };
+    navigator.serviceWorker.addEventListener('controllerchange', () => { if (hadCtl) tryReload(); });
+    navigator.serviceWorker.register('/sw.js').then(reg => {
+      const check = () => reg.update().catch(() => { });
+      document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { check(); if (pendingReload) tryReload(); } });
+      setInterval(() => { if (pendingReload) tryReload(); }, 5000);
+    }).catch(() => { });
+  }
 
   // ---------------- khởi động ----------------
   (async () => {
