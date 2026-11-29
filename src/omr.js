@@ -240,8 +240,12 @@
       (groups[b.g] = groups[b.g] || []).push(d);
     }
     // trừ nền của nhóm (đa số ô để trống)
+    // Nền mỗi nhóm lấy ở mức thấp, và không được cao hơn nền chung của cả phiếu quá nhiều:
+    // nhóm nhỏ (Phần II: 8 ô) mà học sinh tô nhiều ô (tô cả Đ lẫn S) thì phân vị 40% rơi vào ô đã tô
+    // → trước đây cả câu bị đọc thành trống.
+    const all = Object.values(groups).flat().sort((x, y) => x - y), gBase = all[Math.floor(all.length * 0.4)];
     const base = {};
-    for (const g in groups) { const a = groups[g].slice().sort((x, y) => x - y); base[g] = a[Math.floor(a.length * 0.4)]; }
+    for (const g in groups) { const a = groups[g].slice().sort((x, y) => x - y); base[g] = Math.min(a[Math.floor(a.length * 0.4)], a[Math.floor(a.length * 0.25)], gBase + 0.08); }
     for (const b of L.bubbles) { const m = marks[b.id]; m.s = m.d - base[b.g]; m.on = m.s > thr; }
 
     // chọn trong một tập ô: trả về chỉ số ô được tô (bỏ vết tẩy mờ)
