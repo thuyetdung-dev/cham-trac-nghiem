@@ -1112,6 +1112,7 @@ a{color:var(--pri2)}
   function header() {
     const b = view === 'batch' ? B() : null;
     $('#hdr').innerHTML = `<div class="logo">TN</div><div style="min-width:0"><h1>Chấm trắc nghiệm</h1><div class="sub" id="syncSt"${cloudOn() ? ' data-act="syncnow" title="Bấm để đồng bộ ngay" style="cursor:pointer"' : ''}>${cloudOn() ? statusHTML() : 'Tổ Toán · THPT Phan Đăng Lưu'}</div></div><div class="sp"></div>` +
+      (installEvt && !isStandalone() ? `<button class="chip userchip" data-act="install" title="Cài app vào máy tính / điện thoại">💻 Cài app</button>` : '') +
       (cloudOn() ? `<button class="chip userchip" data-act="account" title="Tài khoản">👤 ${esc(CL.user.name.split(' ').slice(-1)[0])}</button>` : (view === 'login' ? '' : `<button class="chip userchip" data-act="gologin">Đăng nhập</button>`));
   }
 
@@ -1744,8 +1745,8 @@ a{color:var(--pri2)}
     return `<div class="card"><h2>💻 Cài app vào máy</h2><div class="mute">Cài một lần là có biểu tượng <b>Chấm TN</b> trên màn hình và menu Start, mở ra trong cửa sổ riêng như phần mềm bình thường. Dữ liệu và tài khoản vẫn giữ nguyên.</div>
       ${installEvt ? '<div style="margin-top:10px"><button class="btn pri full" data-act="install">💻 Cài app vào máy này</button></div>' : `<div class="mute" style="margin-top:8px;font-size:13px">${guide}</div>`}</div>`;
   }
-  window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; if (view === 'home') render(); });
-  window.addEventListener('appinstalled', () => { installEvt = null; toast('Đã cài xong. Lần sau mở app từ biểu tượng “Chấm TN” trên màn hình hoặc menu Start.', 6000); if (view === 'home') render(); });
+  window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; header(); if (view === 'home') render(); });
+  window.addEventListener('appinstalled', () => { installEvt = null; header(); toast('Đã cài xong. Lần sau mở app từ biểu tượng “Chấm TN” trên màn hình hoặc menu Start.', 6000); if (view === 'home') render(); });
   if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('/sw.js').catch(() => { });
 
   // ---------------- khởi động ----------------
