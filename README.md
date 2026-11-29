@@ -52,6 +52,7 @@ App cài được như một phần mềm: có biểu tượng **Chấm TN** tr�
 6. **Kết quả:**
    - Xem thống kê, chạm vào từng bài để xem ảnh và sửa chỗ máy đọc sai.
    - Xuất Excel bảng điểm. Ở tab Thí sinh có thể xuất danh sách lớp kèm điểm.
+   - **🗂 Tải tất cả ảnh phiếu (ZIP)**: gom ảnh mọi bài của đợt vào một tệp ZIP. Ảnh đặt tên theo dạng `001 - SBD 000012 - Họ tên - Lớp - Đề 101 - 8,5đ.jpg`, kèm sẵn `_bang_diem.xlsx` để lưu hồ sơ.
 
 ## Lưu ý cho học sinh
 

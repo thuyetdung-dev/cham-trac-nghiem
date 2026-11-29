@@ -848,7 +848,7 @@
       <div class="bars">${bins.map(c => `<div style="height:${mx ? c / mx * 100 : 0}%"><span>${c || ''}</span></div>`).join('')}</div><div class="barsx">${bins.map((c, i) => `<span>${i}</span>`).join('')}</div><div class="mute" style="font-size:12px">Phân bố điểm (quy về thang 10)</div>`;
     }
     let h = `<div class="card"><h2>Kết quả đã lưu</h2>${st}
-      <div class="row" style="margin-top:10px"><button class="btn sm pri" data-act="exportres">⬇ Tải bảng điểm Excel</button><button class="btn sm danger" data-act="clearres">Xoá tất cả</button></div></div>
+      <div class="row" style="margin-top:10px"><button class="btn sm pri" data-act="exportres">⬇ Tải bảng điểm Excel</button><button class="btn sm" data-act="zipimg">🗂 Tải tất cả ảnh phiếu (ZIP)</button><button class="btn sm danger" data-act="clearres">Xoá tất cả</button></div></div>
       <div class="card"><div class="row"><span class="mute">Sắp xếp:</span><select data-sort style="width:auto"><option value="new" ${resSort === 'new' ? 'selected' : ''}>Mới chấm trước</option><option value="sbd" ${resSort === 'sbd' ? 'selected' : ''}>Theo số báo danh</option><option value="score" ${resSort === 'score' ? 'selected' : ''}>Điểm cao trước</option></select></div>
       <div style="margin-top:6px">${sortedRes().map(r => {
         const g = grade(r, b), s = studentOf(b, r.sbd);
@@ -931,6 +931,48 @@
     XLSX.utils.book_append_sheet(wb, ws, 'Bang diem');
     download(wb, `bang_diem_${b.name.replace(/[^\p{L}\p{N}]+/gu, '_')}.xlsx`);
   }
+  // Tải toàn bộ ảnh phiếu của đợt thành 1 tệp ZIP (kèm bảng điểm Excel)
+  let zipping = false;
+  function loadJSZip() {
+    if (window.JSZip) return Promise.resolve();
+    return new Promise((ok, no) => {
+      const s = document.createElement('script'); s.src = 'https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js'; s.crossOrigin = 'anonymous';
+      s.onload = ok; s.onerror = () => no(new Error('Không tải được thư viện nén ZIP – kiểm tra mạng')); document.head.appendChild(s);
+    });
+  }
+  async function zipImages() {
+    if (zipping) return;
+    const b = B(); if (!RES.length) return toast('Đợt này chưa có bài nào');
+    zipping = true;
+    try {
+      await loadJSZip();
+      const zip = new JSZip(), a = RES.slice().sort((x, y) => (+normSbd(x.sbd) || 1e12) - (+normSbd(y.sbd) || 1e12));
+      const clean = s => String(s || '').replace(/[\\/:*?"<>|\n\r\t]+/g, ' ').replace(/\s+/g, ' ').trim();
+      const used = new Set(); let ok = 0; const miss = [];
+      for (let i = 0; i < a.length; i++) {
+        const r = a[i], g = grade(r, b), s = studentOf(b, r.sbd);
+        if (i % 5 === 0) toast(`Đang gom ảnh ${i + 1}/${a.length}…`, 1500);
+        let blob = r.img || null;
+        if (!blob && r.imgUrl) { try { const res = await fetch(r.imgUrl); if (res.ok) blob = await res.blob(); } catch (_) { } }
+        let nm = [String(i + 1).padStart(3, '0'), 'SBD ' + clean(r.sbd), s ? clean(s.name) : '', s && s.cls ? clean(s.cls) : '', r.made ? 'Đề ' + clean(r.made) : '', g.has ? fmt(g.total) + 'đ' : ''].filter(Boolean).join(' - ');
+        while (used.has(nm)) nm += ' (2)'; used.add(nm);
+        if (blob) { zip.file(nm + '.jpg', blob); ok++; } else miss.push(nm);
+      }
+      if (window.XLSX) {
+        const wb = XLSX.utils.book_new(), ws = XLSX.utils.aoa_to_sheet([RES_HEAD, ...a.map((r, i) => resRow(r, b, i))]);
+        XLSX.utils.book_append_sheet(wb, ws, 'Bang diem');
+        zip.file('_bang_diem.xlsx', XLSX.write(wb, { type: 'array', bookType: 'xlsx' }));
+      }
+      if (miss.length) zip.file('_anh_khong_tai_duoc.txt', 'Các bài sau không lấy được ảnh (ảnh chưa đồng bộ hoặc đã bị xoá):\r\n' + miss.join('\r\n'));
+      toast('Đang nén ZIP…', 2000);
+      const out = await zip.generateAsync({ type: 'blob' });
+      const url = URL.createObjectURL(out), el = document.createElement('a');
+      el.href = url; el.download = `anh_phieu_${b.name.replace(/[^\p{L}\p{N}]+/gu, '_')}.zip`; document.body.appendChild(el); el.click(); el.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 60000);
+      toast(`Đã tải ${ok} ảnh phiếu` + (miss.length ? ` (${miss.length} bài không lấy được ảnh)` : ''), 5000);
+    } catch (e) { toast('Lỗi tạo ZIP: ' + e.message, 6000); }
+    finally { zipping = false; }
+  }
   function exportList() {
     const b = B(); if (!window.XLSX) return toast('Chưa tải được thư viện Excel');
     const map = latestBySbd(), used = new Set();
@@ -1008,6 +1050,7 @@
     else if (act === 'delres') { e.stopPropagation(); if (confirm('Xoá bài này? Không hoàn tác được.')) delRes(id); }
     else if (act === 'clearres') { if (confirm(`Xoá toàn bộ ${RES.length} bài đã chấm của đợt này? Nên xuất Excel trước.`)) { for (const r of RES) await resDel(r.id); RES = []; lastResult = null; render(); cloudDel(S.cur, null); } }
     else if (act === 'exportres') exportRes();
+    else if (act === 'zipimg') zipImages();
     else if (act === 'exportlist') exportList();
     else if (act === 'keytab') { keyIdx = +t.dataset.i; render(); }
     else if (act === 'addkey') {
