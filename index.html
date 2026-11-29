@@ -788,7 +788,7 @@ a{color:var(--pri2)}
     schedulePush();
     return saved;
   };
-  const APP_BUILD = 'v18';
+  const APP_BUILD = 'v19';
   const B = () => S.batches.find(b => b.id === S.cur);
   // ---- nhắc tải bảng điểm / ảnh phiếu sau mỗi phòng thi (ghi nhận trên từng thiết bị) ----
   const expKey = id => 'tn_exp_' + id, lastKey = id => 'tn_last_' + id;
@@ -1679,7 +1679,6 @@ a{color:var(--pri2)}
   function homeHTML() {
     let h = `<div class="card" style="background:linear-gradient(135deg,#173f86,#2f6fe0);color:#fff;border:0">
       <h2>Các đợt chấm</h2><div style="font-size:13px;opacity:.9">Mỗi đợt có đáp án, danh sách lớp và kết quả riêng. Nên tạo một đợt cho mỗi bài kiểm tra của mỗi lớp. Bấm <b>+</b> để tạo đợt mới.</div></div>`;
-    if (!cloudOn()) h += `<div class="warnbox">Đang dùng <b>không đăng nhập</b>: dữ liệu chỉ lưu trên máy này. <a href="#" data-act="gologin">Đăng nhập</a> để dùng chung giữa máy tính và điện thoại.</div>`;
     if (!S.batches.length) h += `<div class="card mute">Chưa có đợt chấm nào. Bấm nút <b>+</b> ở góc dưới để bắt đầu.</div>`;
     for (const b of S.batches) {
       h += `<div class="card"><div class="batch" data-act="open" data-id="${b.id}"><div class="ico">TN</div><div style="flex:1;min-width:0"><div class="nm">${esc(b.name)}</div>
