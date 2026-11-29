@@ -835,7 +835,7 @@ a{color:var(--pri2)}
     schedulePush();
     return saved;
   };
-  const APP_BUILD = 'v25';
+  const APP_BUILD = 'v26';
   const B = () => S.batches.find(b => b.id === S.cur);
   // ---- nhắc tải bảng điểm / ảnh phiếu sau mỗi phòng thi (ghi nhận trên từng thiết bị) ----
   const expKey = id => 'tn_exp_' + id, lastKey = id => 'tn_last_' + id;
@@ -2225,14 +2225,13 @@ a{color:var(--pri2)}
   }
   function printSbdList() {
     const b = B(); if (!b.students.length) return toast('Chưa có danh sách thí sinh');
-    const groups = [...byClass(b)];
-    const html = groups.map(([cls, list], gi) => `<div class="doc"${gi ? ' style="page-break-before:always"' : ''}>
-      <div class="dh"><div>${esc(S.set.school || '')}</div><div>${esc(b.name)}</div></div>
-      <h1>DANH SÁCH SỐ BÁO DANH</h1><h2>Lớp ${esc(cls)} · ${list.length} học sinh</h2>
-      <div class="ds">Học sinh ghi và <b>tô đủ 6 chữ số</b> số báo danh vào phiếu trả lời (kể cả các số 0 ở đầu).</div>
-      <table><thead><tr><th>STT</th><th>Số báo danh</th><th class="l">Họ và tên</th><th>Lớp</th></tr></thead>
-      <tbody>${list.map((s, i) => `<tr><td>${i + 1}</td><td class="b" style="letter-spacing:2px">${esc(s.sbd)}</td><td class="l">${esc(s.name)}</td><td>${esc(s.cls)}</td></tr>`).join('')}</tbody></table></div>`).join('');
-    printDoc(html, 'danh_sach_SBD_' + b.name);
+    const secs = [...byClass(b)].map(([cls, list]) => ({
+      title: 'DANH SÁCH SỐ BÁO DANH', subtitle: `Lớp ${cls} · ${list.length} học sinh`, right: b.name,
+      info: 'Học sinh ghi và tô đủ 6 chữ số số báo danh vào phiếu trả lời (kể cả các số 0 ở đầu).',
+      head: ['STT', 'Số báo danh', 'Họ và tên', 'Lớp'], widths: [8, 18, 52, 14], left: new Set([2]), bold: 1,
+      rows: list.map((s, i) => [String(i + 1), s.sbd, s.name, s.cls]),
+    }));
+    makePdf(secs, 'danh_sach_SBD_' + b.name);
   }
   function printDoc(html, title) {
     $('#printArea').innerHTML = html;
@@ -2464,27 +2463,110 @@ a{color:var(--pri2)}
     const rows = summaryRows(b, RES.slice().sort(bySbd));
     if (!rows.length) return toast('Đợt này chưa có bài nào');
     const H = scoreHead(b).length, iT = H - 1, iS = H, TL = tlOn(b);
-    const ok = rows.filter(r => r[iT] !== '' && r[iT] !== undefined && !r[iS]);
+    const ok = rows.filter(r => r[iT] !== '' && r[iT] !== undefined);
     const tot = ok.map(r => +r[iT]), mx = Math.max(0, ...RES.map(r => grade(r, b).max));
     const avg = tot.length ? tot.reduce((a, c) => a + c, 0) / tot.length : 0;
-    const v = x => x === '' || x === undefined || x === null ? '' : typeof x === 'number' ? fmt(x) : esc(String(x));
+    const v = x => x === '' || x === undefined || x === null ? '' : typeof x === 'number' ? fmt(x) : String(x);
     const anyStatus = rows.some(r => r[iS]);
-    const html = `<div class="doc">
-      <div class="dh"><div>${esc(S.set.school || '')}</div><div>Ngày in: ${new Date().toLocaleDateString('vi-VN')}</div></div>
-      <h1>${TL ? 'BẢNG ĐIỂM' : 'BẢNG ĐIỂM TRẮC NGHIỆM'}</h1><h2>${esc(b.name)}</h2>
-      <div class="ds">Số bài có điểm: <b>${ok.length}</b>${mx ? ` · Điểm tối đa${TL ? '' : ' phần trắc nghiệm'}: <b>${fmt(mx)}</b>` : ''}${tot.length ? ` · Trung bình: <b>${fmt(Math.round(avg * 100) / 100)}</b> · Cao nhất: <b>${fmt(Math.max(...tot))}</b> · Thấp nhất: <b>${fmt(Math.min(...tot))}</b>` : ''}</div>
-      <table><thead><tr><th>STT</th><th>SBD</th><th class="l">Họ và tên</th><th>Lớp</th><th>Mã đề</th><th>Phần I</th><th>Phần II</th><th>Phần III</th>${TL ? '<th>Tự luận</th>' : ''}<th>Tổng</th>${anyStatus ? '<th class="l">Ghi chú</th>' : ''}</tr></thead>
-      <tbody>${rows.map(r => `<tr><td>${r[0]}</td><td>${v(r[1])}</td><td class="l">${v(r[2])}</td><td>${v(r[3])}</td><td>${v(r[4])}</td><td>${v(r[5])}</td><td>${v(r[6])}</td><td>${v(r[7])}</td>${TL ? `<td>${v(r[8])}</td>` : ''}<td class="b">${v(r[iT])}</td>${anyStatus ? `<td class="l">${v(r[iS])}</td>` : ''}</tr>`).join('')}</tbody></table>
-      <div class="sig"><div>Giáo viên chấm<br><i>(ký, ghi rõ họ tên)</i></div><div>Tổ trưởng chuyên môn<br><i>(ký, ghi rõ họ tên)</i></div></div></div>`;
-    $('#printArea').innerHTML = html; markExported(b.id); setTimeout(render, 1500);
-    let st = document.getElementById('printPage');
-    if (!st) { st = document.createElement('style'); st.id = 'printPage'; document.head.appendChild(st); }
-    st.textContent = '@media print{@page{size:A4;margin:12mm 12mm 14mm}}';
-    document.body.classList.add('printdoc');
-    const done = () => { st.textContent = ''; document.body.classList.remove('printdoc'); window.removeEventListener('afterprint', done); };
-    window.addEventListener('afterprint', done);
-    const old = document.title; document.title = 'bang_diem_' + b.name.replace(/[^\p{L}\p{N}]+/gu, '_');
-    setTimeout(() => { window.print(); setTimeout(() => { document.title = old; }, 1000); }, 120);
+    const head = ['STT', 'SBD', 'Họ và tên', 'Lớp', 'Mã đề', 'Phần I', 'Phần II', 'Phần III', ...(TL ? ['Tự luận'] : []), 'Tổng', ...(anyStatus ? ['Ghi chú'] : [])];
+    const widths = [4.5, 8.5, 22, 6.5, 6.5, 6.5, 6.5, 6.5, ...(TL ? [6.5] : []), 6.5, ...(anyStatus ? [21] : [])];
+    const left = new Set([2, ...(anyStatus ? [head.length - 1] : [])]);
+    const body = rows.map(r => [String(r[0]), v(r[1]), v(r[2]), v(r[3]), v(r[4]), v(r[5]), v(r[6]), v(r[7]), ...(TL ? [v(r[8])] : []), v(r[iT]), ...(anyStatus ? [v(r[iS])] : [])]);
+    const info = `Số bài có điểm: ${ok.length}` + (mx ? ` · Điểm tối đa${TL ? '' : ' phần trắc nghiệm'}: ${fmt(mx)}` : '') +
+      (tot.length ? ` · Trung bình: ${fmt(Math.round(avg * 100) / 100)} · Cao nhất: ${fmt(Math.max(...tot))} · Thấp nhất: ${fmt(Math.min(...tot))}` : '');
+    makePdf([{ title: TL ? 'BẢNG ĐIỂM' : 'BẢNG ĐIỂM TRẮC NGHIỆM', subtitle: b.name, info, head, widths, left, bold: head.indexOf('Tổng'), rows: body, sign: true }],
+      'bang_diem_' + b.name).then(() => { markExported(b.id); render(); });
+  }
+
+  // ---- Tạo tệp PDF thật (vẽ bằng canvas, ghép thành PDF) – chạy được cả trong app cài trên iPhone ----
+  async function makePdf(sections, name) {
+    const W = 1240, Hh = 1754, M = 72, FONT = '"Times New Roman", Times, "Noto Serif", serif';
+    const pages = []; let cv, ctx, y;
+    const newPage = () => {
+      cv = document.createElement('canvas'); cv.width = W; cv.height = Hh; ctx = cv.getContext('2d');
+      ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, W, Hh); ctx.fillStyle = '#000'; ctx.textBaseline = 'middle';
+      pages.push(cv); y = M;
+    };
+    const font = (sz, bold, it) => { ctx.font = `${it ? 'italic ' : ''}${bold ? 'bold ' : ''}${sz}px ${FONT}`; };
+    const fit = (s, w) => { s = String(s ?? ''); if (ctx.measureText(s).width <= w) return s; while (s.length > 1 && ctx.measureText(s + '…').width > w) s = s.slice(0, -1); return s + '…'; };
+    const cell = (s, w, sz, bold) => { s = String(s ?? ''); for (let z = sz; z >= 15; z--) { font(z, bold); if (ctx.measureText(s).width <= w) return s; } return fit(s, w); };
+    const wrap = (s, w) => { const out = []; let line = ''; for (const word of String(s).split(' ')) { const tr = line ? line + ' ' + word : word; if (ctx.measureText(tr).width > w && line) { out.push(line); line = word; } else line = tr; } if (line) out.push(line); return out; };
+    const today = new Date().toLocaleDateString('vi-VN');
+    sections.forEach((sec, si) => {
+      newPage();
+      const tw = W - 2 * M, sum = sec.widths.reduce((a, c) => a + c, 0), cw = sec.widths.map(x => x / sum * tw);
+      const header = () => {
+        font(22); ctx.textAlign = 'left'; ctx.fillText(fit(S.set.school || '', tw / 2), M, y + 10);
+        ctx.textAlign = 'right'; ctx.fillText(sec.right || ('Ngày in: ' + today), W - M, y + 10); y += 50;
+      };
+      const thead = () => {
+        const rh = 46; ctx.fillStyle = '#eee'; ctx.fillRect(M, y, tw, rh); ctx.fillStyle = '#000';
+        let x = M;
+        sec.head.forEach((h, i) => { ctx.strokeRect(x, y, cw[i], rh); ctx.textAlign = sec.left.has(i) ? 'left' : 'center'; ctx.fillText(cell(h, cw[i] - 10, 22, true), sec.left.has(i) ? x + 8 : x + cw[i] / 2, y + rh / 2); x += cw[i]; });
+        y += rh;
+      };
+      ctx.lineWidth = 1.4; ctx.strokeStyle = '#000';
+      header();
+      font(34, true); ctx.textAlign = 'center'; ctx.fillText(sec.title, W / 2, y); y += 46;
+      if (sec.subtitle) { font(27, true); ctx.fillText(fit(sec.subtitle, tw), W / 2, y); y += 40; }
+      if (sec.info) { font(22); for (const l of wrap(sec.info, tw)) { ctx.fillText(l, W / 2, y); y += 32; } y += 8; }
+      thead();
+      const rh = 42;
+      for (const row of sec.rows) {
+        if (y + rh > Hh - M) { newPage(); ctx.lineWidth = 1.4; header(); thead(); }
+        let x = M;
+        row.forEach((c, i) => {
+          ctx.strokeRect(x, y, cw[i], rh); ctx.textAlign = sec.left.has(i) ? 'left' : 'center';
+          ctx.fillText(cell(c, cw[i] - 10, 22, i === sec.bold), sec.left.has(i) ? x + 8 : x + cw[i] / 2, y + rh / 2); x += cw[i];
+        });
+        y += rh;
+      }
+      if (sec.sign) {
+        if (y + 220 > Hh - M) { newPage(); ctx.lineWidth = 1.4; header(); }
+        y += 50; ctx.textAlign = 'center';
+        [['Giáo viên chấm', W * 0.28], ['Tổ trưởng chuyên môn', W * 0.72]].forEach(([s, x]) => { font(24, true); ctx.fillText(s, x, y); font(21, false, true); ctx.fillText('(ký, ghi rõ họ tên)', x, y + 32); });
+      }
+    });
+    pages.forEach((c, i) => { const g = c.getContext('2d'); g.font = `18px ${FONT}`; g.fillStyle = '#555'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(`Trang ${i + 1}/${pages.length}`, W / 2, Hh - 36); });
+    const jpgs = [];
+    for (const c of pages) jpgs.push(new Uint8Array(await (await new Promise(ok => c.toBlob(ok, 'image/jpeg', 0.92))).arrayBuffer()));
+    const pdf = jpegsToPdf(jpgs, W, Hh);
+    const file = new File([pdf], String(name).replace(/[^\p{L}\p{N}]+/gu, '_') + '.pdf', { type: 'application/pdf' });
+    return deliverFile(file, 'PDF');
+  }
+  // Ghép các ảnh JPEG thành tệp PDF khổ A4 (mỗi ảnh một trang)
+  function jpegsToPdf(jpgs, w, h) {
+    const enc = new TextEncoder(), parts = [], offs = []; let len = 0;
+    const push = x => { const u = typeof x === 'string' ? enc.encode(x) : x; parts.push(u); len += u.length; };
+    const obj = (n, body) => { offs[n] = len; push(`${n} 0 obj\n`); body(); push('\nendobj\n'); };
+    const PW = 595.28, PH = 841.89, n = jpgs.length;
+    push('%PDF-1.4\n%\xE2\xE3\xCF\xD3\n');
+    obj(1, () => push('<< /Type /Catalog /Pages 2 0 R >>'));
+    obj(2, () => push(`<< /Type /Pages /Count ${n} /Kids [${jpgs.map((_, i) => `${3 + i * 3} 0 R`).join(' ')}] >>`));
+    jpgs.forEach((j, i) => {
+      const pg = 3 + i * 3, ct = pg + 1, im = pg + 2, cs = `q ${PW} 0 0 ${PH} 0 0 cm /Im0 Do Q`;
+      obj(pg, () => push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${PW} ${PH}] /Resources << /XObject << /Im0 ${im} 0 R >> >> /Contents ${ct} 0 R >>`));
+      obj(ct, () => push(`<< /Length ${cs.length} >>\nstream\n${cs}\nendstream`));
+      obj(im, () => { push(`<< /Type /XObject /Subtype /Image /Width ${w} /Height ${h} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${j.length} >>\nstream\n`); push(j); push('\nendstream'); });
+    });
+    const total = 3 + n * 3, xref = len;
+    let x = `xref\n0 ${total}\n0000000000 65535 f \n`;
+    for (let i = 1; i < total; i++) x += String(offs[i]).padStart(10, '0') + ' 00000 n \n';
+    push(x + `trailer\n<< /Size ${total} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF`);
+    return new Blob(parts, { type: 'application/pdf' });
+  }
+  // Gửi tệp: điện thoại → bảng chia sẻ (Lưu vào Tệp, Zalo…); máy tính → tải về
+  async function deliverFile(file, label) {
+    const mobile = /iphone|ipad|ipod|android/i.test(navigator.userAgent);
+    if (mobile && navigator.canShare && navigator.canShare({ files: [file] })) {
+      try { await navigator.share({ files: [file], title: file.name }); return true; }
+      catch (e) { if (e.name === 'AbortError') return false; }
+    }
+    const url = URL.createObjectURL(file), a = document.createElement('a');
+    a.href = url; a.download = file.name; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+    toast(`Đã tạo tệp ${label} ${file.name}`, 4000);
+    return true;
   }
 
   // ---- Tải tất cả ảnh đã chấm (có vòng đánh dấu đúng/sai) ----
