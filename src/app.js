@@ -70,7 +70,7 @@
     schedulePush();
     return saved;
   };
-  const APP_BUILD = 'v19';
+  const APP_BUILD = 'v20';
   const B = () => S.batches.find(b => b.id === S.cur);
   // ---- nhắc tải bảng điểm / ảnh phiếu sau mỗi phòng thi (ghi nhận trên từng thiết bị) ----
   const expKey = id => 'tn_exp_' + id, lastKey = id => 'tn_last_' + id;
@@ -700,15 +700,19 @@
   }
 
   // --- màn hình đăng nhập ---
-  let loginTab = 'login';
+  let loginTab = 'start';   // 'start': màn hình bắt đầu cho giáo viên; 'login' / 'reg': đăng nhập bằng tài khoản
   const EYE = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z"/><circle cx="12" cy="12" r="3"/></svg>';
   const EYE_OFF = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 19c-7 0-11-7-11-7a18.45 18.45 0 0 1 5.06-5.94"/><path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 7 11 7a18.5 18.5 0 0 1-2.16 3.19"/><path d="M14.12 14.12a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></svg>';
   const pwField = (id, ph, ac) => `<div class="pw"><input type="password" id="${id}" placeholder="${ph}" autocomplete="${ac}" autocapitalize="none" autocorrect="off" spellcheck="false"><button type="button" class="eye" data-eye="${id}" aria-label="Hiện mật khẩu" title="Hiện mật khẩu">${EYE}</button></div>`;
   function loginHTML() {
     const reg = loginTab === 'reg';
-    return `<div class="card" style="background:linear-gradient(135deg,#173f86,#2f6fe0);color:#fff;border:0"><div style="font-size:12px;letter-spacing:1px;opacity:.85">TỔ TOÁN · THPT PHAN ĐĂNG LƯU</div>
-      <h2 style="font-size:20px;margin:4px 0">Một sổ chấm bài, mở ở mọi thiết bị</h2><div style="font-size:13.5px;opacity:.92">Soạn đáp án trên máy tính, chụp bài trên điện thoại. Đợt chấm, đáp án, ảnh phiếu và bảng điểm được lưu chung trong tài khoản của thầy cô.</div></div>
-      <div class="card"><div class="made-tabs"><button class="${reg ? '' : 'on'}" data-lt="login">Đăng nhập</button><button class="${reg ? 'on' : ''}" data-lt="reg">Đăng ký</button></div>
+    const hero = `<div class="card" style="background:linear-gradient(135deg,#173f86,#2f6fe0);color:#fff;border:0"><div style="font-size:12px;letter-spacing:1px;opacity:.85">TỔ TOÁN · THPT PHAN ĐĂNG LƯU</div>
+      <h2 style="font-size:20px;margin:4px 0">Chấm phiếu trắc nghiệm</h2><div style="font-size:13.5px;opacity:.92">Chấm bằng camera điện thoại hoặc ảnh chụp phiếu. Đáp án, ảnh phiếu và bảng điểm được lưu ngay trên máy thầy cô đang dùng.</div></div>`;
+    if (loginTab === 'start') return hero + `<div class="card">
+      <button class="btn pri full big" data-act="localmode">▶ Bắt đầu chấm bài</button>
+      <div class="mute" style="font-size:13px;margin-top:10px">Không cần tài khoản. Dữ liệu lưu trên máy này – chấm xong mỗi phòng thi, nhớ <b>tải bảng điểm và ảnh phiếu</b> ở tab Kết quả.</div></div>
+      <div style="text-align:center;margin:6px 0 20px"><a href="#" data-lt="login" class="mute" style="font-size:12.5px">Tổ trưởng / có tài khoản: đăng nhập</a></div>`;
+    return hero + `<div class="card"><div class="row" style="margin-bottom:8px"><a href="#" data-lt="start">‹ Quay lại</a></div><div class="made-tabs"><button class="${reg ? '' : 'on'}" data-lt="login">Đăng nhập</button><button class="${reg ? 'on' : ''}" data-lt="reg">Đăng ký</button></div>
       <form id="lgForm" autocomplete="on">
         ${reg ? `<label class="f">Họ và tên</label><input type="text" id="lgName" autocomplete="name" placeholder="vd: Hồ Thuyết Dũng">` : ''}
         <label class="f">Email</label><input type="email" id="lgEmail" inputmode="email" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="ten@gmail.com" value="${esc(LS.get('tn_lastEmail') || '')}">
@@ -724,8 +728,7 @@
       <div class="row" style="justify-content:space-between;margin-top:10px">${reg ? '<a href="#" data-lt="login">Đã có tài khoản? Đăng nhập</a>' : '<a href="#" data-lt="reg">Chưa có tài khoản? Đăng ký</a>'}<a href="#" data-forgot>Quên mật khẩu</a></div>
       <div id="lgForgot" class="hidden mute" style="margin-top:8px">Nhắn tổ trưởng (tài khoản quản trị) để được đặt lại mật khẩu mới, rồi đăng nhập và đổi lại mật khẩu trong mục Tài khoản.</div>
       <hr style="border:0;border-top:1px solid var(--line);margin:14px 0 10px">
-      <div class="mute" style="font-size:12.5px">Dữ liệu chấm cũ trên thiết bị này được chuyển vào tài khoản khi đăng nhập lần đầu.</div>
-      <button class="btn sm" data-act="localmode" style="margin-top:10px">Dùng không cần đăng nhập (chỉ lưu trên máy này)</button></div>`;
+      <div class="mute" style="font-size:12.5px">Dữ liệu chấm cũ trên thiết bị này được chuyển vào tài khoản khi đăng nhập lần đầu.</div></div>`;
   }
   document.addEventListener('click', e => {
     const eye = e.target.closest('[data-eye]');
