@@ -533,7 +533,8 @@
     let top = `<div class="card" style="background:var(--pri);color:#fff;padding:10px 12px;display:flex;align-items:center;gap:8px">
       <button class="btn sm" data-act="home" style="background:#ffffff22;color:#fff;border-color:#ffffff44">‹ Các đợt chấm</button>
       <b style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(b.name)}</b></div>`;
-    main.innerHTML = top + ({ cham: chamHTML, key: keyHTML, stu: stuHTML, res: resHTML })[tab]();
+    main.innerHTML = top + ({ cham: chamHTML, key: keyHTML, stu: stuHTML, res: resHTML, img: imgHTML })[tab]();
+    if (tab === 'img') paintThumbs();
     if (tab === 'cham' && lastResult) paintLast();
   }
 
@@ -843,6 +844,32 @@
   }
 
   // ---------------- tab: kết quả ----------------
+  // ---------------- tab: ảnh phiếu ----------------
+  function imgHTML() {
+    const b = B();
+    if (!RES.length) return `<div class="card"><h2>Ảnh phiếu đã chấm</h2><div class="mute">Đợt này chưa có bài nào.</div></div>`;
+    const a = RES.slice().sort((x, y) => (+normSbd(x.sbd) || 1e12) - (+normSbd(y.sbd) || 1e12));
+    return `<div class="card"><h2>Ảnh phiếu đã chấm (${a.length})</h2>
+      <div class="mute">Xếp theo số báo danh. Vòng <b style="color:#16a34a">xanh</b>: tô đúng · <b style="color:#dc2626">đỏ</b>: tô sai · <b style="color:#16a34a">xanh nét đứt</b>: đáp án đúng mà học sinh không tô. Chạm vào ảnh để xem lớn và sửa.</div>
+      <div class="thumbs">${a.map(r => {
+        const g = grade(r, b), s = studentOf(b, r.sbd);
+        return `<div class="thumb" data-act="openres" data-id="${r.id}"><canvas data-th="${r.id}"></canvas><div class="tcap"><b>${g.has ? fmt(g.total) : '—'}</b> <span>${s ? esc(s.name) : 'SBD ' + esc(r.sbd)}</span><small>SBD ${esc(r.sbd)} · Mã đề ${esc(r.made)}</small></div></div>`;
+      }).join('')}</div></div>`;
+  }
+  let thumbObs = null;
+  function paintThumbs() {
+    if (thumbObs) thumbObs.disconnect();
+    const draw = async cv => {
+      const rec = RES.find(r => r.id === cv.dataset.th); if (!rec || cv.dataset.done) return;
+      cv.dataset.done = 1;
+      try { await drawSheet(cv, rec); } catch (e) { const p = document.createElement('div'); p.className = 'tnone'; p.textContent = 'Chưa tải được ảnh'; cv.replaceWith(p); }
+    };
+    const cvs = [...document.querySelectorAll('canvas[data-th]')];
+    if (!('IntersectionObserver' in window)) { cvs.forEach(draw); return; }
+    thumbObs = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { thumbObs.unobserve(e.target); draw(e.target); } }), { rootMargin: '300px' });
+    cvs.forEach(c => thumbObs.observe(c));
+  }
+
   function sortedRes() {
     const b = B(), a = RES.slice();
     if (resSort === 'sbd') a.sort((x, y) => (+normSbd(x.sbd) || 1e12) - (+normSbd(y.sbd) || 1e12));
