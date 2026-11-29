@@ -70,8 +70,23 @@
     schedulePush();
     return saved;
   };
-  const APP_BUILD = 'v16';
+  const APP_BUILD = 'v17';
   const B = () => S.batches.find(b => b.id === S.cur);
+  // ---- nhắc tải bảng điểm / ảnh phiếu sau mỗi phòng thi (ghi nhận trên từng thiết bị) ----
+  const expKey = id => 'tn_exp_' + id, lastKey = id => 'tn_last_' + id;
+  const exportedAt = id => +(LS.get(expKey(id)) || 0);
+  const lastGradedAt = id => +(LS.get(lastKey(id)) || 0);
+  function noteGraded(id, time) { if (time > lastGradedAt(id)) LS.set(lastKey(id), String(time)); }
+  function markExported(id) { if (id) LS.set(expKey(id), String(Date.now())); }
+  const needExport = id => lastGradedAt(id) > exportedAt(id);
+  function exportReminderHTML(b) {
+    if (!b || !RES.length) return '';
+    const exp = exportedAt(b.id), n = RES.filter(r => r.time > exp).length;
+    if (!n) return '';
+    return `<div class="warnbox remind"><b>📥 Có ${n} bài chấm chưa tải về máy.</b><br>
+      Chấm xong mỗi phòng thi (mỗi lớp), thầy cô nhớ <b>tải bảng điểm và ảnh phiếu</b> để lưu hồ sơ${cloudOn() ? '' : ' – <b>đang dùng không đăng nhập nên dữ liệu chỉ nằm trên máy này</b>, xoá dữ liệu trình duyệt là mất'}.
+      <div class="row" style="margin-top:8px"><button class="btn sm pri" data-act="exportres">⬇ Bảng điểm Excel</button><button class="btn sm pri" data-act="printscores">📄 Bảng điểm PDF</button><button class="btn sm" data-act="zipmarked">🗂 Ảnh đã chấm</button></div></div>`;
+  }
 
   const emptyKey = () => ({ p1: Array(12).fill(''), p2: [0, 1, 2, 3].map(() => ['', '', '', '']), p3: Array(6).fill('') });
   function newBatch(name) {
@@ -179,6 +194,7 @@
     if (same) return { ok: true, dup: true, rec: same };
     rec.synced = false;
     await resPut(rec);
+    noteGraded(batchId, rec.time);
     if (S.cur === batchId && view === 'batch') RES.unshift(rec);
     syncRec(rec);
     return { ok: true, rec };
@@ -614,6 +630,7 @@
   async function loadResults(bid) {
     RES = (await resOfBatch(bid)) || [];
     RES.sort((a, c) => c.time - a.time);
+    if (RES[0]) noteGraded(bid, RES[0].time);
     if (!cloudOn()) return;
     try {
       const store = db;
@@ -849,7 +866,7 @@
     if (!S.batches.length) h += `<div class="card mute">Chưa có đợt chấm nào. Bấm nút <b>+</b> ở góc dưới để bắt đầu.</div>`;
     for (const b of S.batches) {
       h += `<div class="card"><div class="batch" data-act="open" data-id="${b.id}"><div class="ico">TN</div><div style="flex:1;min-width:0"><div class="nm">${esc(b.name)}</div>
-        <div class="stats"><span><b>${Object.keys(b.keys).length}</b> mã đề</span><span><b>${b.students.length}</b> thí sinh</span><span>${new Date(b.created).toLocaleDateString('vi-VN')}</span></div></div><div style="font-size:22px;color:#98a2b3">›</div></div>
+        <div class="stats"><span><b>${Object.keys(b.keys).length}</b> mã đề</span><span><b>${b.students.length}</b> thí sinh</span><span>${new Date(b.created).toLocaleDateString('vi-VN')}</span></div>${needExport(b.id) ? '<div class="warnl">📥 Có bài chấm chưa tải bảng điểm / ảnh phiếu</div>' : ''}</div><div style="font-size:22px;color:#98a2b3">›</div></div>
         <div class="row" style="margin-top:10px"><button class="btn sm" data-act="rename" data-id="${b.id}">Đổi tên</button><button class="btn sm danger" data-act="delbatch" data-id="${b.id}">Xoá đợt</button></div></div>`;
     }
     h += `<div class="card"><h2>Phiếu trả lời</h2><div class="mute">App chỉ chấm được phiếu in từ chính app (12 câu Phần I · 4 câu Phần II · 6 câu Phần III).</div>
@@ -862,7 +879,7 @@
   // ---------------- tab: chấm bài ----------------
   function chamHTML() {
     const b = B(), nk = Object.keys(b.keys).length;
-    let h = `<div class="card">
+    let h = exportReminderHTML(b) + `<div class="card">
       ${nk ? '' : `<div class="warnbox">Đợt này chưa có đáp án. Vẫn chấm được (lưu bài làm), nhập đáp án sau thì điểm tự tính lại.</div>`}
       <button class="btn pri big" data-act="cam">📷 Chấm bằng camera</button>
       <div class="grid2" style="margin-top:8px">
@@ -962,6 +979,7 @@
     loop();
   }
   function closeCam() {
+    if (S.cur && needExport(S.cur)) setTimeout(() => toast('Chấm xong phòng này? Nhớ tải bảng điểm và ảnh phiếu ở tab Kết quả.', 5000), 300);
     CAM.on = false; clearTimeout(CAM.timer); clearTimeout(CAM.nextT);
     CAM.stream && CAM.stream.getTracks().forEach(t => t.stop()); CAM.stream = null;
     try { CAM.wake && CAM.wake.release(); } catch (e) { }
@@ -1284,7 +1302,7 @@
     const toReview = [...groups.values()].filter(group => group.needsChoice).length;
     const signatures = RES.map(resSig).filter(Boolean);
     const nDup = signatures.length - new Set(signatures).size;
-    let h = `<div class="card"><h2>Kết quả đã lưu</h2>${st}
+    let h = exportReminderHTML(b) + `<div class="card"><h2>Kết quả đã lưu</h2>${st}
       ${toReview ? `<div class="warnbox">Có <b>${toReview}</b> số báo danh cần xác nhận phiếu chính thức.</div>` : ''}
       ${nDup ? `<div class="warnbox" style="margin-top:8px">Có <b>${nDup}</b> bài bị chấm trùng (cùng một phiếu chấm nhiều lần). <button class="btn sm" data-act="dedupres" style="margin-left:6px">Xoá bài trùng</button></div>` : ''}
       <div class="row" style="margin-top:10px"><button class="btn sm pri" data-act="exportres">⬇ Tải bảng điểm Excel</button><button class="btn sm pri" data-act="printscores">📄 Tải bảng điểm PDF</button><button class="btn sm" data-act="zipimg">🗂 Tải tất cả ảnh phiếu (ZIP)</button><button class="btn sm danger" data-act="clearres">Xoá tất cả</button></div></div>
@@ -1458,7 +1476,7 @@
       <table><thead><tr><th>STT</th><th>SBD</th><th class="l">Họ và tên</th><th>Lớp</th><th>Mã đề</th><th>Phần I</th><th>Phần II</th><th>Phần III</th><th>Tổng</th>${anyStatus ? '<th class="l">Ghi chú</th>' : ''}</tr></thead>
       <tbody>${rows.map(r => `<tr><td>${r[0]}</td><td>${v(r[1])}</td><td class="l">${v(r[2])}</td><td>${v(r[3])}</td><td>${v(r[4])}</td><td>${v(r[5])}</td><td>${v(r[6])}</td><td>${v(r[7])}</td><td class="b">${v(r[8])}</td>${anyStatus ? `<td class="l">${v(r[9])}</td>` : ''}</tr>`).join('')}</tbody></table>
       <div class="sig"><div>Giáo viên chấm<br><i>(ký, ghi rõ họ tên)</i></div><div>Tổ trưởng chuyên môn<br><i>(ký, ghi rõ họ tên)</i></div></div></div>`;
-    $('#printArea').innerHTML = html;
+    $('#printArea').innerHTML = html; markExported(b.id); setTimeout(render, 1500);
     let st = document.getElementById('printPage');
     if (!st) { st = document.createElement('style'); st.id = 'printPage'; document.head.appendChild(st); }
     st.textContent = '@media print{@page{size:A4;margin:12mm 12mm 14mm}}';
@@ -1497,6 +1515,7 @@
       link.href = url; link.download = `anh_da_cham_${filePart(b.name)}.zip`;
       document.body.appendChild(link); link.click(); link.remove();
       setTimeout(() => URL.revokeObjectURL(url), 60000);
+      markExported(b.id); render();
       toast(`Đã tải ${a.length - miss} ảnh đã chấm` + (miss ? ` (${miss} bài chưa tải được ảnh)` : ''), 5000);
     } catch (e) { toast('Không tạo được ZIP: ' + e.message, 5000); }
     finally { zippingMarked = false; }
@@ -1505,6 +1524,7 @@
   function exportRes() {
     if (!window.XLSX) return toast('Chưa tải được thư viện Excel');
     const b = B();
+    markExported(b.id); setTimeout(render, 300);
     download(resultWorkbook(b, RES.slice().sort(bySbd)), `bang_diem_${b.name.replace(/[^\p{L}\p{N}]+/gu, '_')}.xlsx`);
   }
   const filePart = value => String(value ?? '').replace(/[<>:"/\\|?*\u0000-\u001f]/g, '_').trim().slice(0, 60);
@@ -1532,6 +1552,7 @@
       const link = document.createElement('a');
       link.href = url;
       link.download = `anh_phieu_${filePart(b.name)}.zip`;
+      markExported(B()?.id);
       link.click();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
     } catch (e) { toast('Không tạo được ZIP: ' + e.message, 5000); }
@@ -1539,6 +1560,7 @@
   }
   function exportList() {
     const b = B(); if (!window.XLSX) return toast('Chưa tải được thư viện Excel');
+    markExported(b.id);
     const groups = paperGroups(b, RES), listed = new Set();
     const rows = [[...SCORE_HEAD, 'Điểm tối đa', 'Trạng thái']];
     b.students.forEach((s, i) => {

@@ -147,3 +147,5 @@ a{color:var(--pri2)}
 
 .sync-value { white-space: pre-wrap; overflow-wrap: anywhere; margin: 4px 0 12px 22px; font-size: 13px; }
 #syncChoices fieldset { min-width: 0; }
+
+.warnbox.remind{background:#eef4ff;border-color:#b9cdf5;color:#1c3b7a}
