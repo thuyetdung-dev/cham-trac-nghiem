@@ -516,7 +516,7 @@
 
   function header() {
     const b = view === 'batch' ? B() : null;
-    $('#hdr').innerHTML = `<div class="logo">TN</div><div style="min-width:0"><h1>Chấm trắc nghiệm</h1><div class="sub" id="syncSt">${cloudOn() ? statusHTML() : 'Tổ Toán · THPT Phan Đăng Lưu'}</div></div><div class="sp"></div>` +
+    $('#hdr').innerHTML = `<div class="logo">TN</div><div style="min-width:0"><h1>Chấm trắc nghiệm</h1><div class="sub" id="syncSt"${cloudOn() ? ' data-act="syncnow" title="Bấm để đồng bộ ngay" style="cursor:pointer"' : ''}>${cloudOn() ? statusHTML() : 'Tổ Toán · THPT Phan Đăng Lưu'}</div></div><div class="sp"></div>` +
       (cloudOn() ? `<button class="chip userchip" data-act="account" title="Tài khoản">👤 ${esc(CL.user.name.split(' ').slice(-1)[0])}</button>` : (view === 'login' ? '' : `<button class="chip userchip" data-act="gologin">Đăng nhập</button>`));
   }
 
@@ -1052,6 +1052,7 @@
     }
     else if (act === 'print') openPrint();
     else if (act === 'account') openAccount();
+    else if (act === 'syncnow') { if (!cloudOn()) return; lastPull = Date.now(); await pullState(); syncAll(); toast(CL.status === 'ok' ? 'Đã đồng bộ' : 'Chưa đồng bộ được – kiểm tra mạng'); }
     else if (act === 'install') { if (!installEvt) return; installEvt.prompt(); try { await installEvt.userChoice; } catch (_) { } installEvt = null; render(); }
     else if (act === 'gologin') { e.preventDefault(); view = 'login'; loginTab = 'login'; render(); }
     else if (act === 'localmode') { LS.set('tn_mode', 'local'); await openDB('cham-tn-pdl'); await loadLocal(); view = 'home'; render(); }
@@ -1167,7 +1168,17 @@
     } catch (e) { toast('Không mở được bộ nhớ trình duyệt: ' + e.message, 6000); render(); }
   })();
   window.addEventListener('online', () => { if (cloudOn()) { pullState(); syncAll(); } });
-  setInterval(() => { if (cloudOn() && document.visibilityState === 'visible' && view !== 'login') { pullState(); if (CL.pend) syncAll(); } }, 30000);
-  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && cloudOn() && view !== 'login') pullState(); });
+  // Đồng bộ tiết kiệm (gói Redis miễn phí 500.000 lệnh/tháng):
+  // - tự kiểm tra thay đổi 5 phút/lần khi app đang mở trên màn hình (trước đây 30 giây/lần)
+  // - khi quay lại app thì kiểm tra ngay, nhưng không quá 1 lần/phút
+  // - bài vừa chấm vẫn gửi lên ngay; bấm dòng trạng thái dưới tên app để đồng bộ tức thì
+  let lastPull = Date.now();
+  const autoPull = (minGap) => {
+    if (!cloudOn() || view === 'login' || document.visibilityState !== 'visible' || $('#cam')) return;
+    if (Date.now() - lastPull < minGap) return;
+    lastPull = Date.now(); pullState(); if (CL.pend) syncAll();
+  };
+  setInterval(() => autoPull(5 * 60000 - 5000), 60000);
+  document.addEventListener('visibilitychange', () => autoPull(60000));
   window.__app = { grade, parseKeyRows, get S() { return S; }, get RES() { return RES; }, CL, mergeState };
 })();

@@ -1,6 +1,6 @@
 // Service worker – giúp cài app lên máy (Windows/Android) và mở được khi mất mạng.
 // Khi sửa app, tăng số phiên bản dưới đây để máy giáo viên nhận bản mới.
-const VER = 'cham-tn-v3';
+const VER = 'cham-tn-v4';
 const CORE = ['/', '/manifest.webmanifest', '/icons/icon-192.png', '/icons/icon-512.png'];
 const CDN = 'https://cdn.jsdelivr.net/';
 
