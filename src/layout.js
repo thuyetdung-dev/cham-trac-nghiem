@@ -217,6 +217,11 @@
       // Trang 1: đầu phách + phần trắc nghiệm (tự luận làm ở trang riêng)
       body = phachSVG(ox, opts) + g(66, Object.assign({}, opts, { phach: true, title: opts.title || 'PHIẾU LÀM BÀI' }));
       body += `<text x="${W / 2}" y="214" font-size="2.8" text-anchor="middle" fill="#555" font-style="italic">Phần IV (Tự luận) làm ở trang riêng.</text>`;
+    } else if (mode === 'phachL' || mode === 'phachL4') {
+      // Mẫu khổ lớn: đầu phách + vùng tô phóng to, chiếm hết phần còn lại của trang A4
+      const four = mode === 'phachL4';
+      body = phachSVG(ox, opts) + `<g transform="translate(${ox},64)">${BIG.zoneSVG(Object.assign({}, opts, four ? { p3n: 4, p4n: 2, p4pts: '1,0' } : {}))}</g>`;
+      if (four) body += `<text x="${W / 2}" y="${64 + 224 + 5.5}" font-size="2.5" text-anchor="middle" font-style="italic"><tspan font-weight="700">Ghi chú cơ cấu điểm số:</tspan> Phần 1: 12 câu (3,0đ); Phần 2: 4 câu - 16 ý (4,0đ); Phần 3: 4 câu (2,0đ); Phần 4: 2 câu (1,0đ). Tổng: 34 câu/ý - 10,0 điểm.</text>`;
     } else if (mode === 'phach4') {
       // Mẫu 12 · 4 · 4 + tự luận 2 câu: Phần 1 3,0đ; Phần 2 4,0đ; Phần 3 2,0đ; Phần 4 1,0đ
       body = phachSVG(ox, opts) + g(66, Object.assign({}, opts, { phach: true, p3n: 4, p4n: 2, p4pts: '1,0', title: opts.title || 'PHIẾU LÀM BÀI' }));
@@ -267,6 +272,91 @@
     return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}mm" height="${H}mm" viewBox="0 0 ${W} ${H}" font-family="Arial, 'Times New Roman', sans-serif">` +
       `<rect width="${W}" height="${H}" fill="#fff"/>${body}</svg>`;
   }
+
+  // ================= MẪU KHỔ LỚN (full A4, ô tô to hơn ~35%) =================
+  // Cùng mã ô (sbd_, made_, p1_, p2_, p3_) và cùng thứ tự như mẫu thường → phần chấm/hiển thị dùng chung.
+  const BIG = (() => {
+    const ZW = 190, ZH = 224, MK = 7, MID = 131;
+    const B = { name: 'big', ZW, ZH, MK, groups: [], P3_SYM,
+      markers: { tl: [MK / 2, MK / 2], tr: [ZW - MK / 2, MK / 2], ml: [MK / 2, MID + MK / 2], mr: [ZW - MK / 2, MID + MK / 2], bl: [MK / 2, ZH - MK / 2], br: [ZW - MK / 2, ZH - MK / 2] },
+      orient: { x: 10, y: 1.5, s: 4 }, whiteRef: [3.5, 16] };
+    const bb = [], ad = (id, x, y, r, g, label) => bb.push({ id, x, y, r, g, label });
+    const R = 2.5, D = { y0: 25.5, dy: 6, dx: 6, sbdX: 10, madeX: 50 };
+    for (let c = 0; c < 6; c++) for (let d = 0; d < 10; d++) ad(`sbd_${c}_${d}`, D.sbdX + D.dx / 2 + c * D.dx, D.y0 + d * D.dy, R, `sbd_${c}`, String(d));
+    for (let c = 0; c < 3; c++) for (let d = 0; d < 10; d++) ad(`made_${c}_${d}`, D.madeX + D.dx / 2 + c * D.dx, D.y0 + d * D.dy, R, `made_${c}`, String(d));
+    const P1 = { x: [74, 110], y0: 29.5, dy: 9, dx: 6.6, off: 10.5 };
+    for (let q = 0; q < 12; q++) { const k = Math.floor(q / 6), i = q % 6; for (let j = 0; j < 4; j++) ad(`p1_${q}_${j}`, P1.x[k] + P1.off + j * P1.dx, P1.y0 + i * P1.dy, R, `p1_${k}`, 'ABCD'[j]); }
+    const P2 = { x0: 10, bw: 43, y0: 108.6, dy: 6.2 };
+    for (let q = 0; q < 4; q++) { const bx = P2.x0 + q * P2.bw; for (let i = 0; i < 4; i++) { ad(`p2_${q}_${i}_T`, bx + 21, P2.y0 + i * P2.dy, R, `p2_${q}`, 'Đ'); ad(`p2_${q}_${i}_F`, bx + 32, P2.y0 + i * P2.dy, R, `p2_${q}`, 'S'); } }
+    const P3 = { x0: 9.6, bw: 28.7, y0: 160, dy: 5, dx: 5.1, off: 6, r: 2.15 };
+    for (let q = 0; q < 6; q++) { const bx = P3.x0 + q * P3.bw; for (let k = 0; k < 12; k++) for (let j = 0; j < 4; j++) {
+      if (k === 0 && j !== 0) continue; if (k === 1 && (j === 0 || j === 3)) continue;
+      ad(`p3_${q}_${j}_${k}`, bx + P3.off + P3.dx / 2 + j * P3.dx, P3.y0 + k * P3.dy, P3.r, `p3_${q}`, P3_SYM[k]); } }
+    B.bubbles = bb; B.byId = Object.fromEntries(bb.map(b => [b.id, b]));
+    B.zoneSVG = function (opts = {}) {
+      const school = esc(opts.school || 'TRƯỜNG THPT PHAN ĐĂNG LƯU'), title = esc(opts.title || 'PHIẾU LÀM BÀI');
+      const o = [], P3N = opts.p3n || 6;
+      const T = (x, y, s, tx, ex = '') => o.push(`<text x="${x}" y="${y}" font-size="${s}" ${ex}>${tx}</text>`);
+      const rect = (x, y, w, h, ex = '') => o.push(`<rect x="${x}" y="${y}" width="${w}" height="${h}" ${ex}/>`);
+      const box = (x, y, w, h) => rect(x, y, w, h, `fill="none" stroke="${PINK}" stroke-width="0.35" rx="1.2"`);
+      const line = (x1, y1, x2, y2) => o.push(`<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${PINK}" stroke-width="0.3"/>`);
+      const M = B.markers;
+      for (const k in M) rect(M[k][0] - MK / 2, M[k][1] - MK / 2, MK, MK, 'fill="#000"');
+      rect(B.orient.x, B.orient.y, B.orient.s, B.orient.s, 'fill="#000"');
+      T(ZW / 2 + 3, 5.4, 3.9, `${school} — ${title}`, 'text-anchor="middle" font-weight="700"');
+      // SBD + mã đề
+      T(D.sbdX + 18, 11.8, 3, 'Số báo danh', 'text-anchor="middle" font-weight="700"');
+      T(D.madeX + 9, 11.8, 3, 'Mã đề', 'text-anchor="middle" font-weight="700"');
+      for (let c = 0; c < 6; c++) rect(D.sbdX + c * D.dx, 13.6, D.dx, 6.2, `fill="none" stroke="${PINK}" stroke-width="0.3"`);
+      for (let c = 0; c < 3; c++) rect(D.madeX + c * D.dx, 13.6, D.dx, 6.2, `fill="none" stroke="${PINK}" stroke-width="0.3"`);
+      box(D.sbdX - 0.9, 21.9, 6 * D.dx + 1.8, 61.4); box(D.madeX - 0.9, 21.9, 3 * D.dx + 1.8, 61.4);
+      // Phần I
+      T(P1.x[0], 11.8, 3.3, 'PHẦN I', 'font-weight="700"'); T(P1.x[0] + 20, 11.8, 2.4, '(chọn 1 phương án)', 'fill="#555"');
+      for (let k = 0; k < 2; k++) { const xs = P1.x[k]; box(xs - 0.6, 18, 33.6, 61.2);
+        for (let j = 0; j < 4; j++) T(xs + P1.off + j * P1.dx, 23.3, 2.9, 'ABCD'[j], `text-anchor="middle" font-weight="700" fill="${PINK}"`);
+        for (let i = 0; i < 6; i++) T(xs + 4, P1.y0 + i * P1.dy + 1.2, 3.4, k * 6 + i + 1, 'text-anchor="middle" font-weight="700"'); }
+      // bảng số phách / điểm / giám khảo
+      { const X = 147, W2 = 34, rows = [['Số phách', 12], ['Điểm TN', 11], ['Điểm TL', 11], ['Tổng điểm', 11], ['Giám khảo 1', 12.6], ['Giám khảo 2', 12.6]];
+        let yy = 13.6; rect(X, yy, W2, rows.reduce((a, r) => a + r[1], 0), `fill="none" stroke="${PINK}" stroke-width="0.35"`);
+        rows.forEach(([h, rh], i) => { if (i) line(X, yy, X + W2, yy); T(X + 1.4, yy + 3.2, 2.3, h, 'font-weight="700"'); yy += rh; }); }
+      // Phần II
+      T(P2.x0, 91.6, 3.3, 'PHẦN II', 'font-weight="700"'); T(P2.x0 + 21, 91.6, 2.4, '(mỗi ý chọn Đúng hoặc Sai)', 'fill="#555"');
+      for (let q = 0; q < 4; q++) { const bx = P2.x0 + q * P2.bw; box(bx, 94, P2.bw - 1.2, 37.4);
+        T(bx + 21, 99, 3, `Câu ${q + 1}`, 'text-anchor="middle" font-weight="700"');
+        T(bx + 21, 104.2, 2.7, 'Đ', `text-anchor="middle" font-weight="700" fill="${PINK}"`); T(bx + 32, 104.2, 2.7, 'S', `text-anchor="middle" font-weight="700" fill="${PINK}"`);
+        for (let i = 0; i < 4; i++) T(bx + 8, P2.y0 + i * P2.dy + 1.1, 3.1, 'abcd'[i] + ')', 'text-anchor="middle" font-weight="700"'); }
+      T(ZW / 2, 136.3, 2.25, 'Tô kín ô bằng bút chì hoặc bút xanh/đen, không dùng bút đỏ · Không ghi tên, không làm dấu riêng ở bài làm · Không viết, gạch vào 6 ô vuông đen.', 'text-anchor="middle" fill="#444"');
+      // Phần III
+      T(P3.x0 + 1, 141.2, 3.3, 'PHẦN III', 'font-weight="700"'); T(P3.x0 + 22, 141.2, 2.4, '(viết số vào ô trống rồi tô; dấu "−" ở cột đầu, dấu phẩy ở cột 2 hoặc 3)', 'fill="#555"');
+      for (let q = 0; q < P3N; q++) { const bx = P3.x0 + q * P3.bw; box(bx, 143.2, P3.bw - 1.6, 76.2);
+        T(bx + 1.6, 147.4, 2.9, `Câu ${q + 1}`, 'font-weight="700"');
+        for (let j = 0; j < 4; j++) rect(bx + P3.off + j * P3.dx, 149.4, P3.dx, 6, `fill="none" stroke="${PINK}" stroke-width="0.3"`);
+        for (let k = 0; k < 12; k++) T(bx + 3, P3.y0 + k * P3.dy + 1.1, 3.1, P3_SYM[k], 'text-anchor="middle" font-weight="700"'); }
+      if (P3N < 6) {
+        const bx = P3.x0 + P3N * P3.bw, bw = (6 - P3N) * P3.bw - 1.6;
+        box(bx, 143.2, bw, 76.2);
+        T(bx + bw / 2, 152, 3.4, 'PHẦN IV', 'text-anchor="middle" font-weight="700"');
+        T(bx + bw / 2, 157, 2.7, `Tự luận · ${opts.p4n || 2} câu · ${opts.p4pts || '1,0'} điểm`, 'text-anchor="middle"');
+        T(bx + bw / 2, 165, 2.5, 'Thí sinh làm bài ở trang', 'text-anchor="middle" fill="#555"');
+        T(bx + bw / 2, 169, 2.5, '“PHẦN IV. TỰ LUẬN”', 'text-anchor="middle" fill="#555" font-weight="700"');
+        const ty = 180, n = opts.p4n || 2, cw = (bw - 6) / (n + 1);
+        T(bx + bw / 2, ty - 2, 2.3, 'Điểm do giám khảo ghi', 'text-anchor="middle" fill="#555"');
+        rect(bx + 3, ty, bw - 6, 20, `fill="none" stroke="${PINK}" stroke-width="0.3"`); line(bx + 3, ty + 6, bx + bw - 3, ty + 6);
+        for (let i = 1; i <= n; i++) line(bx + 3 + i * cw, ty, bx + 3 + i * cw, ty + 20);
+        for (let i = 0; i < n; i++) T(bx + 3 + i * cw + cw / 2, ty + 4.3, 2.5, `Câu ${i + 1}`, 'text-anchor="middle" font-weight="700"');
+        T(bx + 3 + n * cw + cw / 2, ty + 4.3, 2.5, 'Tổng', 'text-anchor="middle" font-weight="700"');
+      }
+      for (const b of bb) {
+        if (b.id.startsWith('p3_') && +b.id.split('_')[1] >= P3N) continue;
+        o.push(`<circle cx="${b.x}" cy="${b.y}" r="${b.r}" fill="none" stroke="${PINK}" stroke-width="0.32"/>`);
+        const fs = b.r * 1.1;
+        o.push(`<text x="${b.x}" y="${b.y + fs * 0.36}" font-size="${fs}" text-anchor="middle" fill="${PINK}">${esc(b.label)}</text>`);
+      }
+      return o.join('');
+    };
+    return B;
+  })();
+  LAYOUT.big = BIG;
 
   LAYOUT.zoneSVG = zoneSVG;
   LAYOUT.pageSVG = pageSVG;

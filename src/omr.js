@@ -1,6 +1,7 @@
 /* ===== Bộ đọc phiếu trắc nghiệm (OMR) – chạy hoàn toàn trên máy, không gửi ảnh đi đâu ===== */
 (function (root) {
-  const L = (typeof module !== 'undefined') ? require('./layout.js') : root.LAYOUT;
+  const LDEF = (typeof module !== 'undefined') ? require('./layout.js') : root.LAYOUT;
+  const LAYOUTS = [LDEF, LDEF.big].filter(Boolean);
 
   // ---------- tiện ích ảnh ----------
   // Lấy kênh đỏ: nét in màu hồng/đỏ gần như biến mất, nét bút chì / mực xanh / đen vẫn đậm.
@@ -134,6 +135,8 @@
     if (cand.length < 4) return { ok: false, reason: 'Không thấy đủ 4 ô vuông đen ở góc phiếu', nCand: cand.length };
     cand.sort((a, b) => b.a - a.a);
     const top = cand.slice(0, 14);
+    let bestAll = null;
+    for (const L of (opts.layout ? [opts.layout] : LAYOUTS)) {
     const M = L.markers, ratio0 = (M.tr[0] - M.tl[0]) / (M.bl[1] - M.tl[1]);
     const zone4 = [M.tl, M.tr, M.br, M.bl];
     const wref = L.whiteRef, oc = [L.orient.x + L.orient.s / 2, L.orient.y + L.orient.s / 2];
@@ -177,21 +180,24 @@
         const orientOk = vo < vw * 0.6;
         if (mids < 2 || !orientOk) continue;
         if (wd < long * 0.25) continue;
-        const score = mids * 10 + (orientOk ? 25 : 0) + (q.reduce((s, p) => s + p.a, 0) / (top[0].a * 4)) * 5;
+        const score = mids * 10 + (orientOk ? 25 : 0) + (q.reduce((s, p) => s + p.a, 0) / (top[0].a * 4)) * 5 + 6 * (1 - Math.min(1, Math.abs(Math.log(ratio / ratio0))));
         if (!best || score > best.score) best = { score, pts, mid, mids, orientOk, pxmm };
       }
     }
+    if (best && (!bestAll || best.score > bestAll.score)) bestAll = Object.assign(best, { layout: L });
+    }
+    const best = bestAll;
     if (!best) return { ok: false, reason: 'Không xác định được 4 góc phiếu. Chụp thẳng, thấy đủ 4 ô vuông đen.', nCand: cand.length };
     const S = p => [p[0] * k + (k - 1) / 2, p[1] * k + (k - 1) / 2];
     return {
       ok: true,
       tl: S(best.pts[0]), tr: S(best.pts[1]), br: S(best.pts[2]), bl: S(best.pts[3]),
       ml: S(best.mid.ml), mr: S(best.mid.mr), mids: best.mids, orientOk: best.orientOk,
-      pxmm: best.pxmm * k,
+      pxmm: best.pxmm * k, layout: best.layout,
     };
   }
 
-  function makeMapper(F) {
+  function makeMapper(F, L) {
     const M = L.markers;
     const Hall = homography([M.tl, M.tr, M.br, M.bl], [F.tl, F.tr, F.br, F.bl]);
     if (F.mids < 2) return (x, y) => apply(Hall, x, y);
@@ -217,9 +223,10 @@
     const thr = opts.thr ?? 0.22;
     const F = opts.frame || findSheet(img, opts);
     if (!F.ok) return F;
+    const L = F.layout || LDEF;
     const G = grayOf(img, opts.readSide || 2400);
     const sc = 1 / G.k;
-    const map0 = makeMapper(F);
+    const map0 = makeMapper(F, L);
     const map = (x, y) => { const p = map0(x, y); return [p[0] * sc, p[1] * sc]; };
     const marks = {};
     const groups = {};
@@ -283,7 +290,7 @@
     if (F.mids < 2) warn.push('Thiếu ô neo giữa mép – độ chính xác có thể giảm');
     return {
       ok: true, sbd, made, p1, p2, p3, warn,
-      frame: F, marks,
+      frame: F, marks, layout: L.name || 'std',
     };
   }
 
