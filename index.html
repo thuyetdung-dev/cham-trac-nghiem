@@ -178,6 +178,12 @@ a{color:var(--pri2)}
 
 .stu .tlin{width:58px;padding:6px 6px;text-align:center;font-weight:700;margin-left:6px}
 
+header.top .hbtn{max-width:none}
+@media (max-width:640px){header.top .hbtn .lbl{display:none}header.top .hbtn{padding:3px 8px;font-size:15px}}
+.gstep{display:flex;gap:10px;padding:9px 0;border-bottom:1px solid #eef0f4}
+.gnum{flex:none;width:26px;height:26px;border-radius:50%;background:var(--pri);color:#fff;display:grid;place-items:center;font-weight:800;font-size:13px}
+.gbody{font-size:13.5px;color:#344054;margin-top:3px;line-height:1.5}
+
 </style>
 <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js" crossorigin="anonymous" defer></script>
 <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js" crossorigin="anonymous" defer></script>
@@ -932,7 +938,7 @@ a{color:var(--pri2)}
     schedulePush();
     return saved;
   };
-  const APP_BUILD = 'v28';
+  const APP_BUILD = 'v29';
   const B = () => S.batches.find(b => b.id === S.cur);
   // ---- nhắc tải bảng điểm / ảnh phiếu sau mỗi phòng thi (ghi nhận trên từng thiết bị) ----
   const expKey = id => 'tn_exp_' + id, lastKey = id => 'tn_last_' + id;
@@ -1797,6 +1803,8 @@ a{color:var(--pri2)}
   function header() {
     const b = view === 'batch' ? B() : null;
     $('#hdr').innerHTML = `<div class="logo">TN</div><div style="min-width:0"><h1>Chấm trắc nghiệm</h1><div class="sub" id="syncSt"${cloudOn() ? ' data-act="syncnow" title="Bấm để đồng bộ ngay" style="cursor:pointer"' : ''}>${cloudOn() ? statusHTML() : 'Tổ Toán · THPT Phan Đăng Lưu'}</div></div><div class="sp"></div>` +
+      `<button class="chip userchip hbtn" data-act="guide" title="Hướng dẫn sử dụng phần mềm">📖<span class="lbl"> Hướng dẫn</span></button>` +
+      (fsSupported() ? `<button class="chip userchip hbtn" data-act="fullscreen" title="${fsOn() ? 'Thoát toàn màn hình' : 'Toàn màn hình'}">${fsOn() ? '🗗<span class="lbl"> Thoát toàn màn hình</span>' : '⛶<span class="lbl"> Toàn màn hình</span>'}</button>` : '') +
       (installEvt && !isStandalone() ? `<button class="chip userchip" data-act="install" title="Cài app vào máy tính / điện thoại">💻 Cài app</button>` : '') +
       (cloudOn() ? `<button class="chip userchip" data-act="account" title="Tài khoản">👤 ${esc(CL.user.name.split(' ').slice(-1)[0])}</button>` : (view === 'login' ? '' : `<button class="chip userchip" data-act="gologin">Đăng nhập</button>`));
   }
@@ -1851,7 +1859,7 @@ a{color:var(--pri2)}
     }
     h += `<div class="card"><h2>🔁 Chuyển đợt chấm giữa các máy</h2><div class="mute">Không cần tài khoản. Trên máy này bấm <b>📤 Chuyển sang máy khác</b> ở đợt cần chuyển → gửi tệp qua Zalo/email. Trên máy kia bấm nút dưới đây và chọn tệp vừa nhận.</div>
       <label class="btn pri full" style="margin-top:10px">📥 Nhận đợt chấm từ tệp<input type="file" accept=".json,application/json,.chamtn" class="hidden" data-imp="batch"></label></div>`;
-    h += `<div class="card"><h2>Phiếu trả lời</h2><div class="mute">App chỉ chấm được phiếu in từ chính app (12 câu Phần I · 4 câu Phần II · 6 câu Phần III).</div>
+    h += `<div class="card"><div class="row" style="align-items:center;justify-content:space-between"><h2 style="margin:0">Phiếu trả lời</h2><button class="btn sm pri" data-act="sheets">📄 Tải tất cả mẫu phiếu chấm</button></div><div class="mute" style="margin-top:6px">App chỉ chấm được phiếu in từ chính app (12 câu Phần I · 4 câu Phần II · 6 câu Phần III).</div>
       <div style="margin-top:10px"><button class="btn pri full" data-act="print">🖨 In / lưu PDF phiếu trả lời</button></div></div>
       ${installHTML()}
       <div class="card mute" style="font-size:12.5px">${cloudOn() ? 'Đợt chấm, đáp án, ảnh phiếu và điểm được lưu trong tài khoản – mở trên máy khác (đăng nhập cùng email) sẽ thấy như nhau. Ảnh được nhận diện ngay trên máy, sau đó mới gửi lên.' : 'Ảnh và điểm chỉ lưu trong trình duyệt của máy này, không gửi lên mạng. Đừng xoá dữ liệu duyệt web; nhớ xuất Excel sau mỗi đợt chấm.'}</div>`;
@@ -2666,6 +2674,74 @@ a{color:var(--pri2)}
     return true;
   }
 
+  // ---- Toàn màn hình ----
+  function fsSupported() { const d = document.documentElement; return !!(d.requestFullscreen || d.webkitRequestFullscreen) && !/iphone|ipod/i.test(navigator.userAgent); }
+  function fsOn() { return !!(document.fullscreenElement || document.webkitFullscreenElement); }
+  async function toggleFs() {
+    try {
+      if (fsOn()) await (document.exitFullscreen || document.webkitExitFullscreen).call(document);
+      else { const d = document.documentElement; await (d.requestFullscreen || d.webkitRequestFullscreen).call(d); }
+    } catch (e) { toast('Trình duyệt không cho bật toàn màn hình – thử bấm phím F11'); }
+  }
+  ['fullscreenchange', 'webkitfullscreenchange'].forEach(ev => document.addEventListener(ev, () => header()));
+
+  // ---- Tải các mẫu phiếu (PDF có sẵn trên máy chủ) ----
+  const SHEETS = [
+    ['Phieu_TN_kho_lon_12-4-6_co_phach.pdf', 'Khổ lớn 12·4·6 – ô tô to, kín trang A4 (khuyên dùng)', 'Trang 1: phiếu trắc nghiệm có đầu phách · Trang 2: giấy tự luận'],
+    ['Phieu_TN_kho_lon_12-4-4_tu_luan_co_phach.pdf', 'Khổ lớn 12·4·4 + tự luận 2 câu', 'Có dòng ghi chú cơ cấu điểm · Trang 2: phần tự luận có đầu phách'],
+    ['Phieu_TN_12-4-6_co_phach.pdf', 'Mẫu thường 12·4·6 có đầu phách', 'Ô tô nhỏ hơn, còn chỗ trống phía dưới'],
+    ['Phieu_TN_12-4-4_tu_luan_2cau_co_phach.pdf', 'Mẫu thường 12·4·4 + tự luận 2 câu', 'Có đầu phách, trang tự luận riêng'],
+    ['Phieu_TN_12-4-6_2phieu_A4.pdf', 'Mẫu tiết kiệm: 2 phiếu trên 1 tờ A4', 'Không có đầu phách – dùng cho kiểm tra thường xuyên, cắt đôi tờ giấy'],
+  ];
+  function openSheets() {
+    modal('Tải các mẫu phiếu chấm', `<div class="mute" style="margin-bottom:8px">Các mẫu dưới đây đều chấm được bằng app. Tải về rồi in hoặc photo (khổ A4, in 100% – không chọn "vừa trang").</div>` +
+      SHEETS.map(([f, t, d], i) => `<div class="card" style="margin:0 0 8px;padding:10px 12px;display:flex;align-items:center;gap:10px"><div style="flex:1;min-width:0"><b>${esc(t)}</b><div class="mute" style="font-size:12.5px">${esc(d)}</div></div><button class="btn sm pri" data-act="sheetdl" data-i="${i}">⬇ Tải PDF</button></div>`).join('') +
+      `<button class="btn pri full" data-act="sheetzip" style="margin-top:4px">📦 Tải tất cả (1 tệp ZIP)</button>
+      <div class="mute" style="font-size:12.5px;margin-top:8px">Muốn đổi tên trường / tiêu đề trên phiếu: dùng nút <b>🖨 In / lưu PDF phiếu trả lời</b>.</div>`, mb => {
+      mb.addEventListener('click', e => { const t = e.target.closest('[data-act]'); if (!t) return;
+        if (t.dataset.act === 'sheetdl') dlSheet(+t.dataset.i); else if (t.dataset.act === 'sheetzip') zipSheets(); });
+    });
+  }
+  async function getSheet(i) { const [f] = SHEETS[i], r = await fetch('/' + f, { cache: 'no-cache' }); if (!r.ok) throw new Error(r.status); return new File([await r.blob()], f, { type: 'application/pdf' }); }
+  async function dlSheet(i) {
+    try { toast('Đang tải mẫu phiếu…'); await deliverFile(await getSheet(i), 'mẫu phiếu'); }
+    catch (e) { toast('Không tải được mẫu phiếu – kiểm tra mạng'); }
+  }
+  let zippingSheets = false;
+  async function zipSheets() {
+    if (zippingSheets) return;
+    zippingSheets = true; toast('Đang gom các mẫu phiếu…');
+    try {
+      await loadScript('https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js', () => !!window.JSZip);
+      const z = new JSZip();
+      for (let i = 0; i < SHEETS.length; i++) { const f = await getSheet(i); z.file(f.name, f); }
+      const blob = await z.generateAsync({ type: 'blob' });
+      await deliverFile(new File([blob], 'Mau_phieu_cham_TN_To_Toan_PDL.zip', { type: 'application/zip' }), 'ZIP');
+    } catch (e) { toast('Không tải được – kiểm tra mạng'); }
+    zippingSheets = false;
+  }
+
+  // ---- Hướng dẫn sử dụng ----
+  function openGuide() {
+    const st = (n, t, body) => `<div class="gstep"><div class="gnum">${n}</div><div style="flex:1;min-width:0"><b>${t}</b><div class="gbody">${body}</div></div></div>`;
+    modal('📖 Hướng dẫn sử dụng phần mềm', `
+      <div class="mute" style="margin-bottom:10px">Chấm trắc nghiệm theo cấu trúc mới: Phần I (12 câu ABCD) · Phần II (4 câu Đúng/Sai) · Phần III (trả lời ngắn) · có thể thêm Phần IV tự luận.</div>
+      ${st(1, 'In phiếu trả lời', 'Ở màn hình chính bấm <b>📄 Tải tất cả mẫu phiếu chấm</b> (có sẵn PDF) hoặc <b>🖨 In / lưu PDF phiếu trả lời</b> (đổi được tên trường, tiêu đề). Nên dùng mẫu <b>Khổ lớn</b>. In/photo khổ A4, tỉ lệ 100%. Học sinh <b>không viết, vẽ vào 6 ô vuông đen</b>.')}
+      ${st(2, 'Tạo đợt chấm', 'Bấm dấu <span class="plusdot">+</span> màu xanh ở góc dưới bên phải, đặt tên (ví dụ: <i>KTTX đợt 2 – 12A11</i>). Mỗi lớp / mỗi phòng thi nên tạo một đợt riêng.')}
+      ${st(3, 'Nhập đáp án (tab 📝 Đáp án)', 'Bấm <b>⬇ Tải file mẫu</b> → điền đáp án từng mã đề vào Excel → <b>📥 Nhập từ file Excel</b>. Hoặc bấm <b>+ Thêm mã đề</b> để gõ trực tiếp. Có tự luận thì nhập điểm tối đa phần tự luận.')}
+      ${st(4, 'Nhập danh sách thí sinh (tab 👥 Thí sinh)', 'Chọn file Excel có SBD, họ tên, lớp. Nếu chưa có SBD: chọn file gồm <b>STT, Họ tên, Lớp</b> – app tự tạo SBD (ví dụ 12A11 STT 1 → 121101), rồi in/xuất danh sách SBD gửi học sinh trước khi kiểm tra.')}
+      ${st(5, 'Chấm bài (tab 📷 Chấm bài)', '<b>📷 Chấm bằng camera</b>: đặt phiếu trên nền phẳng, đủ sáng, đưa điện thoại sao cho thấy đủ 6 ô vuông đen – app tự chụp và chấm, nghe tiếng "bíp" là xong, chuyển sang phiếu tiếp theo.<br><b>🖼 Chọn ảnh có sẵn</b>: chọn nhiều ảnh đã chụp/scan cùng lúc. App tự nhận mẫu thường hay khổ lớn.')}
+      ${st(6, 'Kiểm tra lại (tab 🖼 Ảnh phiếu)', 'Xem ảnh từng phiếu có khoanh đúng/sai. Phiếu báo lỗi (thiếu SBD, tô 2 ô, mờ…) thì sửa tay hoặc chụp lại. Bài chấm trùng sẽ được báo ở tab 📊 Kết quả – dùng <b>Xoá bài trùng</b>.')}
+      ${st(7, 'Nhập điểm tự luận (nếu có)', 'Gõ điểm tự luận ngay dưới kết quả vừa chấm, hoặc ở tab 👥 Thí sinh (ô bên cạnh từng em, bấm Enter để xuống em tiếp theo); tổng điểm tự cộng.')}
+      ${st(8, 'Tải kết quả (tab 📊 Kết quả)', '<b>⬇ Bảng điểm Excel</b>, <b>📄 Bảng điểm PDF</b>, tải ZIP ảnh phiếu và ảnh đã chấm. <b style="color:#b42318">Chấm xong mỗi phòng thi nhớ tải bảng điểm ngay</b> – dữ liệu chỉ lưu trong trình duyệt của máy đang dùng.')}
+      ${st(9, 'Chuyển sang máy khác', 'Ở màn hình chính bấm <b>📤 Chuyển sang máy khác</b> trên đợt chấm → gửi tệp qua Zalo/email → máy kia bấm <b>📥 Nhận đợt chấm từ tệp</b>.')}
+      <div class="card" style="background:#fff8e6;border-color:#f5d48a;margin:10px 0 0"><b>💡 Mẹo</b><ul style="margin:6px 0 0 18px;padding:0;font-size:13.5px">
+        <li>Bấm <b>⛶ Toàn màn hình</b> trên thanh tiêu đề để màn hình rộng hơn khi chấm (máy tính có thể bấm F11).</li>
+        <li>Cài app vào máy (nút 💻 Cài app) để mở nhanh như phần mềm thường.</li>
+        <li>Không xoá dữ liệu duyệt web / lịch sử trình duyệt khi chưa tải kết quả.</li>
+        <li>Khi photo phiếu nên chọn chế độ <b>Văn bản (Text)</b>, độ đậm vừa phải.</li></ul></div>`);
+  }
+
   // ---- Tải tất cả ảnh đã chấm (có vòng đánh dấu đúng/sai) ----
   let zippingMarked = false;
   async function zipMarked() {
@@ -2822,6 +2898,9 @@ a{color:var(--pri2)}
     else if (act === 'syncconflicts') showSyncConflicts();
     else if (act === 'syncnow' && cloudOn()) { if (openConflicts().length) showSyncConflicts(); else await syncNow(); }
     else if (act === 'install') { if (!installEvt) return; installEvt.prompt(); try { await installEvt.userChoice; } catch (_) { } installEvt = null; render(); }
+    else if (act === 'guide') openGuide();
+    else if (act === 'fullscreen') toggleFs();
+    else if (act === 'sheets') openSheets();
     else if (act === 'gologin') { e.preventDefault(); view = 'login'; loginTab = 'login'; render(); }
     else if (act === 'qrscan') openQrScan();
     else if (act === 'qrcode') loginWithCode(($('#lgCode') || {}).value);
