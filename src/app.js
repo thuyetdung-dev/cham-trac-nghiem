@@ -70,7 +70,7 @@
     schedulePush();
     return saved;
   };
-  const APP_BUILD = 'v24';
+  const APP_BUILD = 'v25';
   const B = () => S.batches.find(b => b.id === S.cur);
   // ---- nhắc tải bảng điểm / ảnh phiếu sau mỗi phòng thi (ghi nhận trên từng thiết bị) ----
   const expKey = id => 'tn_exp_' + id, lastKey = id => 'tn_last_' + id;
@@ -985,8 +985,10 @@
     for (const b of S.batches) {
       h += `<div class="card"><div class="batch" data-act="open" data-id="${b.id}"><div class="ico">TN</div><div style="flex:1;min-width:0"><div class="nm">${esc(b.name)}</div>
         <div class="stats"><span><b>${Object.keys(b.keys).length}</b> mã đề</span><span><b>${b.students.length}</b> thí sinh</span><span>${new Date(b.created).toLocaleDateString('vi-VN')}</span></div>${needExport(b.id) ? '<div class="warnl">📥 Có bài chấm chưa tải bảng điểm / ảnh phiếu</div>' : ''}</div><div style="font-size:22px;color:#98a2b3">›</div></div>
-        <div class="row" style="margin-top:10px"><button class="btn sm" data-act="rename" data-id="${b.id}">Đổi tên</button><button class="btn sm danger" data-act="delbatch" data-id="${b.id}">Xoá đợt</button></div></div>`;
+        <div class="row" style="margin-top:10px"><button class="btn sm" data-act="rename" data-id="${b.id}">Đổi tên</button><button class="btn sm" data-act="xferout" data-id="${b.id}">📤 Chuyển sang máy khác</button><button class="btn sm danger" data-act="delbatch" data-id="${b.id}">Xoá đợt</button></div></div>`;
     }
+    h += `<div class="card"><h2>🔁 Chuyển đợt chấm giữa các máy</h2><div class="mute">Không cần tài khoản. Trên máy này bấm <b>📤 Chuyển sang máy khác</b> ở đợt cần chuyển → gửi tệp qua Zalo/email. Trên máy kia bấm nút dưới đây và chọn tệp vừa nhận.</div>
+      <label class="btn pri full" style="margin-top:10px">📥 Nhận đợt chấm từ tệp<input type="file" accept=".json,application/json,.chamtn" class="hidden" data-imp="batch"></label></div>`;
     h += `<div class="card"><h2>Phiếu trả lời</h2><div class="mute">App chỉ chấm được phiếu in từ chính app (12 câu Phần I · 4 câu Phần II · 6 câu Phần III).</div>
       <div style="margin-top:10px"><button class="btn pri full" data-act="print">🖨 In / lưu PDF phiếu trả lời</button></div></div>
       ${installHTML()}
@@ -1534,7 +1536,7 @@
     let h = exportReminderHTML(b) + `<div class="card"><h2>Kết quả đã lưu</h2>${st}
       ${toReview ? `<div class="warnbox">Có <b>${toReview}</b> số báo danh cần xác nhận phiếu chính thức.</div>` : ''}
       ${nDup ? `<div class="warnbox" style="margin-top:8px">Có <b>${nDup}</b> bài bị chấm trùng (cùng một phiếu chấm nhiều lần). <button class="btn sm" data-act="dedupres" style="margin-left:6px">Xoá bài trùng</button></div>` : ''}
-      <div class="row" style="margin-top:10px"><button class="btn sm pri" data-act="exportres">⬇ Tải bảng điểm Excel</button><button class="btn sm pri" data-act="printscores">📄 Tải bảng điểm PDF</button><button class="btn sm" data-act="zipimg">🗂 Tải tất cả ảnh phiếu (ZIP)</button><button class="btn sm danger" data-act="clearres">Xoá tất cả</button></div></div>
+      <div class="row" style="margin-top:10px"><button class="btn sm pri" data-act="exportres">⬇ Tải bảng điểm Excel</button><button class="btn sm pri" data-act="printscores">📄 Tải bảng điểm PDF</button><button class="btn sm" data-act="zipimg">🗂 Tải tất cả ảnh phiếu (ZIP)</button><button class="btn sm" data-act="xferout" data-id="${b.id}">📤 Chuyển sang máy khác</button><button class="btn sm danger" data-act="clearres">Xoá tất cả</button></div></div>
       <div class="card"><div class="row"><span class="mute">Sắp xếp:</span><select data-sort style="width:auto"><option value="new" ${resSort === 'new' ? 'selected' : ''}>Mới chấm trước</option><option value="sbd" ${resSort === 'sbd' ? 'selected' : ''}>Theo số báo danh</option><option value="score" ${resSort === 'score' ? 'selected' : ''}>Điểm cao trước</option></select></div>
       <div style="margin-top:6px">${sortedRes().map(r => {
         const g = grade(r, b), s = studentOf(b, r.sbd), group = groups.get(normSbd(r.sbd));
@@ -1896,6 +1898,7 @@
     }
     else if (act === 'exportres') exportRes();
     else if (act === 'zipimg') zipImages();
+    else if (act === 'xferout') openTransferOut(id);
     else if (act === 'zipmarked') zipMarked();
     else if (act === 'printscores') printScores();
     else if (act === 'exportlist') exportList();
@@ -2055,6 +2058,88 @@
     e.preventDefault(); t.blur();
     const all = [...document.querySelectorAll('.tlin')], i = all.indexOf(t);
     if (all[i + 1]) all[i + 1].focus();
+  });
+
+  // ---- chuyển đợt chấm giữa các máy bằng tệp (không cần tài khoản) ----
+  const blobToDataUrl = b => new Promise((ok, no) => { const fr = new FileReader(); fr.onload = () => ok(fr.result); fr.onerror = () => no(fr.error); fr.readAsDataURL(b); });
+  const dataUrlToBlob = async u => (await fetch(u)).blob();
+  async function openTransferOut(id) {
+    const b = S.batches.find(x => x.id === id); if (!b) return;
+    const recs = (await resOfBatch(id)) || [];
+    modal('Chuyển đợt chấm sang máy khác', `<div class="card"><b>${esc(b.name)}</b>
+      <div class="mute" style="margin-top:4px">${Object.keys(b.keys).length} mã đề · ${b.students.length} thí sinh · ${recs.length} bài đã chấm</div>
+      <label class="toggle" style="margin-top:10px"><input type="checkbox" id="xoRes" ${recs.length ? 'checked' : 'disabled'}> Kèm các bài đã chấm (điểm, bài làm)</label>
+      <label class="toggle" style="margin-top:6px"><input type="checkbox" id="xoImg" ${recs.length ? '' : 'disabled'}> Kèm ảnh phiếu (tệp lớn hơn, khoảng 0,15 MB/bài)</label>
+      <div class="mute" style="font-size:12.5px;margin-top:8px">Thường dùng: <b>trước khi chấm</b> – soạn đáp án, danh sách trên máy tính rồi chuyển sang điện thoại (không cần kèm bài). <b>Sau khi chấm</b> – chuyển ngược về máy tính, chọn kèm bài đã chấm (và ảnh nếu cần).</div>
+      <button class="btn pri full" id="xoGo" style="margin-top:12px">📤 Tạo tệp và gửi</button>
+      <div class="mute" style="font-size:12.5px;margin-top:8px">Trên điện thoại sẽ hiện bảng chia sẻ để gửi qua Zalo, Messenger, email… Trên máy tính tệp được tải về thư mục Tải xuống.</div></div>`, (mb, close) => {
+      mb.querySelector('#xoGo').onclick = async () => {
+        const btn = mb.querySelector('#xoGo'); btn.disabled = true; btn.textContent = 'Đang tạo tệp…';
+        try {
+          const withRes = mb.querySelector('#xoRes').checked, withImg = withRes && mb.querySelector('#xoImg').checked;
+          const pack = { app: 'cham-tn-pdl', kind: 'batch', v: 1, exported: Date.now(), batch: structuredClone({ id: b.id, name: b.name, created: b.created, upd: b.upd, keys: b.keys, students: b.students, cfg: b.cfg, official: b.official || {}, tl: b.tl || {} }), results: [] };
+          if (withRes) for (const r of recs) {
+            const { img, imgUrl, synced, ...pub } = r;
+            const o = structuredClone(pub);
+            if (withImg && img) o.imgData = await blobToDataUrl(img);
+            pack.results.push(o);
+          }
+          const name = `chuyen_${b.name.replace(/[^\p{L}\p{N}]+/gu, '_').slice(0, 50)}.json`;
+          const file = new File([JSON.stringify(pack)], name, { type: 'application/json' });
+          let shared = false;
+          if (navigator.canShare && navigator.canShare({ files: [file] })) {
+            try { await navigator.share({ files: [file], title: 'Đợt chấm: ' + b.name }); shared = true; }
+            catch (e) { if (e.name === 'AbortError') { btn.disabled = false; btn.textContent = '📤 Tạo tệp và gửi'; return; } }
+          }
+          if (!shared) {
+            const url = URL.createObjectURL(file), a = document.createElement('a');
+            a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
+            setTimeout(() => URL.revokeObjectURL(url), 60000);
+          }
+          close(); toast(shared ? 'Đã gửi tệp đợt chấm' : `Đã tải tệp ${name}. Gửi tệp này sang máy kia rồi bấm “Nhận đợt chấm từ tệp”.`, 6000);
+        } catch (e) { btn.disabled = false; btn.textContent = '📤 Tạo tệp và gửi'; toast('Không tạo được tệp: ' + e.message, 5000); }
+      };
+    });
+  }
+  async function importTransfer(file) {
+    let pack;
+    try { pack = JSON.parse(await file.text()); } catch (e) { return toast('Tệp không đúng định dạng đợt chấm', 5000); }
+    if (!pack || pack.app !== 'cham-tn-pdl' || pack.kind !== 'batch' || !pack.batch?.id) return toast('Đây không phải tệp chuyển đợt chấm của app Chấm TN', 5000);
+    const nb = pack.batch, recs = Array.isArray(pack.results) ? pack.results : [];
+    let b = S.batches.find(x => x.id === nb.id);
+    if (b) {
+      if (!confirm(`Máy này đã có đợt “${b.name}”. Cập nhật đáp án, danh sách, cài đặt điểm theo tệp và thêm ${recs.length} bài đã chấm chưa có?`)) return;
+      Object.assign(b.keys, nb.keys || {});
+      const bySbd = new Map(b.students.map(s => [normSbd(s.sbd) || s.sbd, s]));
+      for (const s of nb.students || []) bySbd.set(normSbd(s.sbd) || s.sbd, s);
+      b.students = [...bySbd.values()].sort((a, c) => (+normSbd(a.sbd) || 0) - (+normSbd(c.sbd) || 0));
+      b.cfg = Object.assign({}, b.cfg, nb.cfg || {});
+      b.official = Object.assign({}, b.official || {}, nb.official || {});
+      b.tl = Object.assign({}, b.tl || {}, nb.tl || {});
+      b.upd = Date.now();
+    } else {
+      b = { id: nb.id, name: nb.name || 'Đợt nhận từ máy khác', created: nb.created || Date.now(), upd: Date.now(), keys: nb.keys || {}, students: nb.students || [], cfg: nb.cfg || { pts1: 0.25, pts2: 1, pts3: 0.5, p2mode: 'qc' }, official: nb.official || {}, tl: nb.tl || {} };
+      S.deleted = (S.deleted || []).filter(x => x !== b.id);
+      S.batches.unshift(b);
+    }
+    const have = new Set(((await resOfBatch(b.id)) || []).map(r => r.id));
+    let added = 0;
+    for (const o of recs) {
+      if (!o || !o.id || have.has(o.id) || !Array.isArray(o.p1) || !Array.isArray(o.p2) || !Array.isArray(o.p3)) continue;
+      const { imgData, ...r } = o;
+      r.batchId = b.id; r.synced = false;
+      if (typeof imgData === 'string' && imgData.startsWith('data:image/')) { try { r.img = await dataUrlToBlob(imgData); } catch (e) { } }
+      await resPut(r); added++;
+      if (cloudOn()) syncRec(r);
+    }
+    if (added) noteGraded(b.id, Date.now());
+    await save();
+    render();
+    toast(`Đã nhận đợt “${b.name}”: ${Object.keys(b.keys).length} mã đề, ${b.students.length} thí sinh` + (recs.length ? `, thêm ${added} bài đã chấm` : '') + '.', 6000);
+  }
+  document.addEventListener('change', e => {
+    const t = e.target; if (!t.matches || !t.matches('[data-imp="batch"]')) return;
+    const f = t.files && t.files[0]; t.value = ''; if (f) importTransfer(f);
   });
 
   // ---------------- khởi động ----------------
