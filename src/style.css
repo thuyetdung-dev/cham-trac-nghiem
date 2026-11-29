@@ -149,3 +149,10 @@ a{color:var(--pri2)}
 #syncChoices fieldset { min-width: 0; }
 
 .warnbox.remind{background:#eef4ff;border-color:#b9cdf5;color:#1c3b7a}
+
+.qrbox{margin-top:14px;padding:12px;border:1px dashed #b9cdf5;border-radius:12px;background:#f5f8ff}
+#qrscan{position:fixed;inset:0;z-index:90;background:#000;display:flex;flex-direction:column}
+#qrscan .qs-top{display:flex;align-items:center;justify-content:space-between;color:#fff;padding:calc(env(safe-area-inset-top) + 10px) 14px 10px}
+#qrscan video{flex:1;width:100%;object-fit:cover;min-height:0}
+#qrscan .qs-frame{position:absolute;left:50%;top:50%;width:min(64vw,300px);aspect-ratio:1;transform:translate(-50%,-50%);border:3px solid #22c55e;border-radius:16px;box-shadow:0 0 0 2000px #0006;pointer-events:none}
+#qrscan .qs-msg{color:#fff;text-align:center;padding:12px 14px calc(env(safe-area-inset-bottom) + 14px);font-size:15px}

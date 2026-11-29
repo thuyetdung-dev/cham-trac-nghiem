@@ -70,7 +70,7 @@
     schedulePush();
     return saved;
   };
-  const APP_BUILD = 'v17';
+  const APP_BUILD = 'v18';
   const B = () => S.batches.find(b => b.id === S.cur);
   // ---- nhắc tải bảng điểm / ảnh phiếu sau mỗi phòng thi (ghi nhận trên từng thiết bị) ----
   const expKey = id => 'tn_exp_' + id, lastKey = id => 'tn_last_' + id;
@@ -718,6 +718,9 @@
         <div id="lgErr"></div>
         <button class="btn pri full" type="submit" id="lgGo" style="margin-top:12px">${reg ? 'Tạo tài khoản' : 'Đăng nhập'}</button>
       </form>
+      ${reg ? '' : `<div class="qrbox"><b>Đăng nhập nhanh bằng mã QR</b><div class="mute" style="font-size:12.5px">Trên máy đã đăng nhập (ví dụ máy tính): bấm 👤 → Tài khoản → <b>Đăng nhập máy khác bằng QR</b>, rồi quét mã hoặc gõ mã 8 ký tự vào đây.</div>
+        <button class="btn pri full" data-act="qrscan" style="margin-top:8px">📷 Quét mã QR</button>
+        <div class="row" style="margin-top:8px"><input type="text" id="lgCode" placeholder="Mã 8 ký tự, vd: ABCD-2345" maxlength="9" autocapitalize="characters" autocorrect="off" spellcheck="false" autocomplete="off" style="flex:1;min-width:150px;text-transform:uppercase"><button class="btn" data-act="qrcode">Đăng nhập bằng mã</button></div></div>`}
       <div class="row" style="justify-content:space-between;margin-top:10px">${reg ? '<a href="#" data-lt="login">Đã có tài khoản? Đăng nhập</a>' : '<a href="#" data-lt="reg">Chưa có tài khoản? Đăng ký</a>'}<a href="#" data-forgot>Quên mật khẩu</a></div>
       <div id="lgForgot" class="hidden mute" style="margin-top:8px">Nhắn tổ trưởng (tài khoản quản trị) để được đặt lại mật khẩu mới, rồi đăng nhập và đổi lại mật khẩu trong mục Tài khoản.</div>
       <hr style="border:0;border-top:1px solid var(--line);margin:14px 0 10px">
@@ -755,12 +758,107 @@
     } catch (ex) { show(ex.message); go.disabled = false; go.textContent = reg ? 'Tạo tài khoản' : 'Đăng nhập'; }
   });
 
+  // --- đăng nhập bằng mã QR ---
+  const scriptCache = {};
+  function loadScript(src, test) {
+    if (test()) return Promise.resolve();
+    return scriptCache[src] ||= new Promise((ok, no) => {
+      const s = document.createElement('script'); s.src = src; s.crossOrigin = 'anonymous';
+      s.onload = () => test() ? ok() : no(new Error('Thư viện chưa sẵn sàng'));
+      s.onerror = () => { delete scriptCache[src]; no(new Error('Không tải được thư viện – kiểm tra mạng')); };
+      document.head.appendChild(s);
+    });
+  }
+  const QR_GEN = 'https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js';
+  const QR_READ = 'https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.min.js';
+  const codeFromText = s => {
+    const m = /[#?&]qr=([A-Za-z0-9-]{8,9})/.exec(String(s || '')) || /^\s*([A-Za-z0-9]{4}-?[A-Za-z0-9]{4})\s*$/.exec(String(s || ''));
+    return m ? m[1].replace(/-/g, '').toUpperCase() : '';
+  };
+  let qrBusy = false;
+  async function loginWithCode(code) {
+    code = String(code || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+    if (code.length !== 8) return toast('Mã đăng nhập gồm 8 ký tự');
+    if (qrBusy) return; qrBusy = true;
+    try {
+      const r = await api('auth', 'POST', { action: 'qrlogin', code });
+      await enterCloud(r.token, r.user);
+      toast('Xin chào ' + r.user.name);
+    } catch (e) { toast(e.message, 5000); }
+    finally { qrBusy = false; }
+  }
+  async function openQrLogin() {
+    modal('Đăng nhập máy khác bằng mã QR', `<div class="card" style="text-align:center">
+      <div class="mute">Trên điện thoại (hoặc máy khác): mở app Chấm TN → <b>📷 Quét mã QR</b> ở màn hình đăng nhập. Không quét được thì gõ mã bên dưới.</div>
+      <div id="qrImg" style="margin:12px auto;width:240px;max-width:100%;min-height:240px;display:grid;place-items:center" class="mute">Đang tạo mã…</div>
+      <div id="qrCode" style="font-size:28px;font-weight:800;letter-spacing:4px;font-family:monospace"></div>
+      <div id="qrLeft" class="mute" style="margin-top:4px"></div>
+      <button class="btn sm" id="qrNew" style="margin-top:10px">Tạo mã mới</button>
+      <div class="warnbox" style="margin-top:12px;text-align:left">Mã dùng <b>1 lần</b>, hết hạn sau <b>2 phút</b>. Ai có mã này sẽ vào được tài khoản của thầy cô – không gửi mã cho người khác.</div></div>`, (mb, close) => {
+      let timer = null;
+      const make = async () => {
+        clearInterval(timer);
+        mb.querySelector('#qrImg').textContent = 'Đang tạo mã…'; mb.querySelector('#qrCode').textContent = ''; mb.querySelector('#qrLeft').textContent = '';
+        try {
+          const [r] = await Promise.all([api('auth', 'POST', { action: 'qrcreate' }), loadScript(QR_GEN, () => window.qrcode)]);
+          if (!mb.isConnected) return;
+          const url = location.origin + '/#qr=' + r.code;
+          const q = qrcode(0, 'M'); q.addData(url); q.make();
+          mb.querySelector('#qrImg').innerHTML = q.createSvgTag({ cellSize: 6, margin: 2, scalable: true });
+          const svg = mb.querySelector('#qrImg svg'); if (svg) { svg.style.width = '240px'; svg.style.height = '240px'; }
+          mb.querySelector('#qrCode').textContent = r.code.slice(0, 4) + '-' + r.code.slice(4);
+          const end = Date.now() + r.ttl * 1000;
+          const tick = () => {
+            if (!mb.isConnected) return clearInterval(timer);
+            const s = Math.max(0, Math.round((end - Date.now()) / 1000));
+            mb.querySelector('#qrLeft').textContent = s ? `Còn ${s} giây` : 'Mã đã hết hạn – bấm “Tạo mã mới”';
+            if (!s) { clearInterval(timer); mb.querySelector('#qrImg').style.opacity = .2; }
+          };
+          tick(); timer = setInterval(tick, 1000);
+        } catch (e) { mb.querySelector('#qrImg').textContent = e.message; }
+      };
+      mb.querySelector('#qrNew').onclick = make;
+      make();
+    });
+  }
+  async function openQrScan() {
+    if (!navigator.mediaDevices?.getUserMedia) return toast('Máy này không mở được camera – hãy gõ mã 8 ký tự.');
+    const ov = document.createElement('div'); ov.id = 'qrscan';
+    ov.innerHTML = `<div class="qs-top"><b>Quét mã QR đăng nhập</b><button class="btn sm" id="qsClose">Đóng ✕</button></div>
+      <video playsinline muted></video><div class="qs-frame"></div><div class="qs-msg" id="qsMsg">Đang mở camera…</div>`;
+    document.body.appendChild(ov);
+    let stream = null, on = true, t = null;
+    const stop = () => { on = false; clearTimeout(t); stream && stream.getTracks().forEach(x => x.stop()); ov.remove(); };
+    ov.querySelector('#qsClose').onclick = stop;
+    try {
+      [stream] = await Promise.all([navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: 'environment' } } }), loadScript(QR_READ, () => window.jsQR)]);
+    } catch (e) { ov.querySelector('#qsMsg').textContent = 'Không mở được camera hoặc thư viện (' + (e.name || e.message) + '). Hãy gõ mã 8 ký tự.'; return; }
+    if (!on) { stream.getTracks().forEach(x => x.stop()); return; }
+    const v = ov.querySelector('video'); v.srcObject = stream; await v.play().catch(() => { });
+    ov.querySelector('#qsMsg').textContent = 'Đưa mã QR trên máy tính vào khung';
+    const cv = document.createElement('canvas'), ctx = cv.getContext('2d', { willReadFrequently: true });
+    const loop = () => {
+      if (!on) return;
+      if (v.videoWidth) {
+        const k = Math.min(1, 720 / Math.max(v.videoWidth, v.videoHeight));
+        cv.width = Math.round(v.videoWidth * k); cv.height = Math.round(v.videoHeight * k);
+        ctx.drawImage(v, 0, 0, cv.width, cv.height);
+        const res = jsQR(ctx.getImageData(0, 0, cv.width, cv.height).data, cv.width, cv.height, { inversionAttempts: 'dontInvert' });
+        const code = res && codeFromText(res.data);
+        if (code) { beep(true); stop(); loginWithCode(code); return; }
+        if (res) ov.querySelector('#qsMsg').textContent = 'Mã QR này không phải mã đăng nhập Chấm TN';
+      }
+      t = setTimeout(loop, 220);
+    };
+    loop();
+  }
+
   // --- tài khoản ---
   function openAccount() {
     const u = CL.user;
     modal('Tài khoản', `<div class="card"><b style="font-size:16px">${esc(u.name)}</b><div class="mute">${esc(u.email)}${u.admin ? ' · quản trị' : ''}</div>
       <div class="mute" style="margin-top:6px" id="accSt">${statusHTML()}</div>
-      <div class="mute" style="font-size:12px;margin-top:4px">Phiên bản app: ${APP_BUILD}</div><div class="row" style="margin-top:10px"><button class="btn sm" id="accSync">⟳ Đồng bộ ngay</button><button class="btn sm danger" id="accOut">Đăng xuất</button></div></div>
+      <div class="mute" style="font-size:12px;margin-top:4px">Phiên bản app: ${APP_BUILD}</div><button class="btn sm pri" id="accQr" style="margin-top:10px">📱 Đăng nhập máy khác bằng QR</button><div class="row" style="margin-top:10px"><button class="btn sm" id="accSync">⟳ Đồng bộ ngay</button><button class="btn sm danger" id="accOut">Đăng xuất</button></div></div>
       <div class="card"><h3 style="margin-top:0">Đổi mật khẩu</h3>
       <label class="f">Mật khẩu hiện tại</label>${pwField('cpOld', 'Mật khẩu hiện tại', 'current-password')}
       <label class="f">Mật khẩu mới</label>${pwField('cpNew', 'Ít nhất 6 ký tự', 'new-password')}
@@ -770,6 +868,7 @@
       <label class="f">Mật khẩu mới</label>${pwField('rsPw', 'Ít nhất 6 ký tự', 'new-password')}
       <button class="btn pri sm" id="rsGo" style="margin-top:10px">Đặt lại mật khẩu</button><div id="rsMsg"></div></div>` : ''}`, async (mb, close) => {
       mb.querySelector('#accOut').onclick = () => { close(); doLogout(false); };
+      mb.querySelector('#accQr').onclick = () => { close(); openQrLogin(); };
       mb.querySelector('#accSync').onclick = async () => { if (openConflicts().length) { close(); showSyncConflicts(); return; } await syncNow(); mb.querySelector('#accSt').innerHTML = statusHTML(); };
       mb.querySelector('#cpGo').onclick = async () => {
         const m = mb.querySelector('#cpMsg');
@@ -1640,6 +1739,8 @@
     else if (act === 'syncnow' && cloudOn()) { if (openConflicts().length) showSyncConflicts(); else await syncNow(); }
     else if (act === 'install') { if (!installEvt) return; installEvt.prompt(); try { await installEvt.userChoice; } catch (_) { } installEvt = null; render(); }
     else if (act === 'gologin') { e.preventDefault(); view = 'login'; loginTab = 'login'; render(); }
+    else if (act === 'qrscan') openQrScan();
+    else if (act === 'qrcode') loginWithCode(($('#lgCode') || {}).value);
     else if (act === 'localmode') { LS.set('tn_mode', 'local'); await openDB('cham-tn-pdl'); await loadLocal(); view = 'home'; render(); }
     else if (act === 'cam') openCam();
     else if (act === 'nextsheet') { lastResult = null; render(); }
@@ -1784,8 +1885,11 @@
   }
 
   // ---------------- khởi động ----------------
+  const hashCode = codeFromText(location.hash);
+  if (hashCode) { try { history.replaceState(null, '', location.pathname + location.search); } catch (e) { } }
   (async () => {
     if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => { });
+    if (hashCode) setTimeout(() => { if (cloudOn()) toast('Máy này đã đăng nhập rồi.'); else loginWithCode(hashCode); }, 400);
     const fileMode = location.protocol === 'file:';
     try {
       if (cloudOn() && !fileMode) {

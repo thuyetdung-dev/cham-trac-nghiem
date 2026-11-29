@@ -13,6 +13,7 @@ function mockCmd([c, k, ...a]) {
   if (mem.exp.has(k) && mem.exp.get(k) < now) { mem.kv.delete(k); mem.h.delete(k); mem.exp.delete(k); }
   switch (c) {
     case 'GET': return mem.kv.get(k) ?? null;
+    case 'GETDEL': { const v = mem.kv.get(k) ?? null; mem.kv.delete(k); mem.exp.delete(k); return v; }
     case 'SET':
       if (a.includes('NX', 1) && mem.kv.has(k)) return null;
       mem.kv.set(k, a[0]);
