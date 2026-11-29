@@ -142,6 +142,9 @@ a{color:var(--pri2)}
 .thumb .tcap small{width:100%;color:var(--mute)}
 @media (max-width:520px){.thumbs{grid-template-columns:1fr 1fr;gap:8px}.thumb .tcap{font-size:12px}}
 
+.sync-value { white-space: pre-wrap; overflow-wrap: anywhere; margin: 4px 0 12px 22px; font-size: 13px; }
+#syncChoices fieldset { min-width: 0; }
+
 </style>
 <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js" crossorigin="anonymous" defer></script>
 <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js" crossorigin="anonymous" defer></script>
@@ -721,7 +724,7 @@ a{color:var(--pri2)}
   }
   const tx = (st, mode, fn) => new Promise((ok, no) => {
     const t = db.transaction(st, mode); const s = t.objectStore(st); const r = fn(s);
-    t.oncomplete = () => ok(r && r.result); t.onerror = () => no(t.error);
+    t.oncomplete = () => ok(r && r.result); t.onabort = () => no(t.error || new Error('Giao dịch lưu trữ bị huỷ'));
   });
   const kvGet = k => tx('kv', 'readonly', s => s.get(k));
   const kvSet = (k, v) => tx('kv', 'readwrite', s => s.put(v, k));
@@ -751,16 +754,13 @@ a{color:var(--pri2)}
   let S = freshState();
   let RES = [];                 // kết quả của đợt đang mở
   let view = 'home', tab = 'cham', keyIdx = 0, resSort = 'new', stuFilter = '', lastResult = null;
-  let saveT;
   const save = (what) => {
     if (what === 'set') S.set.upd = Date.now();
     else if (view === 'batch' && B()) B().upd = Date.now();
-    const store = db;
-    clearTimeout(saveT);
-    saveT = setTimeout(() => {
-      if (db === store && store) kvSet('state', S).catch(e => toast('Lỗi lưu: ' + e));
-    }, 150);
+    const saved = kvSet('state', S);
+    saved.catch(e => toast('Lỗi lưu: ' + e.message));
     schedulePush();
+    return saved;
   };
   const B = () => S.batches.find(b => b.id === S.cur);
 
@@ -785,10 +785,21 @@ a{color:var(--pri2)}
     if (hits.length === 1) return { k: b.keys[hits[0]], code: hits[0] };
     return null;
   }
+  function missingP2(k) {
+    return Array.from({ length: 4 }, (_, q) => {
+      const row = k?.p2?.[q] || [];
+      const missing = [...'abcd'].filter((_, i) => !['Đ', 'S'].includes(row[i]));
+      return missing.length && row.some(Boolean) ? { q, missing } : null;
+    }).filter(Boolean);
+  }
+  function incompleteNotice(code, missing) {
+    return missing.length ? `<div class="warnbox"><b>Đáp án chưa hoàn tất · Mã đề ${esc(code)}</b><br>
+      ${missing.map(({ q, missing }) => `Câu II.${q + 1} thiếu ý ${missing.join(', ')}`).join(' · ')}. Điểm chỉ là tạm tính.</div>` : '';
+  }
   const P2QC = [0, 0.1, 0.25, 0.5, 1];
   function grade(r, b) {
     const cfg = b.cfg, kf = keyFor(b, r.made);
-    const g = { has: !!kf, p1: 0, p2: 0, p3: 0, total: 0, max: 0, c1: [], c2: [], c3: [], n1: 0, n3: 0 };
+    const g = { has: !!kf, code: kf?.code, missing: missingP2(kf?.k), p1: 0, p2: 0, p3: 0, total: 0, max: 0, c1: [], c2: [], c3: [], n1: 0, n3: 0 };
     if (!kf) return g;
     const k = kf.k;
     for (let q = 0; q < 12; q++) {
@@ -942,6 +953,7 @@ a{color:var(--pri2)}
   function setStatus(st) { CL.status = st; const el = $('#syncSt'); if (el) el.innerHTML = statusHTML(); }
   function statusHTML() {
     if (!cloudOn()) return '';
+    if (openConflicts().length) return '⚠ Cần xử lý xung đột đồng bộ';
     const p = CL.pend;
     if (CL.status === 'busy') return '⟳ Đang đồng bộ…';
     if (CL.status === 'off') return '⚠ Mất kết nối' + (p ? ` · ${p} bài chờ` : '');
@@ -954,9 +966,56 @@ a{color:var(--pri2)}
     return false;
   }
 
-  // --- gộp dữ liệu 2 phía: mỗi đợt lấy bản sửa sau cùng ---
-  function mergeState(loc, rem) {
-    if (!rem) return loc;
+  // So sánh với bản máy chủ đã nhận gần nhất, kể cả sau khi tải lại trang.
+  const UNKNOWN = Symbol('chưa có bản đồng bộ');
+  function sameValue(a, b) {
+    if (a === b) return true;
+    if (!a || !b || typeof a !== 'object' || typeof b !== 'object' || Array.isArray(a) !== Array.isArray(b)) return false;
+    const keys = Object.keys(a);
+    return keys.length === Object.keys(b).length && keys.every(k => Object.hasOwn(b, k) && sameValue(a[k], b[k]));
+  }
+  const fromEntries = Object.fromEntries;
+  const entries = Object.entries;
+  const prop = (obj, key) => obj && Object.hasOwn(obj, key) ? obj[key] : undefined;
+  const byCode = code => /^[0-9]+$/.test(code) ? String(Number(code)) : code;
+  function groupEntries(list, indexOf) {
+    const groups = new Map();
+    for (const item of list) {
+      const id = indexOf(item);
+      if (!groups.has(id)) groups.set(id, []);
+      groups.get(id).push(item);
+    }
+    return fromEntries(groups);
+  }
+  function indexState(data) {
+    const { upd, ...set } = data?.set || {};
+    const batches = fromEntries((data?.batches || []).map(b => [b.id, {
+      name: b.name,
+      created: b.created,
+      keys: groupEntries(entries(b.keys || {}), ([code]) => byCode(code)),
+      students: groupEntries(b.students || [], s => normSbd(s.sbd) || s.sbd),
+      cfg: b.cfg || {},
+      official: b.official || {},
+    }]));
+    return { batches, set, deleted: [...new Set(data?.deleted || [])].sort() };
+  }
+  function packState(index, ...sources) {
+    const previous = new Map();
+    for (const data of sources) for (const b of data?.batches || []) {
+      previous.set(b.id, Math.max(previous.get(b.id) || 0, b.upd || b.created || 0));
+    }
+    const batches = entries(index.batches).map(([id, b]) => ({
+      id, ...b, upd: previous.get(id) || b.created,
+      keys: fromEntries(Object.values(b.keys).flat()),
+      students: Object.values(b.students).flat().sort((a, c) => Number(normSbd(a.sbd) || Infinity) - Number(normSbd(c.sbd) || Infinity)),
+    }));
+    batches.sort((a, b) => b.created - a.created || a.id.localeCompare(b.id));
+    return { batches, deleted: index.deleted, set: { ...index.set, upd: Math.max(0, ...sources.map(data => data?.set?.upd || 0)) } };
+  }
+  // Lần đồng bộ đầu tiên trên một thiết bị (chưa có mốc so sánh, ví dụ ngay sau khi nâng cấp app):
+  // gộp như cách cũ – mỗi đợt lấy bản sửa sau cùng – để không bắt giáo viên chọn hàng loạt mục.
+  function legacyMerge(loc, rem) {
+    if (!rem) return structuredClone(loc);
     const del = new Set([...(loc.deleted || []), ...(rem.deleted || [])]);
     const m = new Map();
     for (const b of [...(rem.batches || []), ...(loc.batches || [])]) {
@@ -964,42 +1023,187 @@ a{color:var(--pri2)}
       const o = m.get(b.id);
       if (!o || (b.upd || b.created || 0) > (o.upd || o.created || 0)) m.set(b.id, b);
     }
-    const set = (loc.set && rem.set && (loc.set.upd || 0) >= (rem.set.upd || 0)) ? loc.set : Object.assign({}, loc.set, rem.set);
-    return { batches: [...m.values()].sort((a, b) => b.created - a.created), deleted: [...del].slice(-500), set };
+    const set = ((loc.set?.upd || 0) >= (rem.set?.upd || 0)) ? { ...rem.set, ...loc.set } : { ...loc.set, ...rem.set };
+    return structuredClone({ batches: [...m.values()].sort((a, b) => b.created - a.created), deleted: [...del].slice(-500), set });
+  }
+  function mergeState(local, remote, baseline = UNKNOWN) {
+    if (baseline === UNKNOWN) return { data: legacyMerge(local, remote), conflicts: [] };
+    const l = indexState(local), r = indexState(remote);
+    const base = baseline === UNKNOWN ? null : indexState(baseline);
+    const conflicts = [];
+    function choose(a, b, old, path) {
+      if (sameValue(a, b)) return a;
+      if (old === UNKNOWN) {
+        if (a === undefined || b === undefined) return a ?? b;
+      } else {
+        if (sameValue(a, old)) return b;
+        if (sameValue(b, old)) return a;
+      }
+      conflicts.push({ path, local: a, remote: b });
+      return a;
+    }
+    function mergeFields(a, b, old, path, resolve = choose) {
+      const keys = [...new Set([...Object.keys(a), ...Object.keys(b)])].sort();
+      return fromEntries(keys.map(key => [
+        key, resolve(prop(a, key), prop(b, key), old === UNKNOWN ? UNKNOWN : prop(old, key), [...path, key]),
+      ]).filter(([, value]) => value !== undefined));
+    }
+    const deleted = [...new Set([...l.deleted, ...r.deleted])].sort();
+    const removed = new Set(deleted);
+    const batches = mergeFields(l.batches, r.batches, base?.batches ?? UNKNOWN, ['batches'], (a, b, old, path) => {
+      if (removed.has(path[1])) return undefined;
+      if (!a || !b) return a ?? b;
+      return mergeFields(a, b, old ?? UNKNOWN, path, (left, right, previous, field) => {
+        if (field[2] === 'created') return Math.min(left, right);
+        if (field[2] === 'name') return choose(left, right, previous, field);
+        return mergeFields(left, right, previous, field);
+      });
+    });
+    // Lần nâng cấp đầu tiên chưa có mốc cho các cài đặt. Giữ bản đã chỉnh gần nhất.
+    const set = base ? mergeFields(l.set, r.set, base.set, ['set'])
+      : (remote?.set?.upd > (local.set?.upd || 0) ? { ...l.set, ...r.set } : { ...r.set, ...l.set });
+    return { data: structuredClone(packState({ batches, deleted, set }, local, remote)), conflicts: structuredClone(conflicts) };
   }
   const cloudPart = () => ({ batches: S.batches, deleted: S.deleted, set: S.set });
-  let pushT = null, pushing = false;
-  function schedulePush() { if (!cloudOn()) return; clearTimeout(pushT); pushT = setTimeout(pushState, 1200); }
-  async function pushState(retry = 1) {
-    if (!cloudOn() || pushing) { if (pushing) schedulePush(); return; }
-    pushing = true; setStatus('busy');
-    try {
-      const r = await api('data', 'PUT', { baseV: CL.v, data: cloudPart() });
-      CL.v = r.v; setStatus('ok');
-    } catch (e) {
-      if (e.status === 409 && retry) { pushing = false; await pullState(true); return pushState(0); }
-      authFail(e);
-    }
-    pushing = false;
+  function useCloudPart(data) {
+    S.batches = data.batches; S.deleted = data.deleted; S.set = { ...freshState().set, ...data.set };
+    if (S.cur && !B()) { S.cur = null; if (view === 'batch') view = 'home'; }
   }
-  async function pullState(noPush) {
-    if (!cloudOn()) return;
-    try {
-      setStatus('busy');
-      const r = await api('data');
-      const before = JSON.stringify(cloudPart());
-      const merged = mergeState(cloudPart(), r.data);
-      S.batches = merged.batches; S.deleted = merged.deleted; S.set = Object.assign(S.set, merged.set);
-      if (S.cur && !B()) { S.cur = null; if (view === 'batch') view = 'home'; }
-      CL.v = r.v; kvSet('state', S);
-      const changedLocal = JSON.stringify(cloudPart()) !== before;
-      const remoteStale = !r.data || JSON.stringify(cloudPart()) !== JSON.stringify(mergeState({ batches: [], deleted: [], set: {} }, r.data));
-      setStatus('ok');
-      if (changedLocal && view !== 'login' && !document.querySelector('.modal') && !$('#cam')) {
-        const ae = document.activeElement; if (!ae || !/INPUT|TEXTAREA|SELECT/.test(ae.tagName)) render();
-      }
-      if (remoteStale && !noPush) schedulePush();
-    } catch (e) { authFail(e); }
+  const openConflicts = () => S.sync?.conflicts || [];
+  const hasBatchConflict = b => openConflicts().some(c => c.path[0] === 'batches' && c.path[1] === b.id);
+  let pushT = null, pushing = false, syncRequests = Promise.resolve();
+  function queueStateSync(run) {
+    const store = db, token = CL.token;
+    const current = () => cloudOn() && db === store && CL.token === token;
+    const task = syncRequests.then(async () => {
+      if (!current()) return;
+      try { await run(current); }
+      catch (e) { if (current()) authFail(e); }
+    });
+    syncRequests = task;
+    return task;
+  }
+  function schedulePush() {
+    if (!cloudOn() || openConflicts().length) return;
+    clearTimeout(pushT);
+    pushT = setTimeout(pushState, 1200);
+  }
+  async function refreshState(current) {
+    if (openConflicts().length) return;
+    const r = await api('data');
+    if (!current()) return;
+    const before = cloudPart();
+    const baseline = S.sync ? S.sync.base : UNKNOWN;
+    const { data, conflicts } = mergeState(before, r.data, baseline);
+    const changed = !sameValue(indexState(before), indexState(data));
+    if (changed) useCloudPart(data);
+    S.sync = { v: r.v, base: r.data, conflicts };
+    CL.v = r.v;
+    await kvSet('state', S);
+    if (!current()) return;
+    setStatus('ok');
+    const active = document.activeElement;
+    if (view !== 'login' && !document.querySelector('.modal') && !$('#cam') &&
+        (!active || !/INPUT|TEXTAREA|SELECT/.test(active.tagName)) &&
+        (changed || conflicts.length)) render();
+  }
+  const localChanges = () => !S.sync || !sameValue(indexState(cloudPart()), indexState(S.sync.base));
+  function pushState() {
+    return queueStateSync(async current => {
+      if (openConflicts().length) return;
+      pushing = true; setStatus('busy');
+      try {
+        if (!S.sync) await refreshState(current);
+        for (let attempt = 0; attempt < 3 && current() && !openConflicts().length && localChanges(); attempt++) {
+          const data = structuredClone(cloudPart());
+          try {
+            const r = await api('data', 'PUT', { baseV: S.sync.v, data });
+            if (!current()) return;
+            S.sync = { v: r.v, base: data, conflicts: [] };
+            CL.v = r.v;
+            await kvSet('state', S);
+            break;
+          } catch (e) {
+            if (e.status !== 409 || attempt === 2) throw e;
+            if (!current()) return;
+            await refreshState(current);
+          }
+        }
+        if (!current()) return;
+        if (!openConflicts().length && localChanges()) schedulePush();
+        setStatus('ok');
+      } finally { pushing = false; }
+    });
+  }
+  function pullState(noPush) {
+    return queueStateSync(async current => {
+      await refreshState(current);
+      if (current() && !noPush && !openConflicts().length && localChanges()) schedulePush();
+    });
+  }
+
+  function atPath(obj, path) {
+    return path.reduce((value, field) => prop(value, field), obj);
+  }
+  function conflictTitle(path) {
+    if (path[0] === 'set') return 'Cài đặt — ' + ({ thr: 'độ nhạy', school: 'tên trường', autoNext: 'chấm liên tiếp', sound: 'âm báo' }[path[1]] || path[1]);
+    const [, id, kind, key] = path;
+    const label = { keys: 'Đáp án mã ' + key, students: 'Thí sinh SBD ' + key,
+      cfg: ({ pts1: 'Điểm Phần I', pts2: 'Điểm Phần II', pts3: 'Điểm Phần III', p2mode: 'Cách tính Phần II' })[key],
+      official: 'Phiếu chính thức của SBD ' + key, name: 'Tên đợt chấm' };
+    return (S.batches.find(b => b.id === id)?.name || id) + ' — ' + (label[kind] || kind);
+  }
+  function conflictValue(path, value) {
+    if (value === undefined) return 'Đã xoá / chưa có';
+    if (path[2] === 'keys') return value.map(([code, k]) => [
+      'Mã đề ' + code,
+      'I   ' + k.p1.map(v => v || '_').join(' · '),
+      'II  ' + k.p2.map(row => row.map(v => v || '_').join('')).join(' · '),
+      'III ' + k.p3.map(v => v || '_').join(' · '),
+    ].join('\n')).join('\n\n');
+    if (path[2] === 'students') return value.map(s => [s.sbd, s.name, s.cls].filter(Boolean).join(' · ')).join('\n');
+    if (path[2] === 'official') {
+      const rec = RES.find(r => r.id === value.id);
+      return rec ? 'Đề ' + rec.made + ' · ' + new Date(rec.time).toLocaleString('vi-VN') : 'Phiếu ' + value.id;
+    }
+    if (typeof value === 'boolean') return value ? 'Bật' : 'Tắt';
+    if (path[3] === 'p2mode') return value === 'even' ? 'Chia đều' : 'Theo quy chế';
+    return String(value);
+  }
+  function showSyncConflicts() {
+    const list = openConflicts();
+    if (!list.length) return;
+    const state = indexState(cloudPart());
+    modal('Giải quyết xung đột đồng bộ', `<form id="syncChoices">
+      <div class="warnbox">Hai thiết bị đã sửa cùng một mục. Chọn dữ liệu cần giữ ở từng mục để tiếp tục đồng bộ.</div>
+      ${list.map((c, i) => `<fieldset class="card"><legend><b>${esc(conflictTitle(c.path))}</b></legend>
+      ${[['local', 'Trên thiết bị này', atPath(state, c.path)], ['remote', 'Trên máy chủ', c.remote]].map(([side, label, value]) =>
+        `<label class="toggle"><input type="radio" required name="choice${i}" value="${side}"><b>${label}</b></label>
+        <div class="sync-value">${esc(conflictValue(c.path, value))}</div>`).join('')}</fieldset>`).join('')}
+      <button type="submit" class="btn pri full">Lưu lựa chọn và đồng bộ</button></form>`, (mb, close) => {
+      mb.querySelector('form').onsubmit = async e => {
+        e.preventDefault();
+        if (openConflicts() !== list) return;
+        const form = e.currentTarget, store = db;
+        const submit = form.querySelector('button[type=submit]');
+        submit.disabled = true;
+        const values = new FormData(form), next = indexState(cloudPart());
+        list.forEach((c, i) => {
+          if (values.get('choice' + i) !== 'remote') return;
+          const parent = atPath(next, c.path.slice(0, -1)), key = c.path.at(-1);
+          if (!parent) return;
+          if (c.remote === undefined) delete parent[key];
+          else Object.defineProperty(parent, key, { value: c.remote, writable: true, enumerable: true, configurable: true });
+        });
+        const data = packState(next, cloudPart(), S.sync.base), sync = { ...S.sync, conflicts: [] };
+        try { await kvSet('state', { ...S, ...data, sync }); }
+        catch (err) { submit.disabled = false; toast('Không lưu được lựa chọn: ' + err.message); return; }
+        if (store !== db) return;
+        useCloudPart(data);
+        S.sync = sync;
+        close(); render(); pushState();
+      };
+    });
   }
 
   // --- bài chấm ---
@@ -1126,6 +1330,7 @@ a{color:var(--pri2)}
   async function loadLocal() {
     S = freshState();
     try { const st = await kvGet('state'); if (st) S = Object.assign(S, st, { set: Object.assign(freshState().set, st.set || {}), deleted: st.deleted || [] }); } catch (e) { }
+    CL.v = S.sync?.v || 0;
   }
   async function enterCloud(token, user) {
     CL.token = token; CL.user = user; LS.set('tn_tok', token); LS.set('tn_user', JSON.stringify(user)); LS.set('tn_mode', 'cloud');
@@ -1154,10 +1359,11 @@ a{color:var(--pri2)}
   async function doLogout(expired) {
     if (!expired && cloudOn()) {
       const pend = (await resAll().catch(() => [])).filter(r => !r.synced).length;
+      if ((openConflicts().length || localChanges()) && !confirm('Còn thay đổi của đợt chấm chưa đồng bộ. Đăng xuất sẽ xoá bản dữ liệu trên thiết bị này. Vẫn đăng xuất?')) return;
       if (pend && !confirm(`Còn ${pend} bài chưa gửi lên tài khoản (do mất mạng). Đăng xuất bây giờ sẽ mất các bài này trên máy. Vẫn đăng xuất?`)) return;
       try { await api('auth', 'POST', { action: 'logout' }); } catch (e) { }
     }
-    clearTimeout(saveT); clearTimeout(pushT);
+    clearTimeout(pushT);
     const name = CL.user && dbNameFor(CL.user.email);
     CL.token = null; CL.user = null; CL.v = 0; LS.set('tn_tok', null); LS.set('tn_user', null); LS.set('tn_mode', null);
     imgCache.clear();
@@ -1238,7 +1444,7 @@ a{color:var(--pri2)}
       <label class="f">Mật khẩu mới</label>${pwField('rsPw', 'Ít nhất 6 ký tự', 'new-password')}
       <button class="btn pri sm" id="rsGo" style="margin-top:10px">Đặt lại mật khẩu</button><div id="rsMsg"></div></div>` : ''}`, async (mb, close) => {
       mb.querySelector('#accOut').onclick = () => { close(); doLogout(false); };
-      mb.querySelector('#accSync').onclick = async () => { await pullState(); await syncAll(); if (S.cur && view === 'batch') await loadResults(S.cur); mb.querySelector('#accSt').innerHTML = statusHTML(); toast('Đã đồng bộ'); };
+      mb.querySelector('#accSync').onclick = async () => { if (openConflicts().length) { close(); showSyncConflicts(); return; } await syncNow(); mb.querySelector('#accSt').innerHTML = statusHTML(); };
       mb.querySelector('#cpGo').onclick = async () => {
         const m = mb.querySelector('#cpMsg');
         try { await api('auth', 'POST', { action: 'changepw', oldPassword: mb.querySelector('#cpOld').value, password: mb.querySelector('#cpNew').value }); m.innerHTML = '<div class="warnbox" style="background:#e8f7ee;border-color:#b7e4c7;color:#166534">Đã đổi mật khẩu.</div>'; }
@@ -1276,7 +1482,7 @@ a{color:var(--pri2)}
   }
   function modal(title, html, onMount) {
     const m = document.createElement('div'); m.className = 'modal';
-    m.innerHTML = `<div class="sheetm"><div class="mh"><h2>${title}</h2><button class="btn sm" data-close>Đóng ✕</button></div><div class="mb">${html}</div></div>`;
+    m.innerHTML = `<div class="sheetm"><div class="mh"><h2>${esc(title)}</h2><button class="btn sm" data-close>Đóng ✕</button></div><div class="mb">${html}</div></div>`;
     document.body.appendChild(m);
     const close = () => { m.remove(); };
     m.addEventListener('click', e => { if (e.target === m || e.target.closest('[data-close]')) close(); });
@@ -1291,18 +1497,37 @@ a{color:var(--pri2)}
       (cloudOn() ? `<button class="chip userchip" data-act="account" title="Tài khoản">👤 ${esc(CL.user.name.split(' ').slice(-1)[0])}</button>` : (view === 'login' ? '' : `<button class="chip userchip" data-act="gologin">Đăng nhập</button>`));
   }
 
+  function syncConflictNotice() {
+    const count = openConflicts().length;
+    return count ? `<div class="warnbox">Có <b>${count}</b> mục cần giáo viên chọn trước khi đồng bộ.
+      <button class="btn sm" data-act="syncconflicts">Xem và chọn dữ liệu</button></div>` : '';
+  }
+
+  async function syncNow() {
+    lastPull = Date.now();
+    await pullState(true);
+    if (!openConflicts().length && !['err', 'off'].includes(CL.status)) await pushState();
+    const syncStatus = CL.status;
+    await syncAll();
+    if (S.cur && view === 'batch' && cloudOn()) await loadResults(S.cur);
+    if (['err', 'off'].includes(syncStatus)) setStatus(syncStatus);
+    if (!document.querySelector('.modal') && view !== 'login' && !$('#cam')) render();
+    toast(openConflicts().length ? 'Cần chọn dữ liệu để tiếp tục đồng bộ' :
+      !cloudOn() || ['err', 'off'].includes(CL.status) || CL.pend || localChanges() ? 'Đồng bộ chưa hoàn tất' : 'Đã đồng bộ');
+  }
+
   function render() {
     header();
     const main = $('#main'), nav = $('#nav'), fab = $('#fab');
     if (view === 'login') { nav.classList.add('hidden'); fab.classList.add('hidden'); main.innerHTML = loginHTML(); return; }
-    if (view === 'home') { nav.classList.add('hidden'); fab.classList.remove('hidden'); main.innerHTML = homeHTML(); return; }
+    if (view === 'home') { nav.classList.add('hidden'); fab.classList.remove('hidden'); main.innerHTML = syncConflictNotice() + homeHTML(); return; }
     nav.classList.remove('hidden'); fab.classList.add('hidden');
     nav.querySelectorAll('button').forEach(x => x.classList.toggle('on', x.dataset.tab === tab));
     const b = B();
     let top = `<div class="card" style="background:var(--pri);color:#fff;padding:10px 12px;display:flex;align-items:center;gap:8px">
       <button class="btn sm" data-act="home" style="background:#ffffff22;color:#fff;border-color:#ffffff44">‹ Các đợt chấm</button>
       <b style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(b.name)}</b></div>`;
-    main.innerHTML = top + ({ cham: chamHTML, key: keyHTML, stu: stuHTML, res: resHTML, img: imgHTML })[tab]();
+    main.innerHTML = syncConflictNotice() + top + ({ cham: chamHTML, key: keyHTML, stu: stuHTML, res: resHTML, img: imgHTML })[tab]();
     if (tab === 'img') paintThumbs();
     if (tab === 'cham' && lastResult) paintLast();
   }
@@ -1349,6 +1574,7 @@ a{color:var(--pri2)}
       <div class="mute">Phần I đúng ${g.n1}/12 · Phần III đúng ${g.n3}/6</div>` : ''}
       <div style="margin-top:4px"><b>${st ? esc(st.name) : '<span class="mute">(không có trong danh sách)</span>'}</b> ${st && st.cls ? '· ' + esc(st.cls) : ''}</div>
       </div></div>`;
+    if (g.missing.length) h += incompleteNotice(g.code, g.missing);
     if (!keyFor(b, rec.made) && Object.keys(b.keys).length) h += `<div class="warnbox">Mã đề “${esc(rec.made)}” không khớp đề nào đã nhập.</div>`;
     for (const w of rec.warn || []) h += `<div class="warnbox">${esc(w)}</div>`;
     if (!normSbd(rec.sbd)) h += `<div class="warnbox">Số báo danh có cột chưa tô hoặc tô 2 ô – kiểm tra lại.</div>`;
@@ -1509,13 +1735,14 @@ a{color:var(--pri2)}
       <input type="range" class="slider" min="0.12" max="0.4" step="0.01" value="${S.set.thr}" data-set="thr"></div>`;
     if (!codes.length) return h + `<div class="card mute">Chưa có mã đề nào. Nhập từ Excel hoặc bấm “+ Thêm mã đề”.</div>`;
     const code = codes[keyIdx], k = b.keys[code];
+    h += codes.map(c => incompleteNotice(c, missingP2(b.keys[c]))).join('');
     h += `<div class="card"><h2>Đáp án từng đề</h2><div class="made-tabs">${codes.map((c, i) => `<button class="${i === keyIdx ? 'on' : ''}" data-act="keytab" data-i="${i}">Đề ${esc(c)}</button>`).join('')}</div>
       <div class="row"><div style="flex:1"><label class="f">Mã đề (1–3 chữ số)</label><input type="text" inputmode="numeric" maxlength="3" data-kcode value="${esc(code)}"></div>
       <button class="btn sm danger" data-act="delkey" style="margin-top:22px">Xoá đề này</button></div>
       <h3>Phần I <span class="mute">– chạm để chọn; chọn nhiều ô nếu câu có nhiều đáp án đúng; chọn cả 4 ô = câu lỗi, ai cũng được điểm</span></h3>
       <input type="text" placeholder="Dán nhanh, ví dụ: ABCDDCBAABCD" data-quick="p1" style="margin-bottom:8px">
       <div class="qgrid">${k.p1.map((v, q) => `<div class="q"><span class="n">${q + 1}</span>${'ABCD'.split('').map(L1 => `<button class="op ${v.includes(L1) ? 'on' : ''}" data-k1="${q}" data-v="${L1}">${L1}</button>`).join('')}</div>`).join('')}</div>
-      <h3>Phần II</h3><input type="text" placeholder="Dán nhanh, ví dụ: ĐSSĐ ĐĐSS SSĐĐ ĐSĐS" data-quick="p2" style="margin-bottom:8px">
+      <h3>Phần II</h3><div class="mute">Nhập đủ bốn ý cho mỗi câu sử dụng. Để trống cả bốn ý nếu đề không có câu đó.</div><input type="text" placeholder="Dán nhanh, ví dụ: ĐSSĐ ĐĐSS SSĐĐ ĐSĐS" data-quick="p2" style="margin-bottom:8px">
       <div class="p2grid">${k.p2.map((row, q) => `<div class="p2box"><b>Câu ${q + 1}</b>${row.map((v, i) => `<div class="q" style="margin-top:4px"><span class="n">${'abcd'[i]})</span>
         <button class="op ${v === 'Đ' ? 'on' : ''}" data-k2="${q}_${i}" data-v="Đ">Đ</button><button class="op ${v === 'S' ? 'on' : ''}" data-k2="${q}_${i}" data-v="S">S</button></div>`).join('')}</div>`).join('')}</div>
       <h3>Phần III</h3><div class="p3grid">${k.p3.map((v, q) => `<div><label class="f">Câu ${q + 1}</label><input type="text" data-k3="${q}" value="${esc(v)}" placeholder="vd 2,5"></div>`).join('')}</div>
@@ -1605,13 +1832,55 @@ a{color:var(--pri2)}
   }
 
   // ---------------- tab: thí sinh ----------------
-  function latestBySbd() {
-    const m = new Map();
-    for (const r of RES) { const n = normSbd(r.sbd); if (!n) continue; const o = m.get(n); if (!o || r.time > o.time) m.set(n, r); }
-    return m;
+  function paperGroups(b, papers) {
+    const bySbd = new Map();
+    for (const paper of papers) {
+      const sbd = normSbd(paper.sbd);
+      if (!sbd) continue;
+      if (!bySbd.has(sbd)) bySbd.set(sbd, []);
+      bySbd.get(sbd).push(paper);
+    }
+    return new Map([...bySbd].map(([sbd, records]) => {
+      const outcomes = new Set(records.map(r => resSig(r) ?? r.id));
+      const selection = prop(b.official, sbd);
+      const selected = selection && records.find(r => r.id === selection.id && resSig(r) === selection.signature);
+      const paper = selection ? selected : outcomes.size === 1
+        ? records.reduce((first, r) => r.time < first.time || (r.time === first.time && r.id < first.id) ? r : first) : undefined;
+      return [sbd, { records, paper, needsChoice: !paper, selected: !!selected }];
+    }));
   }
+
+  function showPaperChoices(sbd) {
+    const b = B(), group = paperGroups(b, RES).get(sbd);
+    if (!group) return;
+    modal('Chọn phiếu cho SBD ' + sbd, `<div class="mute">Mở ảnh và bài làm để đối chiếu trước khi chọn phiếu chính thức.</div>
+      ${group.records.map(r => {
+        const g = grade(r, b);
+        const score = g.has ? (g.missing.length ? 'Tạm tính ' : '') + fmt(g.total) + '/' + fmt(g.max) : 'Chưa có điểm';
+        return `<button type="button" class="btn full" data-review-paper="${esc(r.id)}" style="margin-top:8px">
+          Mã đề ${esc(r.made)} · ${score} · ${esc(new Date(r.time).toLocaleString('vi-VN'))}
+          ${group.selected && group.paper.id === r.id ? ' · Đã chọn' : ''}</button>`;
+      }).join('')}`, (mb, close) => {
+      mb.onclick = e => {
+        const button = e.target.closest('[data-review-paper]');
+        if (button) { close(); openResult(button.dataset.reviewPaper, sbd); }
+      };
+    });
+  }
+
+  function scoreStatus(b, paper, group) {
+    if (hasBatchConflict(b)) return 'Cần xử lý xung đột đồng bộ';
+    if (group?.needsChoice) return 'Cần xác nhận';
+    if (!paper) return 'Chưa chấm';
+    if (!normSbd(paper.sbd)) return 'Cần kiểm tra số báo danh';
+    if (group?.paper && group.paper.id !== paper.id) return 'Phiếu đối chiếu';
+    const g = grade(paper, b);
+    if (g.missing.length) return 'Đáp án chưa hoàn tất';
+    return g.has ? '' : 'Chưa có đáp án khớp';
+  }
+
   function stuHTML() {
-    const b = B(), map = latestBySbd();
+    const b = B(), map = paperGroups(b, RES);
     const done = b.students.filter(s => map.has(normSbd(s.sbd))).length;
     let h = `<div class="card"><h2>Danh sách thí sinh <span class="chip">${b.students.length}</span></h2>
       <div class="mute">File Excel/CSV 3 cột: Số báo danh, Họ và tên, Lớp. Khi chấm, app đối chiếu số báo danh trên phiếu để hiện tên (bỏ qua số 0 đứng đầu: “01” khớp “1”).</div>
@@ -1625,8 +1894,13 @@ a{color:var(--pri2)}
         <button class="btn sm pri" data-act="exportlist">⬇ Xuất Excel danh sách có điểm</button></div>
         <input type="search" placeholder="Tìm theo tên, lớp, số báo danh" data-filter value="${esc(stuFilter)}" style="margin:10px 0">
         <div>${list.map(s => {
-          const r = map.get(normSbd(s.sbd)), g = r && grade(r, b);
-          return `<div class="stu"><span class="sbd">${esc(s.sbd)}</span><span class="nm">${esc(s.name)} <span class="mute">${esc(s.cls)}</span></span><span class="pt" style="color:${r ? 'var(--pri)' : '#c0c6d0'}">${r ? (g.has ? fmt(g.total) : '✓') : '—'}</span><button class="x" data-act="delstu" data-sbd="${esc(s.sbd)}">×</button></div>`;
+          const group = map.get(normSbd(s.sbd)), r = group?.paper;
+          const status = scoreStatus(b, r, group);
+          return `<div class="stu"><span class="sbd">${esc(s.sbd)}</span><span class="nm">${esc(s.name)} <span class="mute">${esc(s.cls)}</span>
+            ${group?.needsChoice ? `<button class="btn sm" data-act="choosepaper" data-sbd="${esc(s.sbd)}">Cần xác nhận</button>` :
+              group?.records.length > 1 ? `<button class="btn sm" data-act="choosepaper" data-sbd="${esc(s.sbd)}">Xem các phiếu</button>` : ''}
+            ${r && status ? `<small class="warnl">${esc(status)}</small>` : ''}</span>
+            <span class="pt">${r && !status ? fmt(grade(r, b).total) : '—'}</span><button class="x" data-act="delstu" data-sbd="${esc(s.sbd)}">×</button></div>`;
         }).join('')}</div>
         <div class="row" style="margin-top:10px"><input type="text" id="nsSbd" placeholder="SBD" style="width:90px"><input type="text" id="nsName" placeholder="Họ và tên" style="flex:1;min-width:120px"><input type="text" id="nsCls" placeholder="Lớp" style="width:80px"><button class="btn sm" data-act="addstu">Thêm</button></div>
         <button class="btn sm danger" data-act="clearstu" style="margin-top:10px">Xoá cả danh sách</button></div>`;
@@ -1659,7 +1933,7 @@ a{color:var(--pri2)}
       <div class="mute">Xếp theo số báo danh. Vòng <b style="color:#16a34a">xanh</b>: tô đúng · <b style="color:#dc2626">đỏ</b>: tô sai · <b style="color:#16a34a">xanh nét đứt</b>: đáp án đúng mà học sinh không tô. Chạm vào ảnh để xem lớn và sửa.</div>
       <div class="thumbs">${a.map(r => {
         const g = grade(r, b), s = studentOf(b, r.sbd);
-        return `<div class="thumb" data-act="openres" data-id="${r.id}"><canvas data-th="${r.id}"></canvas><div class="tcap"><b>${g.has ? fmt(g.total) : '—'}</b> <span>${s ? esc(s.name) : 'SBD ' + esc(r.sbd)}</span><small>SBD ${esc(r.sbd)} · Mã đề ${esc(r.made)}</small></div></div>`;
+        return `<div class="thumb" data-act="openres" data-id="${r.id}"><canvas data-th="${r.id}"></canvas><div class="tcap"><b>${g.has ? fmt(g.total) + (g.missing.length ? ' · Tạm tính' : '') : '—'}</b> <span>${s ? esc(s.name) : 'SBD ' + esc(r.sbd)}</span><small>SBD ${esc(r.sbd)} · Mã đề ${esc(r.made)}</small></div></div>`;
       }).join('')}</div></div>`;
   }
   let thumbObs = null;
@@ -1686,33 +1960,39 @@ a{color:var(--pri2)}
   function resHTML() {
     const b = B();
     if (!RES.length) return `<div class="card"><h2>Kết quả đã lưu</h2><div class="mute">Đợt này chưa có bài nào. Chấm một phiếu, điểm sẽ tự lưu vào đợt “${esc(b.name)}”.</div></div>`;
-    const gs = RES.map(r => grade(r, b)).filter(g => g.has && g.max > 0), sc = gs.map(g => g.total / g.max * 10);
+    const groups = paperGroups(b, RES);
+    const gs = [...groups.values()].filter(group => !scoreStatus(b, group.paper, group))
+      .map(group => grade(group.paper, b)).filter(g => g.max > 0);
+    const sc = gs.map(g => g.total / g.max * 10);
     let st = '';
     if (sc.length) {
       const avg = sc.reduce((a, c) => a + c, 0) / sc.length, bins = Array(11).fill(0);
       sc.forEach(x => bins[Math.min(10, Math.floor(x + 1e-9))]++);
       const mx = Math.max(...bins);
-      st = `<div class="stats" style="font-size:14px"><span>Số bài <b>${RES.length}</b></span><span>TB (/10) <b>${fmt(avg)}</b></span><span>Cao nhất <b>${fmt(Math.max(...sc))}</b></span><span>Thấp nhất <b>${fmt(Math.min(...sc))}</b></span><span>≥ 5: <b>${sc.filter(x => x >= 5).length}</b></span></div>
+      st = `<div class="stats" style="font-size:14px"><span>Có điểm chính thức <b>${gs.length}</b></span><span>TB (/10) <b>${fmt(avg)}</b></span><span>Cao nhất <b>${fmt(Math.max(...sc))}</b></span><span>Thấp nhất <b>${fmt(Math.min(...sc))}</b></span><span>≥ 5: <b>${sc.filter(x => x >= 5).length}</b></span></div>
       <div class="bars">${bins.map(c => `<div style="height:${mx ? c / mx * 100 : 0}%"><span>${c || ''}</span></div>`).join('')}</div><div class="barsx">${bins.map((c, i) => `<span>${i}</span>`).join('')}</div><div class="mute" style="font-size:12px">Phân bố điểm (quy về thang 10)</div>`;
     }
-    const sbdCnt = {}; RES.forEach(r => { const k = normSbd(r.sbd); if (k) sbdCnt[k] = (sbdCnt[k] || 0) + 1; });
+    const toReview = [...groups.values()].filter(group => group.needsChoice).length;
     const signatures = RES.map(resSig).filter(Boolean);
     const nDup = signatures.length - new Set(signatures).size;
     let h = `<div class="card"><h2>Kết quả đã lưu</h2>${st}
+      ${toReview ? `<div class="warnbox">Có <b>${toReview}</b> số báo danh cần xác nhận phiếu chính thức.</div>` : ''}
       ${nDup ? `<div class="warnbox" style="margin-top:8px">Có <b>${nDup}</b> bài bị chấm trùng (cùng một phiếu chấm nhiều lần). <button class="btn sm" data-act="dedupres" style="margin-left:6px">Xoá bài trùng</button></div>` : ''}
       <div class="row" style="margin-top:10px"><button class="btn sm pri" data-act="exportres">⬇ Tải bảng điểm Excel</button><button class="btn sm" data-act="zipimg">🗂 Tải tất cả ảnh phiếu (ZIP)</button><button class="btn sm danger" data-act="clearres">Xoá tất cả</button></div></div>
       <div class="card"><div class="row"><span class="mute">Sắp xếp:</span><select data-sort style="width:auto"><option value="new" ${resSort === 'new' ? 'selected' : ''}>Mới chấm trước</option><option value="sbd" ${resSort === 'sbd' ? 'selected' : ''}>Theo số báo danh</option><option value="score" ${resSort === 'score' ? 'selected' : ''}>Điểm cao trước</option></select></div>
       <div style="margin-top:6px">${sortedRes().map(r => {
-        const g = grade(r, b), s = studentOf(b, r.sbd), dupS = (sbdCnt[normSbd(r.sbd)] || 0) > 1;
+        const g = grade(r, b), s = studentOf(b, r.sbd), group = groups.get(normSbd(r.sbd));
+        const status = scoreStatus(b, r, group);
         const w = (!keyFor(b, r.made) && Object.keys(b.keys).length) || !normSbd(r.sbd) || (r.warn && r.warn.length);
         return `<div class="res" data-act="openres" data-id="${r.id}"><div class="sc">${g.has ? fmt(g.total) : '—'}</div><div class="who"><b>${s ? esc(s.name) : 'SBD ' + esc(r.sbd)}</b>
           <span class="mute">SBD ${esc(r.sbd)} · Mã đề ${esc(r.made)}${g.has ? ` · I: ${fmt(g.p1)} · II: ${fmt(g.p2)} · III: ${fmt(g.p3)}` : ''}${r.edited ? ' · đã sửa' : ''}</span>
-          ${w ? `<div class="warnl">⚠ Cần kiểm tra (mã đề / số báo danh)</div>` : ''}${dupS ? `<div class="warnl">⚠ Trùng số báo danh với bài khác</div>` : ''}</div><button class="x" data-act="delres" data-id="${r.id}">×</button></div>`;
+          ${w ? `<div class="warnl">⚠ Cần kiểm tra (mã đề / số báo danh)</div>` : ''}${status ? `<div class="warnl">${esc(status)}${g.missing.length && status === 'Đáp án chưa hoàn tất' ? ' · Tạm tính' : ''}</div>` :
+            group?.selected ? '<div class="mute">Phiếu chính thức</div>' : ''}</div><button class="x" data-act="delres" data-id="${r.id}">×</button></div>`;
       }).join('')}</div></div>`;
     return h;
   }
 
-  function openResult(id) {
+  function openResult(id, returnToSbd) {
     const rec = RES.find(r => r.id === id); if (!rec) return;
     const b = B();
     const body = () => {
@@ -1727,7 +2007,14 @@ a{color:var(--pri2)}
         if (on) return key ? (key === v ? 'okk' : 'bad') : 'on';
         return key === v ? 'miss' : '';
       };
-      return `<div class="card">${resultCardHTML(rec)}</div>
+      const sbd = normSbd(rec.sbd), group = paperGroups(b, RES).get(sbd);
+      const selected = group?.selected && group.paper.id === id;
+      return `<div class="card">${resultCardHTML(rec)}
+        ${group && (group.records.length > 1 || group.needsChoice) ?
+          `<button type="button" class="btn pri sm" data-act="official-paper" ${selected || !resSig(rec) ? 'disabled' : ''}>
+            ${selected ? 'Đã chọn làm phiếu chính thức' : 'Chọn làm phiếu chính thức'}</button>
+           ${!resSig(rec) ? '<div class="mute">Kiểm tra và sửa mã đề trước khi chọn.</div>' : ''}` : ''}
+        ${returnToSbd ? '<button type="button" class="btn sm" data-act="back-papers">Xem các phiếu cùng SBD</button>' : ''}</div>
         <div class="card"><h3 style="margin-top:0">Sửa bài làm <span class="mute">– chạm ô để đổi, điểm tự tính lại</span></h3>
         <div class="qgrid">${rec.p1.map((v, q) => `<div class="q"><span class="n">${q + 1}</span>${'ABCD'.split('').map(L1 => `<button class="op ${cls1(q, L1)}" data-r1="${q}" data-v="${L1}">${L1}</button>`).join('')}</div>`).join('')}</div>
         <h3>Phần II</h3><div class="p2grid">${rec.p2.map((row, q) => `<div class="p2box"><b>Câu ${q + 1}</b>${[0, 1, 2, 3].map(i => `<div class="q" style="margin-top:4px"><span class="n">${'abcd'[i]})</span>
@@ -1741,7 +2028,7 @@ a{color:var(--pri2)}
       const paint = () => { mb.querySelector('#detBody').innerHTML = body(); drawSheet(mb.querySelector('#detCanvas'), rec).catch(() => toast('Chưa tải được ảnh phiếu')); };
       const commit = () => commitResult(rec);
       paint();
-      mb.addEventListener('click', e => {
+      mb.addEventListener('click', async e => {
         const t = e.target.closest('button'); if (!t) return;
         if (t.dataset.r1 !== undefined) {
           const q = +t.dataset.r1, v = t.dataset.v; let s = rec.p1[q] || '';
@@ -1750,7 +2037,24 @@ a{color:var(--pri2)}
         } else if (t.dataset.r2 !== undefined) {
           const [q, i] = t.dataset.r2.split('_').map(Number), v = t.dataset.v;
           rec.p2[q][i] = rec.p2[q][i] === v ? '' : v; commit(); paint();
-        } else if (t.dataset.act === 'delres') { if (confirm('Xoá bài này? Không hoàn tác được.')) { delRes(rec.id); close(); } }
+        } else if (t.dataset.act === 'official-paper') {
+          if (B()?.id !== rec.batchId || !RES.includes(rec)) return toast('Phiếu đã thay đổi. Mở lại phiếu để chọn.');
+          const signature = resSig(rec);
+          if (!signature) return;
+          const current = B(), sbd = normSbd(rec.sbd);
+          const official = current.official ||= {}, previous = official[sbd];
+          official[sbd] = { id: rec.id, signature };
+          t.disabled = true;
+          try { await save(); }
+          catch (e) {
+            if (previous) official[sbd] = previous;
+            else delete official[sbd];
+            t.disabled = false;
+            return;
+          }
+          close(); render(); toast('Đã chọn phiếu chính thức cho SBD ' + sbd);
+        } else if (t.dataset.act === 'back-papers') { close(); showPaperChoices(returnToSbd); }
+        else if (t.dataset.act === 'delres') { if (confirm('Xoá bài này? Không hoàn tác được.')) { delRes(rec.id); close(); } }
       });
       mb.addEventListener('change', e => {
         const t = e.target;
@@ -1785,23 +2089,39 @@ a{color:var(--pri2)}
     catch (e) { toast('Không xoá được bài: ' + e.message); }
   }
 
-  function resRow(r, b, i) {
-    const g = grade(r, b), s = studentOf(b, r.sbd);
-    return [i + 1, r.sbd, s ? s.name : '', s ? s.cls : '', r.made, g.has ? g.p1 : '', g.has ? g.p2 : '', g.has ? g.p3 : '', g.has ? g.total : '', g.has ? g.max : '',
-      ...r.p1, ...r.p2.map(x => x.map(v => v || '_').join('')), ...r.p3];
+  const SCORE_HEAD = ['STT', 'Số báo danh', 'Họ và tên', 'Lớp', 'Mã đề', 'Phần I', 'Phần II', 'Phần III', 'Tổng điểm'];
+  const RES_HEAD = [...SCORE_HEAD, 'Điểm tối đa',
+    ...[...Array(12)].map((_, i) => 'I.' + (i + 1)), ...[...Array(4)].map((_, i) => 'II.' + (i + 1)), ...[...Array(6)].map((_, i) => 'III.' + (i + 1)), 'Trạng thái'];
+  function scoreRow(i, sbd, student, paper, g, status) {
+    const show = paper && !status;
+    return [i + 1, sbd, student?.name || '', student?.cls || '', paper?.made || '',
+      show ? g.p1 : '', show ? g.p2 : '', show ? g.p3 : '', show ? g.total : '', show ? g.max : ''];
   }
-  const RES_HEAD = ['STT', 'Số báo danh', 'Họ và tên', 'Lớp', 'Mã đề', 'Phần I', 'Phần II', 'Phần III', 'Tổng điểm', 'Điểm tối đa',
-    ...[...Array(12)].map((_, i) => 'I.' + (i + 1)), ...[...Array(4)].map((_, i) => 'II.' + (i + 1)), ...[...Array(6)].map((_, i) => 'III.' + (i + 1))];
-  function resultWorkbook(b, a) {
-    const wb = XLSX.utils.book_new();
-    // Trang 1: bảng điểm gọn (dễ xem trên điện thoại, dễ in)
-    const short = [['STT', 'Số báo danh', 'Họ và tên', 'Lớp', 'Mã đề', 'Phần I', 'Phần II', 'Phần III', 'Tổng điểm']];
-    a.forEach((r, i) => { const g = grade(r, b), s = studentOf(b, r.sbd); short.push([i + 1, r.sbd, s ? s.name : '', s ? s.cls : '', r.made, g.has ? g.p1 : '', g.has ? g.p2 : '', g.has ? g.p3 : '', g.has ? g.total : '']); });
-    const ws1 = XLSX.utils.aoa_to_sheet(short);
-    ws1['!cols'] = [{ wch: 5 }, { wch: 11 }, { wch: 24 }, { wch: 7 }, { wch: 7 }, { wch: 7 }, { wch: 7 }, { wch: 8 }, { wch: 10 }];
+  function resRow(r, b, i, group) {
+    const g = grade(r, b), s = studentOf(b, r.sbd), status = scoreStatus(b, r, group);
+    return [...scoreRow(i, r.sbd, s, r, g, status),
+      ...r.p1, ...r.p2.map(x => x.map(v => v || '_').join('')), ...r.p3, status];
+  }
+  function resultWorkbook(b, papers) {
+    const wb = XLSX.utils.book_new(), groups = paperGroups(b, papers);
+    const summary = [];
+    for (const group of groups.values()) {
+      const paper = group.paper;
+      const reference = paper || group.records[0], student = studentOf(b, reference.sbd);
+      const status = scoreStatus(b, paper, group);
+      summary.push([
+        ...scoreRow(summary.length, reference.sbd, student, paper, paper && grade(paper, b), status).slice(0, 9),
+        status,
+      ]);
+    }
+    for (const r of papers.filter(r => !normSbd(r.sbd))) {
+      const status = scoreStatus(b, r);
+      summary.push([...scoreRow(summary.length, r.sbd, undefined, r, null, status).slice(0, 9), status]);
+    }
+    const ws1 = XLSX.utils.aoa_to_sheet([[...SCORE_HEAD, 'Trạng thái'], ...summary]);
+    ws1['!cols'] = [{ wch: 5 }, { wch: 11 }, { wch: 24 }, { wch: 7 }, { wch: 7 }, { wch: 7 }, { wch: 7 }, { wch: 8 }, { wch: 10 }, { wch: 32 }];
     XLSX.utils.book_append_sheet(wb, ws1, 'Bang diem');
-    // Trang 2: chi tiết đáp án học sinh đã tô từng câu
-    const ws = XLSX.utils.aoa_to_sheet([RES_HEAD, ...a.map((r, i) => resRow(r, b, i))]);
+    const ws = XLSX.utils.aoa_to_sheet([RES_HEAD, ...papers.map((r, i) => resRow(r, b, i, groups.get(normSbd(r.sbd))))]);
     ws['!cols'] = [{ wch: 5 }, { wch: 11 }, { wch: 24 }, { wch: 7 }, { wch: 7 }];
     XLSX.utils.book_append_sheet(wb, ws, 'Chi tiet bai lam');
     return wb;
@@ -1817,7 +2137,9 @@ a{color:var(--pri2)}
   async function zipImages() {
     if (zipping) return;
     if (!window.XLSX || !window.JSZip) return toast('Chưa tải được thư viện Excel hoặc ZIP');
-    const b = B(), a = structuredClone(RES).sort(bySbd);
+    const b = structuredClone(B()), a = structuredClone(RES).sort(bySbd);
+    const groups = paperGroups(b, a);
+    const workbook = resultWorkbook(b, a);
     zipping = true;
     toast(`Đang gom ${a.length} ảnh phiếu…`);
     try {
@@ -1827,10 +2149,10 @@ a{color:var(--pri2)}
         if (!img) throw new Error(`Không có ảnh phiếu của SBD ${r.sbd || 'chưa xác định'}`);
         const student = studentOf(b, r.sbd), g = grade(r, b);
         const name = [String(i + 1).padStart(3, '0'), 'SBD ' + (r.sbd || '_'), student?.name, student?.cls,
-          'Đề ' + (r.made || '_'), g.has ? fmt(g.total) + 'đ' : ''].filter(Boolean).map(filePart).join(' - ');
+          'Đề ' + (r.made || '_'), !scoreStatus(b, r, groups.get(normSbd(r.sbd))) ? fmt(g.total) + 'đ' : ''].filter(Boolean).map(filePart).join(' - ');
         zip.file(name + '.jpg', await img.arrayBuffer());
       }
-      zip.file('_bang_diem.xlsx', XLSX.write(resultWorkbook(b, a), { type: 'array', bookType: 'xlsx' }));
+      zip.file('_bang_diem.xlsx', XLSX.write(workbook, { type: 'array', bookType: 'xlsx' }));
       const url = URL.createObjectURL(await zip.generateAsync({ type: 'blob' }));
       const link = document.createElement('a');
       link.href = url;
@@ -1842,18 +2164,26 @@ a{color:var(--pri2)}
   }
   function exportList() {
     const b = B(); if (!window.XLSX) return toast('Chưa tải được thư viện Excel');
-    const map = latestBySbd(), used = new Set();
-    const rows = [['STT', 'Số báo danh', 'Họ và tên', 'Lớp', 'Mã đề', 'Phần I', 'Phần II', 'Phần III', 'Tổng điểm', 'Điểm tối đa']];
+    const groups = paperGroups(b, RES), listed = new Set();
+    const rows = [[...SCORE_HEAD, 'Điểm tối đa', 'Trạng thái']];
     b.students.forEach((s, i) => {
-      const r = map.get(normSbd(s.sbd)); if (r) used.add(r.id);
-      const g = r && grade(r, b);
-      rows.push([i + 1, s.sbd, s.name, s.cls, r ? r.made : '', g && g.has ? g.p1 : '', g && g.has ? g.p2 : '', g && g.has ? g.p3 : '', g && g.has ? g.total : (r ? '' : 'Chưa chấm'), g && g.has ? g.max : '']);
+      const sbd = normSbd(s.sbd), group = groups.get(sbd), paper = group?.paper;
+      listed.add(sbd);
+      const status = scoreStatus(b, paper, group);
+      rows.push([...scoreRow(i, s.sbd, s, paper, paper && grade(paper, b), status), status]);
     });
     const wb = XLSX.utils.book_new(), ws = XLSX.utils.aoa_to_sheet(rows);
-    ws['!cols'] = [{ wch: 5 }, { wch: 11 }, { wch: 26 }, { wch: 7 }, { wch: 7 }, { wch: 7 }, { wch: 7 }, { wch: 8 }, { wch: 10 }, { wch: 10 }];
+    ws['!cols'] = [{ wch: 5 }, { wch: 11 }, { wch: 26 }, { wch: 7 }, { wch: 7 }, { wch: 7 }, { wch: 7 }, { wch: 8 }, { wch: 10 }, { wch: 10 }, { wch: 32 }];
     XLSX.utils.book_append_sheet(wb, ws, 'Danh sach co diem');
-    const extra = RES.filter(r => !used.has(r.id));
-    if (extra.length) XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([RES_HEAD, ...extra.map((r, i) => resRow(r, b, i))]), 'Chua khop danh sach');
+    const extra = RES.filter(r => !listed.has(normSbd(r.sbd)));
+    if (extra.length) XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([RES_HEAD,
+      ...extra.map((r, i) => resRow(r, b, i, groups.get(normSbd(r.sbd))))]), 'Chua khop danh sach');
+    const reviews = RES.filter(r => {
+      const group = groups.get(normSbd(r.sbd));
+      return group && listed.has(normSbd(r.sbd)) && (group.records.length > 1 || group.needsChoice) && r.id !== group.paper?.id;
+    });
+    if (reviews.length) XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([RES_HEAD,
+      ...reviews.map((r, i) => resRow(r, b, i, groups.get(normSbd(r.sbd))))]), 'Phieu doi chieu');
     download(wb, `danh_sach_co_diem_${b.name.replace(/[^\p{L}\p{N}]+/gu, '_')}.xlsx`);
   }
 
@@ -1909,18 +2239,22 @@ a{color:var(--pri2)}
     }
     else if (act === 'print') openPrint();
     else if (act === 'account') openAccount();
-    else if (act === 'syncnow') { if (!cloudOn()) return; lastPull = Date.now(); await pullState(); syncAll(); toast(CL.status === 'ok' ? 'Đã đồng bộ' : 'Chưa đồng bộ được – kiểm tra mạng'); }
+    else if (act === 'syncconflicts') showSyncConflicts();
+    else if (act === 'syncnow' && cloudOn()) { if (openConflicts().length) showSyncConflicts(); else await syncNow(); }
     else if (act === 'install') { if (!installEvt) return; installEvt.prompt(); try { await installEvt.userChoice; } catch (_) { } installEvt = null; render(); }
     else if (act === 'gologin') { e.preventDefault(); view = 'login'; loginTab = 'login'; render(); }
     else if (act === 'localmode') { LS.set('tn_mode', 'local'); await openDB('cham-tn-pdl'); await loadLocal(); view = 'home'; render(); }
     else if (act === 'cam') openCam();
     else if (act === 'nextsheet') { lastResult = null; render(); }
+    else if (act === 'choosepaper') showPaperChoices(normSbd(t.dataset.sbd));
     else if (act === 'openres') { if (e.target.closest('.x')) return; openResult(id); }
     else if (act === 'delres') { e.stopPropagation(); if (confirm('Xoá bài này? Không hoàn tác được.')) delRes(id); }
     else if (act === 'clearres') { if (confirm(`Xoá toàn bộ ${RES.length} bài đã chấm của đợt này? Nên xuất Excel trước.`)) { await deleteResults(S.cur, RES.map(r => r.id)); render(); } }
     else if (act === 'dedupres') {
       const seen = new Set(), del = [];
-      RES.slice().sort((x, y) => x.time - y.time).forEach(r => { const k = resSig(r); if (!k) return; if (seen.has(k)) del.push(r.id); else seen.add(k); });
+      const isSelected = r => b.official?.[normSbd(r.sbd)]?.id === r.id;
+      RES.slice().sort((x, y) => Number(isSelected(y)) - Number(isSelected(x)) || x.time - y.time)
+        .forEach(r => { const k = resSig(r); if (!k) return; if (seen.has(k)) del.push(r.id); else seen.add(k); });
       if (del.length && confirm(`Xoá ${del.length} bài chấm trùng (giữ lại 1 bài cho mỗi phiếu)?`)) {
         await deleteResults(S.cur, del);
         render(); toast(`Đã xoá ${del.length} bài trùng`);

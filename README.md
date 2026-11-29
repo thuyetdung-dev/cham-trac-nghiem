@@ -24,7 +24,7 @@ Việc nhận diện phiếu chạy ngay trên điện thoại hoặc máy tính
 3. Vào https://vercel.com/new, chọn repo `cham-trac-nghiem`, bấm **Deploy**. Không cần chỉnh thiết lập gì.
 4. Khoảng 1 phút sau, Vercel cấp link dạng `https://cham-trac-nghiem.vercel.app`. Gửi link này cho giáo viên trong tổ.
 
-Lần sau muốn cập nhật app, chỉ cần tải tệp `index.html` mới lên repo (đè tệp cũ). Vercel sẽ tự cập nhật.
+Khi cập nhật app, chép toàn bộ nội dung bản mới vào thư mục gốc của repo, gồm `index.html`, `src/`, `api/`, `package.json` và `sw.js`. Vercel sẽ tự triển khai lại. Nếu tự sửa mã trong `src/`, chạy `python build.py` từ thư mục gốc để tạo lại `index.html` rồi tăng phiên bản trong `sw.js`.
 
 > Camera trực tiếp chỉ chạy khi mở app qua link **https** (link Vercel là https). Nếu mở tệp trực tiếp trên máy tính thì vẫn dùng được "Chọn ảnh có sẵn".
 
@@ -46,6 +46,7 @@ App cài được như một phần mềm: có biểu tượng **Chấm TN** tr�
 3. **Nhập đáp án** (tab Đáp án):
    - Cách 1: bấm "Tải file mẫu", điền vào rồi bấm "Nhập từ file Excel". Trong file, hàng đầu là các mã đề, sau đó là 22 dòng theo thứ tự 12 câu Phần I → 4 câu Phần II → 6 câu Phần III.
    - Cách 2: chạm chọn trực tiếp trên màn hình.
+   - Phần II cần đủ bốn ý cho mỗi câu sử dụng. Câu bỏ trống cả bốn ý được bỏ qua. Nếu mới nhập một đến ba ý, app chỉ hiện điểm tạm tính và ghi **Đáp án chưa hoàn tất** khi xuất bảng điểm.
    - Ở tab này cũng chỉnh được điểm từng phần và cách tính Phần II (theo quy chế 10% · 25% · 50% · 100%, hoặc chia đều mỗi ý 1/4 điểm câu).
 4. **Nhập danh sách** (tab Thí sinh, không bắt buộc): file Excel 3 cột: Số báo danh, Họ và tên, Lớp.
 5. **Chấm** (tab Chấm bài):
@@ -53,7 +54,8 @@ App cài được như một phần mềm: có biểu tượng **Chấm TN** tr�
    - **Chụp và chấm**, hoặc **Chọn ảnh có sẵn** (chọn nhiều ảnh một lúc).
 6. **Kết quả:**
    - Xem thống kê, chạm vào từng bài để xem ảnh và sửa chỗ máy đọc sai.
-   - Xuất Excel bảng điểm. Ở tab Thí sinh có thể xuất danh sách lớp kèm điểm.
+   - Nếu cùng SBD có nhiều bài làm khác nhau, mở từng ảnh để đối chiếu và bấm **Chọn làm phiếu chính thức**. Bảng điểm ghi **Cần xác nhận** cho tới khi chọn xong.
+   - Xuất Excel bảng điểm. Ở tab Thí sinh có thể xuất danh sách lớp kèm điểm. Các trường hợp cần xử lý có ghi chú trong cột **Trạng thái**.
    - **🗂 Tải tất cả ảnh phiếu (ZIP)**: gom ảnh mọi bài của đợt vào một tệp ZIP. Ảnh đặt tên theo dạng `001 - SBD 000012 - Họ tên - Lớp - Đề 101 - 8,5đ.jpg`, kèm sẵn `_bang_diem.xlsx` để lưu hồ sơ.
 
 ## Lưu ý cho học sinh
@@ -83,6 +85,7 @@ App có đăng nhập để dùng chung dữ liệu giữa máy tính và điệ
 - Bấm **Đăng ký**, nhập họ tên, email, mật khẩu và mã mời. Bấm nút 👁 để xem lại mật khẩu vừa gõ.
 - Quên mật khẩu thì nhắn tổ trưởng. Tổ trưởng vào **👤 → Tài khoản → Quản trị** để đặt lại.
 - Dữ liệu cũ đã chấm trên máy (khi chưa đăng nhập) được tự chuyển vào tài khoản ở lần đăng nhập đầu tiên.
+- Khi hai thiết bị sửa các mục khác nhau cùng lúc, app gộp các thay đổi. Nếu hai bên sửa cùng một mã đề, dòng học sinh hoặc mục cài đặt khác nhau, bấm **Xem và chọn dữ liệu**, chọn bản cần giữ cho từng mục rồi lưu.
 - Ảnh được nhận diện ngay trên máy. Lúc mất mạng vẫn chấm bình thường; có mạng lại thì app tự gửi lên.
 - Ai không muốn đăng nhập thì bấm **Dùng không cần đăng nhập**: dữ liệu chỉ lưu trên máy đó.
 
