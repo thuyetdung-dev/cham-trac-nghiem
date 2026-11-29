@@ -253,10 +253,30 @@ a{color:var(--pri2)}
       T(bx + 13, 18.9, 2.2, 'S', `text-anchor="middle" font-weight="700" fill="${PINK}"`);
       for (let i = 0; i < 4; i++) T(bx + 2.8, P2_Y0 + i * P2_DY + 0.9, 2.5, 'abcd'[i] + ')', 'text-anchor="middle" font-weight="700"');
     }
-    // Thông tin viết tay
-    T(P1_X0, 54.2, 2.7, 'Họ và tên: ' + '.'.repeat(96));
-    T(P1_X0, 59.6, 2.7, 'Lớp: ' + '.'.repeat(24) + '   Môn: ' + '.'.repeat(30) + '   Ngày: ' + '.'.repeat(18));
-    T(P1_X0, 63.6, 2.1, 'Tô kín ô bằng bút chì hoặc bút mực xanh/đen. Không tô bằng bút đỏ. Không viết, gạch vào 6 ô vuông đen.', 'fill="#555"');
+    if (opts.phach) {
+      // Có đầu phách: phần chấm KHÔNG ghi tên học sinh; thay bằng ô điểm, giám khảo, số phách
+      const line = (x1, y1, x2, y2) => o.push(`<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${PINK}" stroke-width="0.3"/>`);
+      const TX = 112, TY = 41.5, TW = 69, TH = 23, RH = 11;
+      rect(TX, TY, TW, TH, `fill="none" stroke="${PINK}" stroke-width="0.35"`);
+      line(TX, TY + RH, TX + TW, TY + RH);
+      const c1 = [0, 17, 34, 51, 69], h1 = ['Số phách', 'Điểm TN', 'Điểm TL', 'Tổng điểm'];
+      for (let i = 1; i < 4; i++) line(TX + c1[i], TY, TX + c1[i], TY + RH);
+      for (let i = 0; i < 4; i++) T(TX + (c1[i] + c1[i + 1]) / 2, TY + 3, 2.2, h1[i], 'text-anchor="middle" font-weight="700"');
+      line(TX + TW / 2, TY + RH, TX + TW / 2, TY + TH);
+      T(TX + TW / 4, TY + RH + 3, 2.2, 'Giám khảo 1', 'text-anchor="middle" font-weight="700"');
+      T(TX + TW * 3 / 4, TY + RH + 3, 2.2, 'Giám khảo 2', 'text-anchor="middle" font-weight="700"');
+      T(TX + TW / 4, TY + RH + 5.6, 1.8, '(ký, ghi rõ họ tên)', 'text-anchor="middle" fill="#555"');
+      T(TX + TW * 3 / 4, TY + RH + 5.6, 1.8, '(ký, ghi rõ họ tên)', 'text-anchor="middle" fill="#555"');
+      T(P1_X0, 54.4, 2.3, 'Lưu ý:', 'font-weight="700"');
+      T(P1_X0, 57.6, 1.95, '• Tô kín ô bằng bút chì, bút xanh/đen; không dùng bút đỏ.', 'fill="#444"');
+      T(P1_X0, 60.6, 1.95, '• Không ghi tên, không làm dấu riêng ở bài làm.', 'fill="#444"');
+      T(P1_X0, 63.6, 1.95, '• Không viết, gạch vào 6 ô vuông đen.', 'fill="#444"');
+    } else {
+      // Thông tin viết tay
+      T(P1_X0, 54.2, 2.7, 'Họ và tên: ' + '.'.repeat(96));
+      T(P1_X0, 59.6, 2.7, 'Lớp: ' + '.'.repeat(24) + '   Môn: ' + '.'.repeat(30) + '   Ngày: ' + '.'.repeat(18));
+      T(P1_X0, 63.6, 2.1, 'Tô kín ô bằng bút chì hoặc bút mực xanh/đen. Không tô bằng bút đỏ. Không viết, gạch vào 6 ô vuông đen.', 'fill="#555"');
+    }
 
     // Phần III
     T(P3_X0 - 12, 72.2, 2.9, 'PHẦN III', 'font-weight="700"');
@@ -277,12 +297,61 @@ a{color:var(--pri2)}
     return o.join('');
   }
 
-  // Trang A4: mode 'single' (1 phiếu + tự luận) hoặc 'double' (2 phiếu/A4)
+  // Đầu phách (phần ghi thông tin thí sinh, cắt rời trước khi chấm tự luận)
+  function phachSVG(ox, opts) {
+    const o = [], W = 210;
+    const T = (x, y, s, t, extra = '') => o.push(`<text x="${x}" y="${y}" font-size="${s}" ${extra}>${t}</text>`);
+    const rect = (x, y, w, h, extra = '') => o.push(`<rect x="${x}" y="${y}" width="${w}" height="${h}" ${extra}/>`);
+    const school = esc(opts.school || 'TRƯỜNG THPT PHAN ĐĂNG LƯU').toUpperCase();
+    const dept = esc(opts.dept || 'SỞ GD&ĐT THÀNH PHỐ HỒ CHÍ MINH');
+    const L0 = ox, RX = 137;
+    T(L0 + 32, 10.5, 2.7, dept, 'text-anchor="middle"');
+    T(L0 + 32, 14.6, 2.9, school, 'text-anchor="middle" font-weight="700"');
+    o.push(`<line x1="${L0 + 20}" y1="16" x2="${L0 + 44}" y2="16" stroke="#000" stroke-width="0.25"/>`);
+    T(98, 10.5, 3.1, 'KỲ KIỂM TRA ' + '.'.repeat(30), 'text-anchor="middle" font-weight="700"');
+    T(98, 14.6, 2.8, 'NĂM HỌC 20....... – 20.......', 'text-anchor="middle" font-weight="700"');
+    const f = 2.75, fy = [22.5, 28.5, 34.5, 40.5, 46.5, 52.5];
+    T(L0, fy[0], f, 'Họ và tên thí sinh: ' + '.'.repeat(70));
+    T(L0, fy[1], f, 'Ngày sinh: ......../......../...............      Lớp: ' + '.'.repeat(26));
+    T(L0, fy[2], f, 'Môn: ' + '.'.repeat(42) + '   Phòng thi: ' + '.'.repeat(16));
+    T(L0, fy[3], f, 'Số báo danh: ' + '.'.repeat(30) + '   Mã đề: ' + '.'.repeat(16));
+    T(L0, fy[4], f, 'Chữ ký thí sinh: ' + '.'.repeat(58));
+    T(L0, fy[5], 2.15, 'Thí sinh ghi đầy đủ thông tin ở phần này. Phần này sẽ được cắt rời (rọc phách) trước khi chấm.', 'fill="#555" font-style="italic"');
+    // Giám thị + số phách
+    const bw = (W - ox - RX) / 2;
+    rect(RX, 19, W - ox - RX, 21, 'fill="none" stroke="#000" stroke-width="0.3"');
+    o.push(`<line x1="${RX + bw}" y1="19" x2="${RX + bw}" y2="40" stroke="#000" stroke-width="0.3"/>`);
+    T(RX + bw / 2, 22.6, 2.4, 'Giám thị 1', 'text-anchor="middle" font-weight="700"');
+    T(RX + bw * 1.5, 22.6, 2.4, 'Giám thị 2', 'text-anchor="middle" font-weight="700"');
+    T(RX + bw / 2, 25.4, 1.9, '(ký, ghi rõ họ tên)', 'text-anchor="middle" fill="#555"');
+    T(RX + bw * 1.5, 25.4, 1.9, '(ký, ghi rõ họ tên)', 'text-anchor="middle" fill="#555"');
+    rect(RX, 42, W - ox - RX, 13.5, 'fill="none" stroke="#000" stroke-width="0.45"');
+    T(RX + (W - ox - RX) / 2, 45.6, 2.5, 'SỐ PHÁCH', 'text-anchor="middle" font-weight="700"');
+    T(RX + (W - ox - RX) / 2, 48.2, 1.8, '(do Hội đồng chấm ghi)', 'text-anchor="middle" fill="#555"');
+    // đường rọc phách
+    o.push(`<line x1="0" y1="60" x2="${W}" y2="60" stroke="#555" stroke-width="0.35" stroke-dasharray="2.2,1.4"/>`);
+    o.push(`<rect x="${W / 2 - 23}" y="57.8" width="46" height="4.4" fill="#fff"/>`);
+    T(W / 2, 61.1, 2.5, '✂  ĐƯỜNG RỌC PHÁCH  ✂', 'text-anchor="middle" font-weight="700" fill="#555"');
+    return o.join('');
+  }
+
+  // Trang A4: mode 'phach' (đầu phách + 1 phiếu + tự luận), 'single' (1 phiếu + tự luận) hoặc 'double' (2 phiếu/A4)
   function pageSVG(mode, opts = {}) {
     const W = 210, H = 297, ox = 10;
-    const g = (oy) => `<g transform="translate(${ox},${oy})">${zoneSVG(opts)}</g>`;
+    const g = (oy, o2 = opts) => `<g transform="translate(${ox},${oy})">${zoneSVG(o2)}</g>`;
+    const ruled = (y0, y1) => { let s = ''; for (let y = y0; y <= y1; y += 7.2) s += `<line x1="${ox}" y1="${y}" x2="${W - ox}" y2="${y}" stroke="#888" stroke-width="0.2" stroke-dasharray="0.4,0.9"/>`; return s; };
     let body = '';
-    if (mode === 'double') {
+    if (mode === 'phach') {
+      body = phachSVG(ox, opts) + g(66, Object.assign({}, opts, { phach: true, title: opts.title || 'PHIẾU LÀM BÀI' }));
+      body += `<text x="${ox}" y="212" font-size="3.4" font-weight="700">PHẦN IV. TỰ LUẬN</text>`;
+      body += `<text x="${ox + 42}" y="212" font-size="2.2" fill="#555">(nếu thiếu chỗ, làm tiếp ở mặt sau)</text>`;
+      body += ruled(219, 289);
+    } else if (mode === 'back') {
+      // mặt sau: chừa trống vùng trùng với đầu phách để khi rọc phách không mất bài làm
+      body = `<text x="${W / 2}" y="34" font-size="2.6" text-anchor="middle" fill="#999" font-style="italic">(Phần này sẽ bị rọc cùng đầu phách – thí sinh không viết vào đây)</text>` +
+        `<line x1="0" y1="60" x2="${W}" y2="60" stroke="#999" stroke-width="0.3" stroke-dasharray="2.2,1.4"/>` +
+        `<text x="${ox}" y="70" font-size="3.4" font-weight="700">PHẦN IV. TỰ LUẬN (tiếp theo)</text>` + ruled(78, 289);
+    } else if (mode === 'double') {
       body = g(4.5) + g(153) +
         `<line x1="0" y1="148.5" x2="210" y2="148.5" stroke="#999" stroke-width="0.3" stroke-dasharray="2,1.5"/>` +
         `<text x="205" y="147.4" font-size="2.4" text-anchor="end" fill="#999">✂ cắt theo đường này</text>`;
@@ -1602,18 +1671,20 @@ a{color:var(--pri2)}
     modal('In phiếu trả lời', `<div class="card">
       <label class="f">Tên trường in trên phiếu</label><input type="text" id="prSchool" value="${esc(S.set.school)}">
       <label class="f">Kiểu trang</label>
-      <label class="toggle"><input type="radio" name="prMode" value="single" checked> 1 phiếu/A4, nửa dưới kẻ dòng làm tự luận (Phần IV)</label>
+      <label class="toggle"><input type="radio" name="prMode" value="phach" checked> 1 phiếu/A4 <b>có đầu phách</b> (rọc phách trước khi chấm) + kẻ dòng tự luận</label>
+      <label class="toggle" style="margin-top:6px;margin-left:26px"><input type="checkbox" id="prBack" checked> In thêm mặt sau kẻ dòng tự luận (in 2 mặt)</label>
+      <label class="toggle" style="margin-top:6px"><input type="radio" name="prMode" value="single"> 1 phiếu/A4, không phách, nửa dưới kẻ dòng tự luận</label>
       <label class="toggle" style="margin-top:6px"><input type="radio" name="prMode" value="double"> 2 phiếu/A4 (cắt đôi) – chỉ trắc nghiệm, tiết kiệm giấy</label>
       <div class="mute" style="margin-top:8px">Bấm nút dưới → chọn máy in, hoặc chọn “Lưu dưới dạng PDF” rồi photo. In màu hay đen trắng, phóng to/thu nhỏ đều được – chỉ cần không cắt mất 6 ô vuông đen.</div>
       <button class="btn pri full" id="prGo" style="margin-top:10px">🖨 In / Lưu PDF</button>
       <h3>Xem trước</h3><div id="prPrev" style="background:#fff;border:1px solid var(--line);border-radius:10px;overflow:hidden"></div></div>`, (mb) => {
-      const prev = () => { const mode = mb.querySelector('input[name=prMode]:checked').value; mb.querySelector('#prPrev').innerHTML = L.pageSVG(mode, { school: mb.querySelector('#prSchool').value }).replace('width="210mm" height="297mm"', 'width="100%"'); };
+      const pages = (school) => { const mode = mb.querySelector('input[name=prMode]:checked').value; const back = mode === 'phach' && mb.querySelector('#prBack').checked; mb.querySelector('#prBack').disabled = mode !== 'phach'; return [mode].concat(back ? ['back'] : []).map(m => L.pageSVG(m, { school })); };
+      const prev = () => { mb.querySelector('#prPrev').innerHTML = pages(mb.querySelector('#prSchool').value).map(s => s.replace('width="210mm" height="297mm"', 'width="100%"')).join('<div style="border-top:2px dashed var(--line)"></div>'); };
       prev();
       mb.addEventListener('input', prev); mb.addEventListener('change', prev);
       mb.querySelector('#prGo').onclick = () => {
         S.set.school = mb.querySelector('#prSchool').value.trim() || S.set.school; save('set');
-        const mode = mb.querySelector('input[name=prMode]:checked').value;
-        $('#printArea').innerHTML = `<div class="pg">${L.pageSVG(mode, { school: S.set.school })}</div>`;
+        $('#printArea').innerHTML = pages(S.set.school).map(s => `<div class="pg">${s}</div>`).join('');
         setTimeout(() => window.print(), 100);
       };
     });

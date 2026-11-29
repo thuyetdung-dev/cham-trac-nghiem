@@ -1007,18 +1007,20 @@
     modal('In phiếu trả lời', `<div class="card">
       <label class="f">Tên trường in trên phiếu</label><input type="text" id="prSchool" value="${esc(S.set.school)}">
       <label class="f">Kiểu trang</label>
-      <label class="toggle"><input type="radio" name="prMode" value="single" checked> 1 phiếu/A4, nửa dưới kẻ dòng làm tự luận (Phần IV)</label>
+      <label class="toggle"><input type="radio" name="prMode" value="phach" checked> 1 phiếu/A4 <b>có đầu phách</b> (rọc phách trước khi chấm) + kẻ dòng tự luận</label>
+      <label class="toggle" style="margin-top:6px;margin-left:26px"><input type="checkbox" id="prBack" checked> In thêm mặt sau kẻ dòng tự luận (in 2 mặt)</label>
+      <label class="toggle" style="margin-top:6px"><input type="radio" name="prMode" value="single"> 1 phiếu/A4, không phách, nửa dưới kẻ dòng tự luận</label>
       <label class="toggle" style="margin-top:6px"><input type="radio" name="prMode" value="double"> 2 phiếu/A4 (cắt đôi) – chỉ trắc nghiệm, tiết kiệm giấy</label>
       <div class="mute" style="margin-top:8px">Bấm nút dưới → chọn máy in, hoặc chọn “Lưu dưới dạng PDF” rồi photo. In màu hay đen trắng, phóng to/thu nhỏ đều được – chỉ cần không cắt mất 6 ô vuông đen.</div>
       <button class="btn pri full" id="prGo" style="margin-top:10px">🖨 In / Lưu PDF</button>
       <h3>Xem trước</h3><div id="prPrev" style="background:#fff;border:1px solid var(--line);border-radius:10px;overflow:hidden"></div></div>`, (mb) => {
-      const prev = () => { const mode = mb.querySelector('input[name=prMode]:checked').value; mb.querySelector('#prPrev').innerHTML = L.pageSVG(mode, { school: mb.querySelector('#prSchool').value }).replace('width="210mm" height="297mm"', 'width="100%"'); };
+      const pages = (school) => { const mode = mb.querySelector('input[name=prMode]:checked').value; const back = mode === 'phach' && mb.querySelector('#prBack').checked; mb.querySelector('#prBack').disabled = mode !== 'phach'; return [mode].concat(back ? ['back'] : []).map(m => L.pageSVG(m, { school })); };
+      const prev = () => { mb.querySelector('#prPrev').innerHTML = pages(mb.querySelector('#prSchool').value).map(s => s.replace('width="210mm" height="297mm"', 'width="100%"')).join('<div style="border-top:2px dashed var(--line)"></div>'); };
       prev();
       mb.addEventListener('input', prev); mb.addEventListener('change', prev);
       mb.querySelector('#prGo').onclick = () => {
         S.set.school = mb.querySelector('#prSchool').value.trim() || S.set.school; save('set');
-        const mode = mb.querySelector('input[name=prMode]:checked').value;
-        $('#printArea').innerHTML = `<div class="pg">${L.pageSVG(mode, { school: S.set.school })}</div>`;
+        $('#printArea').innerHTML = pages(S.set.school).map(s => `<div class="pg">${s}</div>`).join('');
         setTimeout(() => window.print(), 100);
       };
     });

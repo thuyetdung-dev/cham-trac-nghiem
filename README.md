@@ -12,6 +12,7 @@ Việc nhận diện phiếu chạy ngay trên điện thoại hoặc máy tính
 | Tệp | Dùng để |
 |---|---|
 | `index.html` | Toàn bộ app, chỉ cần một tệp này để chạy |
+| `Phieu_TN_12-4-6_co_phach.pdf` | Phiếu in sẵn **có đầu phách** (2 trang, in 2 mặt): mặt trước gồm phách + phần tô + tự luận, mặt sau kẻ dòng tự luận tiếp |
 | `Phieu_TN_12-4-6_co_tu_luan.pdf` | Phiếu in sẵn: 1 phiếu/A4, nửa dưới kẻ dòng cho phần tự luận |
 | `Phieu_TN_12-4-6_2phieu_A4.pdf` | Phiếu in sẵn: 2 phiếu/A4, cắt đôi (chỉ trắc nghiệm) |
 | `src/`, `build.py` | Mã nguồn để sửa app về sau (không cần đụng tới) |
@@ -40,6 +41,7 @@ App cài được như một phần mềm: có biểu tượng **Chấm TN** tr�
 ## Cách dùng
 
 1. **In phiếu:** in tệp PDF, hoặc bấm "In phiếu trả lời" trong app (có thể đổi tên trường). In màu hay đen trắng đều được.
+   - Mẫu **có đầu phách**: học sinh ghi họ tên, ngày sinh, lớp, phòng thi, SBD ở phần phách phía trên; giám thị ký ở phách. Sau khi thu bài, rọc theo đường "✂ ĐƯỜNG RỌC PHÁCH" rồi mới chấm. Phần còn lại không có tên học sinh, chỉ có ô Số phách, Điểm và chữ ký Giám khảo. App vẫn chấm được dù đã rọc phách hay chưa.
 2. **Tạo đợt chấm:** bấm **+**. Nên tạo một đợt cho mỗi bài kiểm tra của mỗi lớp.
 3. **Nhập đáp án** (tab Đáp án):
    - Cách 1: bấm "Tải file mẫu", điền vào rồi bấm "Nhập từ file Excel". Trong file, hàng đầu là các mã đề, sau đó là 22 dòng theo thứ tự 12 câu Phần I → 4 câu Phần II → 6 câu Phần III.
