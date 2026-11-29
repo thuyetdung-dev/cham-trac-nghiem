@@ -537,6 +537,7 @@
     }
     h += `<div class="card"><h2>Phiếu trả lời</h2><div class="mute">App chỉ chấm được phiếu in từ chính app (12 câu Phần I · 4 câu Phần II · 6 câu Phần III).</div>
       <div style="margin-top:10px"><button class="btn pri full" data-act="print">🖨 In / lưu PDF phiếu trả lời</button></div></div>
+      ${installHTML()}
       <div class="card mute" style="font-size:12.5px">${cloudOn() ? 'Đợt chấm, đáp án, ảnh phiếu và điểm được lưu trong tài khoản – mở trên máy khác (đăng nhập cùng email) sẽ thấy như nhau. Ảnh được nhận diện ngay trên máy, sau đó mới gửi lên.' : 'Ảnh và điểm chỉ lưu trong trình duyệt của máy này, không gửi lên mạng. Đừng xoá dữ liệu duyệt web; nhớ xuất Excel sau mỗi đợt chấm.'}</div>`;
     return h;
   }
@@ -998,6 +999,7 @@
     }
     else if (act === 'print') openPrint();
     else if (act === 'account') openAccount();
+    else if (act === 'install') { if (!installEvt) return; installEvt.prompt(); try { await installEvt.userChoice; } catch (_) { } installEvt = null; render(); }
     else if (act === 'gologin') { e.preventDefault(); view = 'login'; loginTab = 'login'; render(); }
     else if (act === 'localmode') { LS.set('tn_mode', 'local'); await openDB('cham-tn-pdl'); await loadLocal(); view = 'home'; render(); }
     else if (act === 'cam') openCam();
@@ -1079,6 +1081,22 @@
     }
   });
   $('#fab').addEventListener('click', () => { const b = newBatch(); S.cur = b.id; view = 'batch'; tab = 'key'; RES = []; lastResult = null; render(); toast('Đã tạo ' + b.name + ' – nhập đáp án trước nhé'); });
+
+  // ---------------- cài app lên máy (Windows / Android / iPhone) ----------------
+  let installEvt = null;
+  const isStandalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+  function installHTML() {
+    if (isStandalone() || location.protocol === 'file:') return '';
+    const ios = /iphone|ipad|ipod/i.test(navigator.userAgent);
+    const guide = ios
+      ? 'Trên iPhone/iPad (Safari): bấm nút <b>Chia sẻ</b> ⬆ → <b>Thêm vào MH chính</b>.'
+      : 'Mở link app bằng <b>Edge</b> hoặc <b>Chrome</b>, bấm biểu tượng cài đặt ⊕ ở cuối thanh địa chỉ; hoặc vào menu <b>⋯</b> → <b>Ứng dụng</b> → <b>Cài đặt trang này dưới dạng ứng dụng</b>.';
+    return `<div class="card"><h2>💻 Cài app vào máy</h2><div class="mute">Cài một lần là có biểu tượng <b>Chấm TN</b> trên màn hình và menu Start, mở ra trong cửa sổ riêng như phần mềm bình thường. Dữ liệu và tài khoản vẫn giữ nguyên.</div>
+      ${installEvt ? '<div style="margin-top:10px"><button class="btn pri full" data-act="install">💻 Cài app vào máy này</button></div>' : `<div class="mute" style="margin-top:8px;font-size:13px">${guide}</div>`}</div>`;
+  }
+  window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; if (view === 'home') render(); });
+  window.addEventListener('appinstalled', () => { installEvt = null; toast('Đã cài xong. Lần sau mở app từ biểu tượng “Chấm TN” trên màn hình hoặc menu Start.', 6000); if (view === 'home') render(); });
+  if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('/sw.js').catch(() => { });
 
   // ---------------- khởi động ----------------
   (async () => {

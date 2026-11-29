@@ -27,6 +27,16 @@ Lần sau muốn cập nhật app, chỉ cần tải tệp `index.html` mới l�
 
 > Camera trực tiếp chỉ chạy khi mở app qua link **https** (link Vercel là https). Nếu mở tệp trực tiếp trên máy tính thì vẫn dùng được "Chọn ảnh có sẵn".
 
+## Cài app vào máy tính Windows (hoặc điện thoại)
+
+App cài được như một phần mềm: có biểu tượng **Chấm TN** trên màn hình và menu Start, mở trong cửa sổ riêng, mất mạng vẫn mở được.
+
+- **Windows:** mở link app bằng **Edge** hoặc **Chrome** → ở trang "Các đợt chấm" bấm **💻 Cài app vào máy này**. Nếu không thấy nút, bấm biểu tượng ⊕ ở cuối thanh địa chỉ, hoặc menu **⋯ → Ứng dụng → Cài đặt trang này dưới dạng ứng dụng**.
+- **Android (Chrome):** menu **⋮ → Cài đặt ứng dụng / Thêm vào màn hình chính**.
+- **iPhone (Safari):** nút **Chia sẻ → Thêm vào MH chính**.
+- Gỡ app trên Windows: **Settings → Apps → Chấm TN → Uninstall** (dữ liệu trong tài khoản vẫn còn).
+- App đã cài tự nhận bản mới mỗi lần mở khi có mạng. Khi sửa app, nhớ tăng số phiên bản `VER` trong `sw.js`.
+
 ## Cách dùng
 
 1. **In phiếu:** in tệp PDF, hoặc bấm "In phiếu trả lời" trong app (có thể đổi tên trường). In màu hay đen trắng đều được.
