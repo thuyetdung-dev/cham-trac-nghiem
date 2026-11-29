@@ -143,6 +143,7 @@
     c.getContext('2d').drawImage(src, 0, 0, c.width, c.height);
     return c;
   }
+  const resSig = x => JSON.stringify([normSbd(x.sbd), cleanMade(x.made), x.p1, x.p2, x.p3]);
   async function gradeSource(src, w, h, opts = {}) {
     const c = toCanvas(src, w, h, 2400);
     const img = c.getContext('2d').getImageData(0, 0, c.width, c.height);
@@ -152,10 +153,10 @@
     const blob = await new Promise(ok => c2.toBlob(ok, 'image/jpeg', 0.72));
     const marks = L.bubbles.map(b => { const m = r.marks[b.id]; return [Math.round(m.x * k2 * 10) / 10, Math.round(m.y * k2 * 10) / 10, Math.round(m.r * k2 * 10) / 10, m.on ? 1 : 0]; });
     const rec = { id: uid(), batchId: S.cur, time: Date.now(), sbd: r.sbd, made: r.made, p1: r.p1, p2: r.p2, p3: r.p3, warn: r.warn, marks, img: blob, edited: false };
-    if (opts.dedupe) {
-      const last = RES[0];
-      const sig = x => JSON.stringify([x.sbd, x.made, x.p1, x.p2, x.p3]);
-      if (last && Date.now() - last.time < 60000 && sig(last) === sig(rec)) return { ok: true, dup: true, rec: last };
+    {
+      // phiếu giống hệt một bài đã chấm trong đợt (cùng SBD, mã đề, bài làm) → không lưu thêm
+      const same = RES.find(x => x.batchId === S.cur && resSig(x) === resSig(rec));
+      if (same) return { ok: true, dup: true, rec: same };
     }
     rec.synced = false;
     await resPut(rec); RES.unshift(rec);
@@ -600,20 +601,20 @@
 
   async function handleFiles(files) {
     const box = $('#lastBox');
-    let okN = 0, bad = 0, last = null, lastOk = null; const errs = [];
+    let okN = 0, dupN = 0, bad = 0, last = null, lastOk = null; const errs = [];
     for (let i = 0; i < files.length; i++) {
       if (box) box.innerHTML = `<div class="card mute">Đang chấm ${i + 1}/${files.length}…</div>`;
       await new Promise(r => setTimeout(r, 30));
       try {
         const im = await loadImage(files[i]);
         const r = await gradeSource(im, im.naturalWidth, im.naturalHeight);
-        if (r.ok) { okN++; lastOk = r; } else { bad++; errs.push(`${files[i].name}: ${r.reason}`); }
+        if (r.ok && r.dup) { dupN++; lastOk = r; } else if (r.ok) { okN++; lastOk = r; } else { bad++; errs.push(`${files[i].name}: ${r.reason}`); }
         last = r;
       } catch (e) { bad++; errs.push(files[i].name + ': ' + e.message); last = { ok: false }; }
     }
     lastResult = lastOk || { ok: false, reason: errs.join(' · ') };
     if (lastOk && errs.length) lastResult = Object.assign({}, lastOk, { errs });
-    if (files.length > 1) toast(`Đã chấm ${okN} phiếu` + (bad ? `, ${bad} ảnh không đọc được` : ''), 4000);
+    if (files.length > 1 || dupN) toast(`Đã chấm ${okN} phiếu` + (dupN ? `, bỏ qua ${dupN} phiếu đã chấm rồi` : '') + (bad ? `, ${bad} ảnh không đọc được` : ''), 4000);
     beep(!!(last && last.ok));
     render();
   }
@@ -666,10 +667,12 @@
     const fr = fitRect(small.width, small.height, ov.width, ov.height);
     const prog = $('#camProg');
     if (!F.ok) {
-      CAM.stable = 0; CAM.prev = null; prog.style.width = '0';
-      if (!CAM.showing) { CAM.armed = true; $('#camMsg').textContent = 'Đưa phiếu vào khung, thấy đủ 6 ô vuông đen'; }
+      CAM.stable = 0; CAM.prev = null; prog.style.width = '0'; CAM.lost = (CAM.lost || 0) + 1;
+      // chỉ sẵn sàng chấm phiếu mới khi phiếu cũ đã ra khỏi khung đủ lâu (tránh chấm lại 1 phiếu nhiều lần)
+      if (!CAM.showing && CAM.lost >= 4) { CAM.armed = true; $('#camMsg').textContent = 'Đưa phiếu vào khung, thấy đủ 6 ô vuông đen'; }
       return;
     }
+    CAM.lost = 0;
     const P = ['tl', 'tr', 'br', 'bl'].map(k => [F[k][0] * fr.k + fr.ox, F[k][1] * fr.k + fr.oy]);
     ctx.strokeStyle = '#22c55e'; ctx.lineWidth = 3; ctx.beginPath(); P.forEach((p, i) => i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])); ctx.closePath(); ctx.stroke();
     for (const k of ['tl', 'tr', 'br', 'bl', 'ml', 'mr']) { ctx.beginPath(); ctx.arc(F[k][0] * fr.k + fr.ox, F[k][1] * fr.k + fr.oy, 9, 0, 7); ctx.stroke(); }
@@ -691,13 +694,13 @@
       CAM.armed = false; CAM.showing = true; lastResult = r;
       beep(true);
       const card = $('#camCard'); card.classList.remove('hidden');
-      card.innerHTML = resultCardHTML(r.rec, true) + (r.dup ? '<div class="mute">Phiếu này vừa chấm rồi – không lưu lại.</div>' : '') +
+      card.innerHTML = resultCardHTML(r.rec, true) + (r.dup ? '<div class="warnbox" style="margin-top:6px">Phiếu này đã chấm rồi – không lưu thêm.</div>' : '') +
         `<div class="row" style="margin-top:8px"><button class="btn pri" id="camNext" style="flex:1">Chấm phiếu tiếp</button><button class="btn" id="camView">Xem ảnh</button></div>`;
       const next = () => { card.classList.add('hidden'); CAM.showing = false; CAM.stable = 0; clearTimeout(CAM.nextT); };
       card.querySelector('#camNext').onclick = () => { next(); CAM.armed = true; };
       card.querySelector('#camView').onclick = () => { closeCam(); tab = 'cham'; render(); };
-      if (S.set.autoNext) CAM.nextT = setTimeout(next, 2800);   // tự sẵn sàng khi đổi phiếu (bỏ phiếu cũ ra khỏi khung)
-      $('#camMsg').textContent = S.set.autoNext ? 'Đổi sang phiếu tiếp theo' : 'Bấm "Chấm phiếu tiếp"';
+      if (S.set.autoNext) CAM.nextT = setTimeout(next, 2000);   // ẩn kết quả; chỉ chấm tiếp khi phiếu cũ đã rời khỏi khung
+      $('#camMsg').textContent = S.set.autoNext ? 'Bỏ phiếu này ra, đưa phiếu tiếp theo vào' : 'Bấm "Chấm phiếu tiếp"';
     } catch (e) { $('#camMsg').textContent = 'Lỗi: ' + e.message; }
     CAM.busy = false;
   }
@@ -859,15 +862,18 @@
       st = `<div class="stats" style="font-size:14px"><span>Số bài <b>${RES.length}</b></span><span>TB <b>${fmt(avg)}</b></span><span>Cao nhất <b>${fmt(Math.max(...sc))}</b></span><span>Thấp nhất <b>${fmt(Math.min(...sc))}</b></span><span>≥ 5: <b>${sc.filter(x => x >= 5).length}</b></span></div>
       <div class="bars">${bins.map(c => `<div style="height:${mx ? c / mx * 100 : 0}%"><span>${c || ''}</span></div>`).join('')}</div><div class="barsx">${bins.map((c, i) => `<span>${i}</span>`).join('')}</div><div class="mute" style="font-size:12px">Phân bố điểm (quy về thang 10)</div>`;
     }
+    const sbdCnt = {}; RES.forEach(r => { const k = normSbd(r.sbd); sbdCnt[k] = (sbdCnt[k] || 0) + 1; });
+    const nDup = RES.length - new Set(RES.map(resSig)).size;
     let h = `<div class="card"><h2>Kết quả đã lưu</h2>${st}
+      ${nDup ? `<div class="warnbox" style="margin-top:8px">Có <b>${nDup}</b> bài bị chấm trùng (cùng một phiếu chấm nhiều lần). <button class="btn sm" data-act="dedupres" style="margin-left:6px">Xoá bài trùng</button></div>` : ''}
       <div class="row" style="margin-top:10px"><button class="btn sm pri" data-act="exportres">⬇ Tải bảng điểm Excel</button><button class="btn sm" data-act="zipimg">🗂 Tải tất cả ảnh phiếu (ZIP)</button><button class="btn sm danger" data-act="clearres">Xoá tất cả</button></div></div>
       <div class="card"><div class="row"><span class="mute">Sắp xếp:</span><select data-sort style="width:auto"><option value="new" ${resSort === 'new' ? 'selected' : ''}>Mới chấm trước</option><option value="sbd" ${resSort === 'sbd' ? 'selected' : ''}>Theo số báo danh</option><option value="score" ${resSort === 'score' ? 'selected' : ''}>Điểm cao trước</option></select></div>
       <div style="margin-top:6px">${sortedRes().map(r => {
-        const g = grade(r, b), s = studentOf(b, r.sbd);
+        const g = grade(r, b), s = studentOf(b, r.sbd), dupS = (sbdCnt[normSbd(r.sbd)] || 0) > 1;
         const w = (!g.has && Object.keys(b.keys).length) || (g.has && !g.exact) || /[_?]/.test(r.sbd) || (r.warn && r.warn.length);
         return `<div class="res" data-act="openres" data-id="${r.id}"><div class="sc">${g.has ? fmt(g.total) : '—'}</div><div class="who"><b>${s ? esc(s.name) : 'SBD ' + esc(r.sbd)}</b>
           <span class="mute">SBD ${esc(r.sbd)} · Mã đề ${esc(r.made)}${g.has ? ` · I: ${fmt(g.p1)} · II: ${fmt(g.p2)} · III: ${fmt(g.p3)}` : ''}${r.edited ? ' · đã sửa' : ''}</span>
-          ${w ? `<div class="warnl">⚠ Cần kiểm tra (mã đề / số báo danh)</div>` : ''}</div><button class="x" data-act="delres" data-id="${r.id}">×</button></div>`;
+          ${w ? `<div class="warnl">⚠ Cần kiểm tra (mã đề / số báo danh)</div>` : ''}${dupS ? `<div class="warnl">⚠ Trùng số báo danh với bài khác</div>` : ''}</div><button class="x" data-act="delres" data-id="${r.id}">×</button></div>`;
       }).join('')}</div></div>`;
     return h;
   }
@@ -938,52 +944,17 @@
     const b = B(); if (!window.XLSX) return toast('Chưa tải được thư viện Excel');
     const a = RES.slice().sort((x, y) => (+normSbd(x.sbd) || 1e12) - (+normSbd(y.sbd) || 1e12));
     const wb = XLSX.utils.book_new();
+    // Trang 1: bảng điểm gọn (dễ xem trên điện thoại, dễ in)
+    const short = [['STT', 'Số báo danh', 'Họ và tên', 'Lớp', 'Mã đề', 'Phần I', 'Phần II', 'Phần III', 'Tổng điểm']];
+    a.forEach((r, i) => { const g = grade(r, b), s = studentOf(b, r.sbd); short.push([i + 1, r.sbd, s ? s.name : '', s ? s.cls : '', r.made, g.has ? g.p1 : '', g.has ? g.p2 : '', g.has ? g.p3 : '', g.has ? g.total : '']); });
+    const ws1 = XLSX.utils.aoa_to_sheet(short);
+    ws1['!cols'] = [{ wch: 5 }, { wch: 11 }, { wch: 24 }, { wch: 7 }, { wch: 7 }, { wch: 7 }, { wch: 7 }, { wch: 8 }, { wch: 10 }];
+    XLSX.utils.book_append_sheet(wb, ws1, 'Bang diem');
+    // Trang 2: chi tiết đáp án học sinh đã tô từng câu
     const ws = XLSX.utils.aoa_to_sheet([RES_HEAD, ...a.map((r, i) => resRow(r, b, i))]);
     ws['!cols'] = [{ wch: 5 }, { wch: 11 }, { wch: 24 }, { wch: 7 }, { wch: 7 }];
-    XLSX.utils.book_append_sheet(wb, ws, 'Bang diem');
+    XLSX.utils.book_append_sheet(wb, ws, 'Chi tiet bai lam');
     download(wb, `bang_diem_${b.name.replace(/[^\p{L}\p{N}]+/gu, '_')}.xlsx`);
-  }
-  // Tải toàn bộ ảnh phiếu của đợt thành 1 tệp ZIP (kèm bảng điểm Excel)
-  let zipping = false;
-  function loadJSZip() {
-    if (window.JSZip) return Promise.resolve();
-    return new Promise((ok, no) => {
-      const s = document.createElement('script'); s.src = 'https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js'; s.crossOrigin = 'anonymous';
-      s.onload = ok; s.onerror = () => no(new Error('Không tải được thư viện nén ZIP – kiểm tra mạng')); document.head.appendChild(s);
-    });
-  }
-  async function zipImages() {
-    if (zipping) return;
-    const b = B(); if (!RES.length) return toast('Đợt này chưa có bài nào');
-    zipping = true;
-    try {
-      await loadJSZip();
-      const zip = new JSZip(), a = RES.slice().sort((x, y) => (+normSbd(x.sbd) || 1e12) - (+normSbd(y.sbd) || 1e12));
-      const clean = s => String(s || '').replace(/[\\/:*?"<>|\n\r\t]+/g, ' ').replace(/\s+/g, ' ').trim();
-      const used = new Set(); let ok = 0; const miss = [];
-      for (let i = 0; i < a.length; i++) {
-        const r = a[i], g = grade(r, b), s = studentOf(b, r.sbd);
-        if (i % 5 === 0) toast(`Đang gom ảnh ${i + 1}/${a.length}…`, 1500);
-        let blob = r.img || null;
-        if (!blob && r.imgUrl) { try { blob = await remoteImg(r.imgUrl); } catch (_) { } }
-        let nm = [String(i + 1).padStart(3, '0'), 'SBD ' + clean(r.sbd), s ? clean(s.name) : '', s && s.cls ? clean(s.cls) : '', r.made ? 'Đề ' + clean(r.made) : '', g.has ? fmt(g.total) + 'đ' : ''].filter(Boolean).join(' - ');
-        while (used.has(nm)) nm += ' (2)'; used.add(nm);
-        if (blob) { zip.file(nm + '.jpg', blob); ok++; } else miss.push(nm);
-      }
-      if (window.XLSX) {
-        const wb = XLSX.utils.book_new(), ws = XLSX.utils.aoa_to_sheet([RES_HEAD, ...a.map((r, i) => resRow(r, b, i))]);
-        XLSX.utils.book_append_sheet(wb, ws, 'Bang diem');
-        zip.file('_bang_diem.xlsx', XLSX.write(wb, { type: 'array', bookType: 'xlsx' }));
-      }
-      if (miss.length) zip.file('_anh_khong_tai_duoc.txt', 'Các bài sau không lấy được ảnh (ảnh chưa đồng bộ hoặc đã bị xoá):\r\n' + miss.join('\r\n'));
-      toast('Đang nén ZIP…', 2000);
-      const out = await zip.generateAsync({ type: 'blob' });
-      const url = URL.createObjectURL(out), el = document.createElement('a');
-      el.href = url; el.download = `anh_phieu_${b.name.replace(/[^\p{L}\p{N}]+/gu, '_')}.zip`; document.body.appendChild(el); el.click(); el.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 60000);
-      toast(`Đã tải ${ok} ảnh phiếu` + (miss.length ? ` (${miss.length} bài không lấy được ảnh)` : ''), 5000);
-    } catch (e) { toast('Lỗi tạo ZIP: ' + e.message, 6000); }
-    finally { zipping = false; }
   }
   function exportList() {
     const b = B(); if (!window.XLSX) return toast('Chưa tải được thư viện Excel');
@@ -1064,6 +1035,14 @@
     else if (act === 'openres') { if (e.target.closest('.x')) return; openResult(id); }
     else if (act === 'delres') { e.stopPropagation(); if (confirm('Xoá bài này? Không hoàn tác được.')) delRes(id); }
     else if (act === 'clearres') { if (confirm(`Xoá toàn bộ ${RES.length} bài đã chấm của đợt này? Nên xuất Excel trước.`)) { for (const r of RES) await resDel(r.id); RES = []; lastResult = null; render(); cloudDel(S.cur, null); } }
+    else if (act === 'dedupres') {
+      const seen = new Set(), del = [];
+      RES.slice().sort((x, y) => x.time - y.time).forEach(r => { const k = resSig(r); if (seen.has(k)) del.push(r.id); else seen.add(k); });
+      if (del.length && confirm(`Xoá ${del.length} bài chấm trùng (giữ lại 1 bài cho mỗi phiếu)?`)) {
+        for (const id of del) await resDel(id);
+        RES = RES.filter(r => !del.includes(r.id)); render(); cloudDel(S.cur, del); toast(`Đã xoá ${del.length} bài trùng`);
+      }
+    }
     else if (act === 'exportres') exportRes();
     else if (act === 'zipimg') zipImages();
     else if (act === 'exportlist') exportList();
