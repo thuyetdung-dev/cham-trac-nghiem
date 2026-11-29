@@ -70,7 +70,7 @@
     schedulePush();
     return saved;
   };
-  const APP_BUILD = 'v21';
+  const APP_BUILD = 'v22';
   const B = () => S.batches.find(b => b.id === S.cur);
   // ---- nhắc tải bảng điểm / ảnh phiếu sau mỗi phòng thi (ghi nhận trên từng thiết bị) ----
   const expKey = id => 'tn_exp_' + id, lastKey = id => 'tn_last_' + id;
@@ -1320,7 +1320,9 @@
     </div>`;
     h += `<div class="card"><h2>🔢 Tạo số báo danh tự động</h2>
       <div class="mute">Chưa có số báo danh? Chỉ cần file Excel 3 cột: <b>STT, Họ và tên, Lớp</b>. App tự tạo số báo danh 6 chữ số theo thứ tự trong file, rồi thầy cô in hoặc gửi danh sách cho học sinh <b>trước khi kiểm tra</b> để các em tô đúng số báo danh.</div>
-      <div class="row" style="margin-top:10px;align-items:flex-end"><div><label class="f">Số báo danh bắt đầu từ</label><input type="number" id="sbdStart" min="1" max="999999" value="${nextSbd(b)}" style="width:130px"></div>
+      <div class="mute" style="margin-top:6px">Cách đánh mặc định <b>theo lớp</b>: <b>khối + số lớp + STT</b>. Ví dụ lớp <b>12A11</b>: học sinh STT 1 → <b>121101</b>, STT 25 → <b>121125</b>; lớp 11B2, STT 7 → <b>110207</b>.</div>
+      <div class="row" style="margin-top:10px;align-items:flex-end"><div><label class="f">Cách đánh số</label><select id="sbdMode" style="width:auto"><option value="class">Theo lớp (12A11 → 1211xx)</option><option value="seq">Liên tục từ một số</option></select></div>
+        <div id="sbdStartBox" class="hidden"><label class="f">Bắt đầu từ</label><input type="number" id="sbdStart" min="1" max="999999" value="${nextSbd(b)}" style="width:120px"></div>
         <label class="btn pri" style="flex:1">📥 Chọn file (STT, Họ tên, Lớp)<input type="file" accept=".xlsx,.xls,.csv" class="hidden" data-file="stugen"></label><button class="btn" data-act="stugentpl">⬇ File mẫu</button></div>
       ${b.students.length ? `<div class="row" style="margin-top:10px"><button class="btn sm pri" data-act="sbdpdf">📄 In / lưu PDF danh sách SBD</button><button class="btn sm" data-act="sbdxlsx">⬇ Excel danh sách SBD</button></div>` : ''}
     </div>`;
@@ -1362,7 +1364,12 @@
 
   // ---- tạo số báo danh từ danh sách STT, Họ tên, Lớp ----
   function nextSbd(b) { return Math.min(999999, Math.max(0, ...b.students.map(s => +normSbd(s.sbd) || 0)) + 1); }
-  function genSbdFromRows(rows, start) {
+  // Lớp "12A11" → "1211"; "11B2" → "1102"; "10A1" → "1001"
+  function classCode(cls) {
+    const m = /^\s*(\d{1,2})\s*[^\d\s]*\s*(\d{1,2})\s*$/.exec(String(cls || '').replace(/[-_.]/g, ''));
+    return m ? m[1].padStart(2, '0') + m[2].padStart(2, '0') : '';
+  }
+  function genSbdFromRows(rows, start, mode = 'class') {
     const b = B(), clean = v => String(v ?? '').trim();
     const norm = v => clean(v).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd');
     let hi = rows.findIndex(r => r && r.some(c => /ho.*ten|^ten$|ho va ten/.test(norm(c))));
@@ -1374,20 +1381,47 @@
     }
     const data = rows.slice(hi + 1).filter(r => r && clean(r[iName]));
     if (!data.length) throw new Error('File không có học sinh nào');
-    start = Math.max(1, Math.floor(+start || 1));
-    const used = new Set(b.students.map(s => +normSbd(s.sbd)));
-    let next = start, added = 0, kept = 0;
-    for (const r of data) {
-      const name = clean(r[iName]).replace(/\s+/g, ' '), cls = iCls >= 0 ? clean(r[iCls]) : '';
-      if (b.students.some(s => s.name.toLowerCase() === name.toLowerCase() && String(s.cls).toLowerCase() === cls.toLowerCase())) { kept++; continue; }
-      while (used.has(next)) next++;
-      if (next > 999999) throw new Error('Hết dải số báo danh 6 chữ số');
-      b.students.push({ sbd: String(next).padStart(6, '0'), name, cls, stt: iStt >= 0 ? clean(r[iStt]) : '' });
-      used.add(next); next++; added++;
+    const used = new Map(b.students.map(s => [+normSbd(s.sbd), s]));
+    const same = (s, name, cls) => s.name.toLowerCase() === name.toLowerCase() && String(s.cls).toLowerCase() === cls.toLowerCase();
+    const items = data.map(r => ({ name: clean(r[iName]).replace(/\s+/g, ' '), cls: iCls >= 0 ? clean(r[iCls]) : '', stt: iStt >= 0 ? clean(r[iStt]) : '' }));
+    const plan = [];
+    if (mode === 'class') {
+      // kiểm tra trước toàn bộ file, có lỗi thì báo và không thêm em nào
+      const order = new Map(), errs = [];
+      for (const it of items) {
+        const code = classCode(it.cls);
+        if (!code) { errs.push(`“${it.name}”: lớp “${it.cls || 'trống'}” không đọc được khối và số lớp`); continue; }
+        const k = (order.get(code) || 0) + 1; order.set(code, k);
+        const stt = /^\d+$/.test(it.stt) ? +it.stt : k;
+        if (stt < 1 || stt > 99) { errs.push(`“${it.name}” (${it.cls}): STT ${stt} phải từ 1 đến 99`); continue; }
+        plan.push({ ...it, n: +(code + String(stt).padStart(2, '0')) });
+      }
+      const seen = new Map();
+      for (const x of plan) {
+        const o = seen.get(x.n) || used.get(x.n);
+        if (o && !same(o, x.name, x.cls)) errs.push(`SBD ${String(x.n).padStart(6, '0')} bị trùng: “${o.name}” (${o.cls}) và “${x.name}” (${x.cls})`);
+        seen.set(x.n, x);
+      }
+      if (errs.length) throw new Error(errs.slice(0, 4).join(' · ') + (errs.length > 4 ? ` · và ${errs.length - 4} lỗi khác` : ''));
+    } else {
+      let next = Math.max(1, Math.floor(+start || 1));
+      for (const it of items) {
+        if (b.students.some(s => same(s, it.name, it.cls))) { plan.push({ ...it, keep: true }); continue; }
+        while (used.has(next) || plan.some(x => x.n === next)) next++;
+        if (next > 999999) throw new Error('Hết dải số báo danh 6 chữ số');
+        plan.push({ ...it, n: next++ });
+      }
+    }
+    let added = 0, kept = 0; const nums = [];
+    for (const x of plan) {
+      if (x.keep || b.students.some(s => same(s, x.name, x.cls))) { kept++; continue; }
+      b.students.push({ sbd: String(x.n).padStart(6, '0'), name: x.name, cls: x.cls, stt: x.stt });
+      nums.push(x.n); added++;
     }
     b.students.sort((a, c) => (+normSbd(a.sbd) || 0) - (+normSbd(c.sbd) || 0));
     save();
-    return { added, kept, first: String(start).padStart(6, '0'), last: String(next - 1).padStart(6, '0') };
+    const f = n => String(n).padStart(6, '0');
+    return { added, kept, first: nums.length ? f(Math.min(...nums)) : '', last: nums.length ? f(Math.max(...nums)) : '' };
   }
   const byClass = b => {
     const m = new Map();
@@ -1853,7 +1887,7 @@
     else if (act === 'keytpl') { if (!window.XLSX) return toast('Chưa tải được thư viện Excel'); keyTemplate(); }
     else if (act === 'stugentpl') {
       if (!window.XLSX) return toast('Chưa tải được thư viện Excel');
-      const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([['STT', 'Họ và tên', 'Lớp'], [1, 'Nguyễn Văn An', '12A05'], [2, 'Trần Thị Bình', '12A05'], [3, 'Lê Minh Châu', '12A05']]), 'Danh sach');
+      const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([['STT', 'Họ và tên', 'Lớp'], [1, 'Nguyễn Văn An', '12A11'], [2, 'Trần Thị Bình', '12A11'], [3, 'Lê Minh Châu', '12A11']]), 'Danh sach');
       download(wb, 'mau_danh_sach_tao_SBD.xlsx');
     }
     else if (act === 'sbdxlsx') exportSbdXlsx();
@@ -1894,7 +1928,7 @@
           save(); keyIdx = 0;
           toast(`Đã nhập ${cs.length} mã đề: ${cs.join(', ')}`, 4000);
         } else if (t.dataset.file === 'stugen') {
-          const r = genSbdFromRows(rows, ($('#sbdStart') || {}).value);
+          const r = genSbdFromRows(rows, ($('#sbdStart') || {}).value, ($('#sbdMode') || {}).value || 'class');
           toast(r.added ? `Đã tạo SBD cho ${r.added} học sinh (${r.first} → ${r.last})` + (r.kept ? `, giữ nguyên ${r.kept} em đã có` : '') + '. Bấm “In / lưu PDF danh sách SBD” để gửi cho học sinh.' : `Tất cả ${r.kept} học sinh đã có SBD`, 6000);
         } else if (t.dataset.file === 'stu') {
           const n = addStudents(rows); toast(`Đã nhập ${n} thí sinh`);
@@ -1903,6 +1937,7 @@
       } catch (err) { toast('Lỗi: ' + err.message, 5000); }
       return;
     }
+    if (t.id === 'sbdMode') { $('#sbdStartBox').classList.toggle('hidden', t.value !== 'seq'); return; }
     if (t.dataset.cfg) { b.cfg[t.dataset.cfg] = t.dataset.cfg === 'p2mode' ? t.value : Math.max(0, parseFloat(String(t.value).replace(',', '.')) || 0); save(); render(); return; }
     if (t.dataset.set === 'thr') { S.set.thr = +t.value; save('set'); return; }
     if (t.dataset.sort !== undefined) { resSort = t.value; render(); return; }
