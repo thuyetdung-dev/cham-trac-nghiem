@@ -1007,8 +1007,8 @@
     modal('In phiếu trả lời', `<div class="card">
       <label class="f">Tên trường in trên phiếu</label><input type="text" id="prSchool" value="${esc(S.set.school)}">
       <label class="f">Kiểu trang</label>
-      <label class="toggle"><input type="radio" name="prMode" value="phach" checked> 1 phiếu/A4 <b>có đầu phách</b> (rọc phách trước khi chấm) + kẻ dòng tự luận</label>
-      <label class="toggle" style="margin-top:6px;margin-left:26px"><input type="checkbox" id="prBack" checked> In thêm mặt sau kẻ dòng tự luận (in 2 mặt)</label>
+      <label class="toggle"><input type="radio" name="prMode" value="phach" checked> 1 phiếu/A4 <b>có đầu phách</b> (rọc phách trước khi chấm), phần trắc nghiệm</label>
+      <label class="toggle" style="margin-top:6px;margin-left:26px"><input type="checkbox" id="prBack" checked> Kèm trang tự luận riêng (có phách riêng; in mặt sau hoặc tờ rời đều được)</label>
       <label class="toggle" style="margin-top:6px"><input type="radio" name="prMode" value="single"> 1 phiếu/A4, không phách, nửa dưới kẻ dòng tự luận</label>
       <label class="toggle" style="margin-top:6px"><input type="radio" name="prMode" value="double"> 2 phiếu/A4 (cắt đôi) – chỉ trắc nghiệm, tiết kiệm giấy</label>
       <div class="mute" style="margin-top:8px">Bấm nút dưới → chọn máy in, hoặc chọn “Lưu dưới dạng PDF” rồi photo. In màu hay đen trắng, phóng to/thu nhỏ đều được – chỉ cần không cắt mất 6 ô vuông đen.</div>

@@ -169,7 +169,7 @@
     T(L0, fy[2], f, 'Môn: ' + '.'.repeat(42) + '   Phòng thi: ' + '.'.repeat(16));
     T(L0, fy[3], f, 'Số báo danh: ' + '.'.repeat(30) + '   Mã đề: ' + '.'.repeat(16));
     T(L0, fy[4], f, 'Chữ ký thí sinh: ' + '.'.repeat(58));
-    T(L0, fy[5], 2.15, 'Thí sinh ghi đầy đủ thông tin ở phần này. Phần này sẽ được cắt rời (rọc phách) trước khi chấm.', 'fill="#555" font-style="italic"');
+    T(L0, fy[5], 2.15, opts.essay ? 'Trang làm bài tự luận. Thí sinh ghi đầy đủ thông tin; phần này được rọc phách trước khi chấm.' : 'Thí sinh ghi đầy đủ thông tin ở phần này. Phần này sẽ được cắt rời (rọc phách) trước khi chấm.', 'fill="#555" font-style="italic"');
     // Giám thị + số phách
     const bw = (W - ox - RX) / 2;
     rect(RX, 19, W - ox - RX, 21, 'fill="none" stroke="#000" stroke-width="0.3"');
@@ -195,15 +195,25 @@
     const ruled = (y0, y1) => { let s = ''; for (let y = y0; y <= y1; y += 7.2) s += `<line x1="${ox}" y1="${y}" x2="${W - ox}" y2="${y}" stroke="#888" stroke-width="0.2" stroke-dasharray="0.4,0.9"/>`; return s; };
     let body = '';
     if (mode === 'phach') {
+      // Trang 1: đầu phách + phần trắc nghiệm (tự luận làm ở trang riêng)
       body = phachSVG(ox, opts) + g(66, Object.assign({}, opts, { phach: true, title: opts.title || 'PHIẾU LÀM BÀI' }));
-      body += `<text x="${ox}" y="212" font-size="3.4" font-weight="700">PHẦN IV. TỰ LUẬN</text>`;
-      body += `<text x="${ox + 42}" y="212" font-size="2.2" fill="#555">(nếu thiếu chỗ, làm tiếp ở mặt sau)</text>`;
-      body += ruled(219, 289);
+      body += `<text x="${W / 2}" y="214" font-size="2.8" text-anchor="middle" fill="#555" font-style="italic">Phần IV (Tự luận) làm ở trang riêng.</text>`;
     } else if (mode === 'back') {
-      // mặt sau: chừa trống vùng trùng với đầu phách để khi rọc phách không mất bài làm
-      body = `<text x="${W / 2}" y="34" font-size="2.6" text-anchor="middle" fill="#999" font-style="italic">(Phần này sẽ bị rọc cùng đầu phách – thí sinh không viết vào đây)</text>` +
-        `<line x1="0" y1="60" x2="${W}" y2="60" stroke="#999" stroke-width="0.3" stroke-dasharray="2.2,1.4"/>` +
-        `<text x="${ox}" y="70" font-size="3.4" font-weight="700">PHẦN IV. TỰ LUẬN (tiếp theo)</text>` + ruled(78, 289);
+      // Trang tự luận riêng: có phách riêng (cùng vị trí rọc với trang 1, in 2 mặt hay tờ rời đều dùng được)
+      body = phachSVG(ox, Object.assign({}, opts, { essay: true }));
+      const o = [];
+      o.push(`<text x="${W / 2}" y="70" font-size="3.6" text-anchor="middle" font-weight="700">PHIẾU LÀM BÀI – PHẦN IV. TỰ LUẬN</text>`);
+      // ô số phách, điểm, giám khảo
+      const TY = 74, RH = 15, cols = [['Số phách', 30], ['Điểm tự luận', 30], ['Giám khảo 1', 65], ['Giám khảo 2', 65]];
+      let x = ox;
+      o.push(`<rect x="${ox}" y="${TY}" width="${W - 2 * ox}" height="${RH}" fill="none" stroke="#000" stroke-width="0.3"/>`);
+      cols.forEach(([h, w], i) => {
+        if (i) o.push(`<line x1="${x}" y1="${TY}" x2="${x}" y2="${TY + RH}" stroke="#000" stroke-width="0.3"/>`);
+        o.push(`<text x="${x + w / 2}" y="${TY + 3.6}" font-size="2.4" text-anchor="middle" font-weight="700">${h}</text>`);
+        if (i >= 2) o.push(`<text x="${x + w / 2}" y="${TY + 6.2}" font-size="1.9" text-anchor="middle" fill="#555">(ký, ghi rõ họ tên)</text>`);
+        x += w;
+      });
+      body += o.join('') + ruled(98, 289);
     } else if (mode === 'double') {
       body = g(4.5) + g(153) +
         `<line x1="0" y1="148.5" x2="210" y2="148.5" stroke="#999" stroke-width="0.3" stroke-dasharray="2,1.5"/>` +
