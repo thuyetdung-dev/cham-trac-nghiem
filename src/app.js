@@ -70,7 +70,7 @@
     schedulePush();
     return saved;
   };
-  const APP_BUILD = 'v20';
+  const APP_BUILD = 'v21';
   const B = () => S.batches.find(b => b.id === S.cur);
   // ---- nhắc tải bảng điểm / ảnh phiếu sau mỗi phòng thi (ghi nhận trên từng thiết bị) ----
   const expKey = id => 'tn_exp_' + id, lastKey = id => 'tn_last_' + id;
@@ -948,7 +948,10 @@
     header();
     const main = $('#main'), nav = $('#nav'), fab = $('#fab');
     if (view === 'login') { nav.classList.add('hidden'); fab.classList.add('hidden'); main.innerHTML = loginHTML(); return; }
-    if (view === 'home') { nav.classList.add('hidden'); fab.classList.remove('hidden'); main.innerHTML = syncConflictNotice() + homeHTML(); return; }
+    $('#fabTip')?.remove();
+    if (view === 'home') { nav.classList.add('hidden'); fab.classList.remove('hidden'); main.innerHTML = syncConflictNotice() + homeHTML();
+      if (!S.batches.length) { const tip = document.createElement('div'); tip.id = 'fabTip'; tip.textContent = 'Bấm vào đây để bắt đầu →'; document.body.appendChild(tip); }
+      return; }
     nav.classList.remove('hidden'); fab.classList.add('hidden');
     nav.querySelectorAll('button').forEach(x => x.classList.toggle('on', x.dataset.tab === tab));
     const b = B();
@@ -964,7 +967,7 @@
   function homeHTML() {
     let h = `<div class="card" style="background:linear-gradient(135deg,#173f86,#2f6fe0);color:#fff;border:0">
       <h2>Các đợt chấm</h2><div style="font-size:13px;opacity:.9">Mỗi đợt có đáp án, danh sách lớp và kết quả riêng. Nên tạo một đợt cho mỗi bài kiểm tra của mỗi lớp. Bấm <b>+</b> để tạo đợt mới.</div></div>`;
-    if (!S.batches.length) h += `<div class="card mute">Chưa có đợt chấm nào. Bấm nút <b>+</b> ở góc dưới để bắt đầu.</div>`;
+    if (!S.batches.length) h += `<div class="card" style="border:2px dashed var(--pri);background:#f5f8ff"><b style="color:var(--pri)">👉 Bấm vào dấu <span class="plusdot">+</span> màu xanh ở góc dưới bên phải để tạo đợt chấm và bắt đầu sử dụng.</b><div class="mute" style="margin-top:4px">Mỗi phòng thi / mỗi lớp nên tạo một đợt chấm riêng.</div></div>`;
     for (const b of S.batches) {
       h += `<div class="card"><div class="batch" data-act="open" data-id="${b.id}"><div class="ico">TN</div><div style="flex:1;min-width:0"><div class="nm">${esc(b.name)}</div>
         <div class="stats"><span><b>${Object.keys(b.keys).length}</b> mã đề</span><span><b>${b.students.length}</b> thí sinh</span><span>${new Date(b.created).toLocaleDateString('vi-VN')}</span></div>${needExport(b.id) ? '<div class="warnl">📥 Có bài chấm chưa tải bảng điểm / ảnh phiếu</div>' : ''}</div><div style="font-size:22px;color:#98a2b3">›</div></div>
@@ -1315,6 +1318,12 @@
       <div class="grid2" style="margin-top:10px"><label class="btn pri">📥 Chọn file Excel / CSV<input type="file" accept=".xlsx,.xls,.csv" class="hidden" data-file="stu"></label><button class="btn" data-act="stutpl">⬇ Tải file mẫu</button></div>
       <details style="margin-top:8px"><summary class="mute" style="cursor:pointer">Hoặc dán danh sách từ Excel</summary><textarea id="stuPaste" placeholder="Dán các dòng: SBD [tab] Họ tên [tab] Lớp"></textarea><button class="btn sm" data-act="stupaste" style="margin-top:6px">Thêm các dòng đã dán</button></details>
     </div>`;
+    h += `<div class="card"><h2>🔢 Tạo số báo danh tự động</h2>
+      <div class="mute">Chưa có số báo danh? Chỉ cần file Excel 3 cột: <b>STT, Họ và tên, Lớp</b>. App tự tạo số báo danh 6 chữ số theo thứ tự trong file, rồi thầy cô in hoặc gửi danh sách cho học sinh <b>trước khi kiểm tra</b> để các em tô đúng số báo danh.</div>
+      <div class="row" style="margin-top:10px;align-items:flex-end"><div><label class="f">Số báo danh bắt đầu từ</label><input type="number" id="sbdStart" min="1" max="999999" value="${nextSbd(b)}" style="width:130px"></div>
+        <label class="btn pri" style="flex:1">📥 Chọn file (STT, Họ tên, Lớp)<input type="file" accept=".xlsx,.xls,.csv" class="hidden" data-file="stugen"></label><button class="btn" data-act="stugentpl">⬇ File mẫu</button></div>
+      ${b.students.length ? `<div class="row" style="margin-top:10px"><button class="btn sm pri" data-act="sbdpdf">📄 In / lưu PDF danh sách SBD</button><button class="btn sm" data-act="sbdxlsx">⬇ Excel danh sách SBD</button></div>` : ''}
+    </div>`;
     if (b.students.length) {
       const f = stuFilter.toLowerCase();
       const list = b.students.filter(s => !f || (s.sbd + ' ' + s.name + ' ' + s.cls).toLowerCase().includes(f));
@@ -1349,6 +1358,73 @@
     }
     b.students.sort((a, c) => (+normSbd(a.sbd) || 0) - (+normSbd(c.sbd) || 0));
     save(); return n;
+  }
+
+  // ---- tạo số báo danh từ danh sách STT, Họ tên, Lớp ----
+  function nextSbd(b) { return Math.min(999999, Math.max(0, ...b.students.map(s => +normSbd(s.sbd) || 0)) + 1); }
+  function genSbdFromRows(rows, start) {
+    const b = B(), clean = v => String(v ?? '').trim();
+    const norm = v => clean(v).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd');
+    let hi = rows.findIndex(r => r && r.some(c => /ho.*ten|^ten$|ho va ten/.test(norm(c))));
+    let iName = 1, iCls = 2, iStt = 0;
+    if (hi >= 0) {
+      const head = rows[hi].map(norm);
+      iName = head.findIndex(c => /ten/.test(c)); iCls = head.findIndex(c => /^lop/.test(c)); iStt = head.findIndex(c => /^stt|^so tt|thu tu/.test(c));
+      if (iName < 0) throw new Error('Không thấy cột Họ và tên');
+    }
+    const data = rows.slice(hi + 1).filter(r => r && clean(r[iName]));
+    if (!data.length) throw new Error('File không có học sinh nào');
+    start = Math.max(1, Math.floor(+start || 1));
+    const used = new Set(b.students.map(s => +normSbd(s.sbd)));
+    let next = start, added = 0, kept = 0;
+    for (const r of data) {
+      const name = clean(r[iName]).replace(/\s+/g, ' '), cls = iCls >= 0 ? clean(r[iCls]) : '';
+      if (b.students.some(s => s.name.toLowerCase() === name.toLowerCase() && String(s.cls).toLowerCase() === cls.toLowerCase())) { kept++; continue; }
+      while (used.has(next)) next++;
+      if (next > 999999) throw new Error('Hết dải số báo danh 6 chữ số');
+      b.students.push({ sbd: String(next).padStart(6, '0'), name, cls, stt: iStt >= 0 ? clean(r[iStt]) : '' });
+      used.add(next); next++; added++;
+    }
+    b.students.sort((a, c) => (+normSbd(a.sbd) || 0) - (+normSbd(c.sbd) || 0));
+    save();
+    return { added, kept, first: String(start).padStart(6, '0'), last: String(next - 1).padStart(6, '0') };
+  }
+  const byClass = b => {
+    const m = new Map();
+    for (const s of b.students) { const k = s.cls || '(Chưa ghi lớp)'; if (!m.has(k)) m.set(k, []); m.get(k).push(s); }
+    return m;
+  };
+  function exportSbdXlsx() {
+    const b = B(); if (!window.XLSX) return toast('Chưa tải được thư viện Excel');
+    const wb = XLSX.utils.book_new();
+    const all = [['STT', 'Số báo danh', 'Họ và tên', 'Lớp']];
+    b.students.forEach((s, i) => all.push([i + 1, s.sbd, s.name, s.cls]));
+    const ws = XLSX.utils.aoa_to_sheet(all); ws['!cols'] = [{ wch: 5 }, { wch: 12 }, { wch: 28 }, { wch: 9 }];
+    for (let i = 2; i <= all.length; i++) { const c = ws['B' + i]; if (c) { c.t = 's'; c.v = String(c.v); } }
+    XLSX.utils.book_append_sheet(wb, ws, 'Danh sach SBD');
+    download(wb, `danh_sach_SBD_${b.name.replace(/[^\p{L}\p{N}]+/gu, '_')}.xlsx`);
+  }
+  function printSbdList() {
+    const b = B(); if (!b.students.length) return toast('Chưa có danh sách thí sinh');
+    const groups = [...byClass(b)];
+    const html = groups.map(([cls, list], gi) => `<div class="doc"${gi ? ' style="page-break-before:always"' : ''}>
+      <div class="dh"><div>${esc(S.set.school || '')}</div><div>${esc(b.name)}</div></div>
+      <h1>DANH SÁCH SỐ BÁO DANH</h1><h2>Lớp ${esc(cls)} · ${list.length} học sinh</h2>
+      <div class="ds">Học sinh ghi và <b>tô đủ 6 chữ số</b> số báo danh vào phiếu trả lời (kể cả các số 0 ở đầu).</div>
+      <table><thead><tr><th>STT</th><th>Số báo danh</th><th class="l">Họ và tên</th><th>Lớp</th></tr></thead>
+      <tbody>${list.map((s, i) => `<tr><td>${i + 1}</td><td class="b" style="letter-spacing:2px">${esc(s.sbd)}</td><td class="l">${esc(s.name)}</td><td>${esc(s.cls)}</td></tr>`).join('')}</tbody></table></div>`).join('');
+    printDoc(html, 'danh_sach_SBD_' + b.name);
+  }
+  function printDoc(html, title) {
+    $('#printArea').innerHTML = html;
+    let st = document.getElementById('printPage');
+    if (!st) { st = document.createElement('style'); st.id = 'printPage'; document.head.appendChild(st); }
+    st.textContent = '@media print{@page{size:A4;margin:12mm 12mm 14mm}}';
+    document.body.classList.add('printdoc');
+    const done = () => { st.textContent = ''; document.body.classList.remove('printdoc'); window.removeEventListener('afterprint', done); };
+    window.addEventListener('afterprint', done);
+    const old = document.title; document.title = String(title).replace(/[^\p{L}\p{N}]+/gu, '_');
+    setTimeout(() => { window.print(); setTimeout(() => { document.title = old; }, 1000); }, 120);
   }
 
   // ---------------- tab: kết quả ----------------
@@ -1775,6 +1851,13 @@
     else if (act === 'delkey') { const c = Object.keys(b.keys).sort()[keyIdx]; if (confirm(`Xoá đáp án đề ${c}?`)) { delete b.keys[c]; keyIdx = 0; save(); render(); } }
     else if (act === 'clearkeys') { if (confirm('Xoá tất cả mã đề và đáp án của đợt này?')) { b.keys = {}; keyIdx = 0; save(); render(); } }
     else if (act === 'keytpl') { if (!window.XLSX) return toast('Chưa tải được thư viện Excel'); keyTemplate(); }
+    else if (act === 'stugentpl') {
+      if (!window.XLSX) return toast('Chưa tải được thư viện Excel');
+      const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([['STT', 'Họ và tên', 'Lớp'], [1, 'Nguyễn Văn An', '12A05'], [2, 'Trần Thị Bình', '12A05'], [3, 'Lê Minh Châu', '12A05']]), 'Danh sach');
+      download(wb, 'mau_danh_sach_tao_SBD.xlsx');
+    }
+    else if (act === 'sbdxlsx') exportSbdXlsx();
+    else if (act === 'sbdpdf') printSbdList();
     else if (act === 'stutpl') {
       if (!window.XLSX) return toast('Chưa tải được thư viện Excel');
       const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([['Số báo danh', 'Họ và tên', 'Lớp'], ['1', 'Nguyễn Văn A', '12A05'], ['2', 'Trần Thị B', '12A05']]), 'Danh sach');
@@ -1810,6 +1893,9 @@
           }
           save(); keyIdx = 0;
           toast(`Đã nhập ${cs.length} mã đề: ${cs.join(', ')}`, 4000);
+        } else if (t.dataset.file === 'stugen') {
+          const r = genSbdFromRows(rows, ($('#sbdStart') || {}).value);
+          toast(r.added ? `Đã tạo SBD cho ${r.added} học sinh (${r.first} → ${r.last})` + (r.kept ? `, giữ nguyên ${r.kept} em đã có` : '') + '. Bấm “In / lưu PDF danh sách SBD” để gửi cho học sinh.' : `Tất cả ${r.kept} học sinh đã có SBD`, 6000);
         } else if (t.dataset.file === 'stu') {
           const n = addStudents(rows); toast(`Đã nhập ${n} thí sinh`);
         }
