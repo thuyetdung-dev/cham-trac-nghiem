@@ -70,7 +70,7 @@
     schedulePush();
     return saved;
   };
-  const APP_BUILD = 'v29';
+  const APP_BUILD = 'v30';
   const B = () => S.batches.find(b => b.id === S.cur);
   // ---- nhắc tải bảng điểm / ảnh phiếu sau mỗi phòng thi (ghi nhận trên từng thiết bị) ----
   const expKey = id => 'tn_exp_' + id, lastKey = id => 'tn_last_' + id;
@@ -720,12 +720,12 @@
   const pwField = (id, ph, ac) => `<div class="pw"><input type="password" id="${id}" placeholder="${ph}" autocomplete="${ac}" autocapitalize="none" autocorrect="off" spellcheck="false"><button type="button" class="eye" data-eye="${id}" aria-label="Hiện mật khẩu" title="Hiện mật khẩu">${EYE}</button></div>`;
   function loginHTML() {
     const reg = loginTab === 'reg';
-    const hero = `<div class="card" style="background:linear-gradient(135deg,#173f86,#2f6fe0);color:#fff;border:0"><div style="font-size:12px;letter-spacing:1px;opacity:.85">TỔ TOÁN · THPT PHAN ĐĂNG LƯU</div>
-      <h2 style="font-size:20px;margin:4px 0">Chấm phiếu trắc nghiệm</h2><div style="font-size:13.5px;opacity:.92">Chấm bằng camera điện thoại hoặc ảnh chụp phiếu. Đáp án, ảnh phiếu và bảng điểm được lưu ngay trên máy thầy cô đang dùng.</div></div>`;
+    const hero = `<div class="card" style="background:linear-gradient(135deg,#173f86,#2f6fe0);color:#fff;border:0"><div style="font-size:calc(12px * var(--fz));letter-spacing:1px;opacity:.85">TỔ TOÁN · THPT PHAN ĐĂNG LƯU</div>
+      <h2 style="font-size:calc(20px * var(--fz));margin:4px 0">Chấm phiếu trắc nghiệm</h2><div style="font-size:calc(13.5px * var(--fz));opacity:.92">Chấm bằng camera điện thoại hoặc ảnh chụp phiếu. Đáp án, ảnh phiếu và bảng điểm được lưu ngay trên máy thầy cô đang dùng.</div></div>`;
     if (loginTab === 'start') return hero + `<div class="card">
       <button class="btn pri full big" data-act="localmode">▶ Bắt đầu chấm bài</button>
-      <div class="mute" style="font-size:13px;margin-top:10px">Không cần tài khoản. Dữ liệu lưu trên máy này – chấm xong mỗi phòng thi, nhớ <b>tải bảng điểm và ảnh phiếu</b> ở tab Kết quả.</div></div>
-      <div style="text-align:center;margin:6px 0 20px"><a href="#" data-lt="login" class="mute" style="font-size:12.5px">Tổ trưởng / có tài khoản: đăng nhập</a></div>`;
+      <div class="mute" style="font-size:calc(13px * var(--fz));margin-top:10px">Không cần tài khoản. Dữ liệu lưu trên máy này – chấm xong mỗi phòng thi, nhớ <b>tải bảng điểm và ảnh phiếu</b> ở tab Kết quả.</div></div>
+      <div style="text-align:center;margin:6px 0 20px"><a href="#" data-lt="login" class="mute" style="font-size:calc(12.5px * var(--fz))">Tổ trưởng / có tài khoản: đăng nhập</a></div>`;
     return hero + `<div class="card"><div class="row" style="margin-bottom:8px"><a href="#" data-lt="start">‹ Quay lại</a></div><div class="made-tabs"><button class="${reg ? '' : 'on'}" data-lt="login">Đăng nhập</button><button class="${reg ? 'on' : ''}" data-lt="reg">Đăng ký</button></div>
       <form id="lgForm" autocomplete="on">
         ${reg ? `<label class="f">Họ và tên</label><input type="text" id="lgName" autocomplete="name" placeholder="vd: Hồ Thuyết Dũng">` : ''}
@@ -736,13 +736,13 @@
         <div id="lgErr"></div>
         <button class="btn pri full" type="submit" id="lgGo" style="margin-top:12px">${reg ? 'Tạo tài khoản' : 'Đăng nhập'}</button>
       </form>
-      ${reg ? '' : `<div class="qrbox"><b>Đăng nhập nhanh bằng mã QR</b><div class="mute" style="font-size:12.5px">Trên máy đã đăng nhập (ví dụ máy tính): bấm 👤 → Tài khoản → <b>Đăng nhập máy khác bằng QR</b>, rồi quét mã hoặc gõ mã 8 ký tự vào đây.</div>
+      ${reg ? '' : `<div class="qrbox"><b>Đăng nhập nhanh bằng mã QR</b><div class="mute" style="font-size:calc(12.5px * var(--fz))">Trên máy đã đăng nhập (ví dụ máy tính): bấm 👤 → Tài khoản → <b>Đăng nhập máy khác bằng QR</b>, rồi quét mã hoặc gõ mã 8 ký tự vào đây.</div>
         <button class="btn pri full" data-act="qrscan" style="margin-top:8px">📷 Quét mã QR</button>
         <div class="row" style="margin-top:8px"><input type="text" id="lgCode" placeholder="Mã 8 ký tự, vd: ABCD-2345" maxlength="9" autocapitalize="characters" autocorrect="off" spellcheck="false" autocomplete="off" style="flex:1;min-width:150px;text-transform:uppercase"><button class="btn" data-act="qrcode">Đăng nhập bằng mã</button></div></div>`}
       <div class="row" style="justify-content:space-between;margin-top:10px">${reg ? '<a href="#" data-lt="login">Đã có tài khoản? Đăng nhập</a>' : '<a href="#" data-lt="reg">Chưa có tài khoản? Đăng ký</a>'}<a href="#" data-forgot>Quên mật khẩu</a></div>
       <div id="lgForgot" class="hidden mute" style="margin-top:8px">Nhắn tổ trưởng (tài khoản quản trị) để được đặt lại mật khẩu mới, rồi đăng nhập và đổi lại mật khẩu trong mục Tài khoản.</div>
       <hr style="border:0;border-top:1px solid var(--line);margin:14px 0 10px">
-      <div class="mute" style="font-size:12.5px">Dữ liệu chấm cũ trên thiết bị này được chuyển vào tài khoản khi đăng nhập lần đầu.</div></div>`;
+      <div class="mute" style="font-size:calc(12.5px * var(--fz))">Dữ liệu chấm cũ trên thiết bị này được chuyển vào tài khoản khi đăng nhập lần đầu.</div></div>`;
   }
   document.addEventListener('click', e => {
     const eye = e.target.closest('[data-eye]');
@@ -808,7 +808,7 @@
     modal('Đăng nhập máy khác bằng mã QR', `<div class="card" style="text-align:center">
       <div class="mute">Trên điện thoại (hoặc máy khác): mở app Chấm TN → <b>📷 Quét mã QR</b> ở màn hình đăng nhập. Không quét được thì gõ mã bên dưới.</div>
       <div id="qrImg" style="margin:12px auto;width:240px;max-width:100%;min-height:240px;display:grid;place-items:center" class="mute">Đang tạo mã…</div>
-      <div id="qrCode" style="font-size:28px;font-weight:800;letter-spacing:4px;font-family:monospace"></div>
+      <div id="qrCode" style="font-size:calc(28px * var(--fz));font-weight:800;letter-spacing:4px;font-family:monospace"></div>
       <div id="qrLeft" class="mute" style="margin-top:4px"></div>
       <button class="btn sm" id="qrNew" style="margin-top:10px">Tạo mã mới</button>
       <div class="warnbox" style="margin-top:12px;text-align:left">Mã dùng <b>1 lần</b>, hết hạn sau <b>2 phút</b>. Ai có mã này sẽ vào được tài khoản của thầy cô – không gửi mã cho người khác.</div></div>`, (mb, close) => {
@@ -873,9 +873,9 @@
   // --- tài khoản ---
   function openAccount() {
     const u = CL.user;
-    modal('Tài khoản', `<div class="card"><b style="font-size:16px">${esc(u.name)}</b><div class="mute">${esc(u.email)}${u.admin ? ' · quản trị' : ''}</div>
+    modal('Tài khoản', `<div class="card"><b style="font-size:calc(16px * var(--fz))">${esc(u.name)}</b><div class="mute">${esc(u.email)}${u.admin ? ' · quản trị' : ''}</div>
       <div class="mute" style="margin-top:6px" id="accSt">${statusHTML()}</div>
-      <div class="mute" style="font-size:12px;margin-top:4px">Phiên bản app: ${APP_BUILD}</div><button class="btn sm pri" id="accQr" style="margin-top:10px">📱 Đăng nhập máy khác bằng QR</button><div class="row" style="margin-top:10px"><button class="btn sm" id="accSync">⟳ Đồng bộ ngay</button><button class="btn sm danger" id="accOut">Đăng xuất</button></div></div>
+      <div class="mute" style="font-size:calc(12px * var(--fz));margin-top:4px">Phiên bản app: ${APP_BUILD}</div><button class="btn sm pri" id="accQr" style="margin-top:10px">📱 Đăng nhập máy khác bằng QR</button><div class="row" style="margin-top:10px"><button class="btn sm" id="accSync">⟳ Đồng bộ ngay</button><button class="btn sm danger" id="accOut">Đăng xuất</button></div></div>
       <div class="card"><h3 style="margin-top:0">Đổi mật khẩu</h3>
       <label class="f">Mật khẩu hiện tại</label>${pwField('cpOld', 'Mật khẩu hiện tại', 'current-password')}
       <label class="f">Mật khẩu mới</label>${pwField('cpNew', 'Ít nhất 6 ký tự', 'new-password')}
@@ -936,6 +936,7 @@
     const b = view === 'batch' ? B() : null;
     $('#hdr').innerHTML = `<div class="logo">TN</div><div style="min-width:0"><h1>Chấm trắc nghiệm</h1><div class="sub" id="syncSt"${cloudOn() ? ' data-act="syncnow" title="Bấm để đồng bộ ngay" style="cursor:pointer"' : ''}>${cloudOn() ? statusHTML() : 'Tổ Toán · THPT Phan Đăng Lưu'}</div></div><div class="sp"></div>` +
       `<button class="chip userchip hbtn" data-act="guide" title="Hướng dẫn sử dụng phần mềm">📖<span class="lbl"> Hướng dẫn</span></button>` +
+      `<button class="chip userchip hbtn" data-act="fontsize" title="Đổi cỡ chữ">🔠<span class="lbl"> Chữ ${['vừa', 'lớn', 'rất lớn'][fzLevel() - 1]}</span></button>` +
       (fsSupported() ? `<button class="chip userchip hbtn" data-act="fullscreen" title="${fsOn() ? 'Thoát toàn màn hình' : 'Toàn màn hình'}">${fsOn() ? '🗗<span class="lbl"> Thoát toàn màn hình</span>' : '⛶<span class="lbl"> Toàn màn hình</span>'}</button>` : '') +
       (installEvt && !isStandalone() ? `<button class="chip userchip" data-act="install" title="Cài app vào máy tính / điện thoại">💻 Cài app</button>` : '') +
       (cloudOn() ? `<button class="chip userchip" data-act="account" title="Tài khoản">👤 ${esc(CL.user.name.split(' ').slice(-1)[0])}</button>` : (view === 'login' ? '' : `<button class="chip userchip" data-act="gologin">Đăng nhập</button>`));
@@ -982,11 +983,11 @@
   // ---------------- màn hình: các đợt ----------------
   function homeHTML() {
     let h = `<div class="card" style="background:linear-gradient(135deg,#173f86,#2f6fe0);color:#fff;border:0">
-      <h2>Các đợt chấm</h2><div style="font-size:13px;opacity:.9">Mỗi đợt có đáp án, danh sách lớp và kết quả riêng. Nên tạo một đợt cho mỗi bài kiểm tra của mỗi lớp. Bấm <b>+</b> để tạo đợt mới.</div></div>`;
+      <h2>Các đợt chấm</h2><div style="font-size:calc(13px * var(--fz));opacity:.9">Mỗi đợt có đáp án, danh sách lớp và kết quả riêng. Nên tạo một đợt cho mỗi bài kiểm tra của mỗi lớp. Bấm <b>+</b> để tạo đợt mới.</div></div>`;
     if (!S.batches.length) h += `<div class="card" style="border:2px dashed var(--pri);background:#f5f8ff"><b style="color:var(--pri)">👉 Bấm vào dấu <span class="plusdot">+</span> màu xanh ở góc dưới bên phải để tạo đợt chấm và bắt đầu sử dụng.</b><div class="mute" style="margin-top:4px">Mỗi phòng thi / mỗi lớp nên tạo một đợt chấm riêng.</div></div>`;
     for (const b of S.batches) {
       h += `<div class="card"><div class="batch" data-act="open" data-id="${b.id}"><div class="ico">TN</div><div style="flex:1;min-width:0"><div class="nm">${esc(b.name)}</div>
-        <div class="stats"><span><b>${Object.keys(b.keys).length}</b> mã đề</span><span><b>${b.students.length}</b> thí sinh</span><span>${new Date(b.created).toLocaleDateString('vi-VN')}</span></div>${needExport(b.id) ? '<div class="warnl">📥 Có bài chấm chưa tải bảng điểm / ảnh phiếu</div>' : ''}</div><div style="font-size:22px;color:#98a2b3">›</div></div>
+        <div class="stats"><span><b>${Object.keys(b.keys).length}</b> mã đề</span><span><b>${b.students.length}</b> thí sinh</span><span>${new Date(b.created).toLocaleDateString('vi-VN')}</span></div>${needExport(b.id) ? '<div class="warnl">📥 Có bài chấm chưa tải bảng điểm / ảnh phiếu</div>' : ''}</div><div style="font-size:calc(22px * var(--fz));color:#98a2b3">›</div></div>
         <div class="row" style="margin-top:10px"><button class="btn sm" data-act="rename" data-id="${b.id}">Đổi tên</button><button class="btn sm" data-act="xferout" data-id="${b.id}">📤 Chuyển sang máy khác</button><button class="btn sm danger" data-act="delbatch" data-id="${b.id}">Xoá đợt</button></div></div>`;
     }
     h += `<div class="card"><h2>🔁 Chuyển đợt chấm giữa các máy</h2><div class="mute">Không cần tài khoản. Trên máy này bấm <b>📤 Chuyển sang máy khác</b> ở đợt cần chuyển → gửi tệp qua Zalo/email. Trên máy kia bấm nút dưới đây và chọn tệp vừa nhận.</div>
@@ -994,7 +995,7 @@
     h += `<div class="card"><div class="row" style="align-items:center;justify-content:space-between"><h2 style="margin:0">Phiếu trả lời</h2><button class="btn sm pri" data-act="sheets">📄 Tải tất cả mẫu phiếu chấm</button></div><div class="mute" style="margin-top:6px">App chỉ chấm được phiếu in từ chính app (12 câu Phần I · 4 câu Phần II · 6 câu Phần III).</div>
       <div style="margin-top:10px"><button class="btn pri full" data-act="print">🖨 In / lưu PDF phiếu trả lời</button></div></div>
       ${installHTML()}
-      <div class="card mute" style="font-size:12.5px">${cloudOn() ? 'Đợt chấm, đáp án, ảnh phiếu và điểm được lưu trong tài khoản – mở trên máy khác (đăng nhập cùng email) sẽ thấy như nhau. Ảnh được nhận diện ngay trên máy, sau đó mới gửi lên.' : 'Ảnh và điểm chỉ lưu trong trình duyệt của máy này, không gửi lên mạng. Đừng xoá dữ liệu duyệt web; nhớ xuất Excel sau mỗi đợt chấm.'}</div>`;
+      <div class="card mute" style="font-size:calc(12.5px * var(--fz))">${cloudOn() ? 'Đợt chấm, đáp án, ảnh phiếu và điểm được lưu trong tài khoản – mở trên máy khác (đăng nhập cùng email) sẽ thấy như nhau. Ảnh được nhận diện ngay trên máy, sau đó mới gửi lên.' : 'Ảnh và điểm chỉ lưu trong trình duyệt của máy này, không gửi lên mạng. Đừng xoá dữ liệu duyệt web; nhớ xuất Excel sau mỗi đợt chấm.'}</div>`;
     return h;
   }
 
@@ -1016,7 +1017,7 @@
 
   function resultCardHTML(rec, compact) {
     const b = B(), g = grade(rec, b), st = studentOf(b, rec.sbd);
-    const sc = g.has ? `<div class="score-big">${fmt(g.total)}<small>/${fmt(g.max)}</small></div>` : `<div class="score-big" style="color:var(--mute);font-size:28px">Chưa có đáp án</div>`;
+    const sc = g.has ? `<div class="score-big">${fmt(g.total)}<small>/${fmt(g.max)}</small></div>` : `<div class="score-big" style="color:var(--mute);font-size:calc(28px * var(--fz))">Chưa có đáp án</div>`;
     let h = `<div class="row" style="align-items:flex-start;gap:14px">${sc}<div style="flex:1;min-width:170px">
       ${g.has ? `<span class="pill">Phần I: ${fmt(g.p1)}</span><span class="pill">Phần II: ${fmt(g.p2)}</span><span class="pill">Phần III: ${fmt(g.p3)}</span>${tlOn(b) ? `<span class="pill">Tự luận: ${g.tl != null ? fmt(g.tl) : '—'}</span>` : ''}
       <div class="mute">Phần I đúng ${g.n1}/12 · Phần III đúng ${g.n3}/6</div>` : ''}
@@ -1352,7 +1353,7 @@
       h += `<div class="card"><div class="row"><span class="chip" style="background:#e8f7ee;color:var(--ok)">Đã chấm ${done}</span><span class="chip" style="background:#fdecec;color:var(--bad)">Chưa chấm ${b.students.length - done}</span><span style="flex:1"></span>
         <button class="btn sm pri" data-act="exportlist">⬇ Xuất Excel danh sách có điểm</button></div>
         <input type="search" placeholder="Tìm theo tên, lớp, số báo danh" data-filter value="${esc(stuFilter)}" style="margin:10px 0">
-        ${tlOn(b) ? `<div class="mute" style="font-size:12.5px;margin-bottom:6px">Ô <b>TL</b>: gõ điểm tự luận (tối đa ${fmt(tlMax(b))}), bấm <b>Enter</b> để sang em tiếp theo. Cột điểm bên phải là điểm cả bài.</div>` : ''}
+        ${tlOn(b) ? `<div class="mute" style="font-size:calc(12.5px * var(--fz));margin-bottom:6px">Ô <b>TL</b>: gõ điểm tự luận (tối đa ${fmt(tlMax(b))}), bấm <b>Enter</b> để sang em tiếp theo. Cột điểm bên phải là điểm cả bài.</div>` : ''}
         <div>${list.map(s => {
           const group = map.get(normSbd(s.sbd)), r = group?.paper;
           const status = scoreStatus(b, r, group);
@@ -1528,8 +1529,8 @@
       const avg = sc.reduce((a, c) => a + c, 0) / sc.length, bins = Array(11).fill(0);
       sc.forEach(x => bins[Math.min(10, Math.floor(x + 1e-9))]++);
       const mx = Math.max(...bins);
-      st = `<div class="stats" style="font-size:14px"><span>Có điểm chính thức <b>${gs.length}</b></span><span>TB (/10) <b>${fmt(avg)}</b></span><span>Cao nhất <b>${fmt(Math.max(...sc))}</b></span><span>Thấp nhất <b>${fmt(Math.min(...sc))}</b></span><span>≥ 5: <b>${sc.filter(x => x >= 5).length}</b></span></div>
-      <div class="bars">${bins.map(c => `<div style="height:${mx ? c / mx * 100 : 0}%"><span>${c || ''}</span></div>`).join('')}</div><div class="barsx">${bins.map((c, i) => `<span>${i}</span>`).join('')}</div><div class="mute" style="font-size:12px">Phân bố điểm (quy về thang 10)</div>`;
+      st = `<div class="stats" style="font-size:calc(14px * var(--fz))"><span>Có điểm chính thức <b>${gs.length}</b></span><span>TB (/10) <b>${fmt(avg)}</b></span><span>Cao nhất <b>${fmt(Math.max(...sc))}</b></span><span>Thấp nhất <b>${fmt(Math.min(...sc))}</b></span><span>≥ 5: <b>${sc.filter(x => x >= 5).length}</b></span></div>
+      <div class="bars">${bins.map(c => `<div style="height:${mx ? c / mx * 100 : 0}%"><span>${c || ''}</span></div>`).join('')}</div><div class="barsx">${bins.map((c, i) => `<span>${i}</span>`).join('')}</div><div class="mute" style="font-size:calc(12px * var(--fz))">Phân bố điểm (quy về thang 10)</div>`;
     }
     const toReview = [...groups.values()].filter(group => group.needsChoice).length;
     const signatures = RES.map(resSig).filter(Boolean);
@@ -1806,6 +1807,11 @@
     return true;
   }
 
+  // ---- Cỡ chữ (lưu trên máy) ----
+  function fzLevel() { const v = +(localStorage.getItem('tn_fz') || 2); return v >= 1 && v <= 3 ? v : 2; }
+  function setFz(n) { try { localStorage.setItem('tn_fz', n); } catch (_) { } const h = document.documentElement; h.classList.remove('fz1', 'fz2', 'fz3'); h.classList.add('fz' + n); }
+  setFz(fzLevel());
+
   // ---- Toàn màn hình ----
   function fsSupported() { const d = document.documentElement; return !!(d.requestFullscreen || d.webkitRequestFullscreen) && !/iphone|ipod/i.test(navigator.userAgent); }
   function fsOn() { return !!(document.fullscreenElement || document.webkitFullscreenElement); }
@@ -1827,9 +1833,9 @@
   ];
   function openSheets() {
     modal('Tải các mẫu phiếu chấm', `<div class="mute" style="margin-bottom:8px">Các mẫu dưới đây đều chấm được bằng app. Tải về rồi in hoặc photo (khổ A4, in 100% – không chọn "vừa trang").</div>` +
-      SHEETS.map(([f, t, d], i) => `<div class="card" style="margin:0 0 8px;padding:10px 12px;display:flex;align-items:center;gap:10px"><div style="flex:1;min-width:0"><b>${esc(t)}</b><div class="mute" style="font-size:12.5px">${esc(d)}</div></div><button class="btn sm pri" data-act="sheetdl" data-i="${i}">⬇ Tải PDF</button></div>`).join('') +
+      SHEETS.map(([f, t, d], i) => `<div class="card" style="margin:0 0 8px;padding:10px 12px;display:flex;align-items:center;gap:10px"><div style="flex:1;min-width:0"><b>${esc(t)}</b><div class="mute" style="font-size:calc(12.5px * var(--fz))">${esc(d)}</div></div><button class="btn sm pri" data-act="sheetdl" data-i="${i}">⬇ Tải PDF</button></div>`).join('') +
       `<button class="btn pri full" data-act="sheetzip" style="margin-top:4px">📦 Tải tất cả (1 tệp ZIP)</button>
-      <div class="mute" style="font-size:12.5px;margin-top:8px">Muốn đổi tên trường / tiêu đề trên phiếu: dùng nút <b>🖨 In / lưu PDF phiếu trả lời</b>.</div>`, mb => {
+      <div class="mute" style="font-size:calc(12.5px * var(--fz));margin-top:8px">Muốn đổi tên trường / tiêu đề trên phiếu: dùng nút <b>🖨 In / lưu PDF phiếu trả lời</b>.</div>`, mb => {
       mb.addEventListener('click', e => { const t = e.target.closest('[data-act]'); if (!t) return;
         if (t.dataset.act === 'sheetdl') dlSheet(+t.dataset.i); else if (t.dataset.act === 'sheetzip') zipSheets(); });
     });
@@ -1867,7 +1873,8 @@
       ${st(7, 'Nhập điểm tự luận (nếu có)', 'Gõ điểm tự luận ngay dưới kết quả vừa chấm, hoặc ở tab 👥 Thí sinh (ô bên cạnh từng em, bấm Enter để xuống em tiếp theo); tổng điểm tự cộng.')}
       ${st(8, 'Tải kết quả (tab 📊 Kết quả)', '<b>⬇ Bảng điểm Excel</b>, <b>📄 Bảng điểm PDF</b>, tải ZIP ảnh phiếu và ảnh đã chấm. <b style="color:#b42318">Chấm xong mỗi phòng thi nhớ tải bảng điểm ngay</b> – dữ liệu chỉ lưu trong trình duyệt của máy đang dùng.')}
       ${st(9, 'Chuyển sang máy khác', 'Ở màn hình chính bấm <b>📤 Chuyển sang máy khác</b> trên đợt chấm → gửi tệp qua Zalo/email → máy kia bấm <b>📥 Nhận đợt chấm từ tệp</b>.')}
-      <div class="card" style="background:#fff8e6;border-color:#f5d48a;margin:10px 0 0"><b>💡 Mẹo</b><ul style="margin:6px 0 0 18px;padding:0;font-size:13.5px">
+      <div class="card" style="background:#fff8e6;border-color:#f5d48a;margin:10px 0 0"><b>💡 Mẹo</b><ul style="margin:6px 0 0 18px;padding:0;font-size:calc(13.5px * var(--fz))">
+        <li>Chữ nhỏ khó đọc: bấm nút <b>🔠</b> trên thanh tiêu đề để đổi cỡ chữ <b>vừa → lớn → rất lớn</b> (máy nhớ lựa chọn cho lần sau).</li>
         <li>Bấm <b>⛶ Toàn màn hình</b> trên thanh tiêu đề để màn hình rộng hơn khi chấm (máy tính có thể bấm F11).</li>
         <li>Cài app vào máy (nút 💻 Cài app) để mở nhanh như phần mềm thường.</li>
         <li>Không xoá dữ liệu duyệt web / lịch sử trình duyệt khi chưa tải kết quả.</li>
@@ -2032,6 +2039,7 @@
     else if (act === 'install') { if (!installEvt) return; installEvt.prompt(); try { await installEvt.userChoice; } catch (_) { } installEvt = null; render(); }
     else if (act === 'guide') openGuide();
     else if (act === 'fullscreen') toggleFs();
+    else if (act === 'fontsize') { const n = fzLevel() % 3 + 1; setFz(n); header(); toast('Cỡ chữ: ' + ['vừa', 'lớn', 'rất lớn'][n - 1]); }
     else if (act === 'sheets') openSheets();
     else if (act === 'gologin') { e.preventDefault(); view = 'login'; loginTab = 'login'; render(); }
     else if (act === 'qrscan') openQrScan();
@@ -2170,7 +2178,7 @@
       ? 'Trên iPhone/iPad (Safari): bấm nút <b>Chia sẻ</b> ⬆ → <b>Thêm vào MH chính</b>.'
       : 'Mở link app bằng <b>Edge</b> hoặc <b>Chrome</b>, bấm biểu tượng cài đặt ⊕ ở cuối thanh địa chỉ; hoặc vào menu <b>⋯</b> → <b>Ứng dụng</b> → <b>Cài đặt trang này dưới dạng ứng dụng</b>.';
     return `<div class="card"><h2>💻 Cài app vào máy</h2><div class="mute">Cài một lần là có biểu tượng <b>Chấm TN</b> trên màn hình và menu Start, mở ra trong cửa sổ riêng như phần mềm bình thường. Dữ liệu và tài khoản vẫn giữ nguyên.</div>
-      ${installEvt ? '<div style="margin-top:10px"><button class="btn pri full" data-act="install">💻 Cài app vào máy này</button></div>' : `<div class="mute" style="margin-top:8px;font-size:13px">${guide}</div>`}</div>`;
+      ${installEvt ? '<div style="margin-top:10px"><button class="btn pri full" data-act="install">💻 Cài app vào máy này</button></div>' : `<div class="mute" style="margin-top:8px;font-size:calc(13px * var(--fz))">${guide}</div>`}</div>`;
   }
   window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; header(); if (view === 'home') render(); });
   window.addEventListener('appinstalled', () => { installEvt = null; header(); toast('Đã cài xong. Lần sau mở app từ biểu tượng “Chấm TN” trên màn hình hoặc menu Start.', 6000); if (view === 'home') render(); });
@@ -2227,9 +2235,9 @@
       <div class="mute" style="margin-top:4px">${Object.keys(b.keys).length} mã đề · ${b.students.length} thí sinh · ${recs.length} bài đã chấm</div>
       <label class="toggle" style="margin-top:10px"><input type="checkbox" id="xoRes" ${recs.length ? 'checked' : 'disabled'}> Kèm các bài đã chấm (điểm, bài làm)</label>
       <label class="toggle" style="margin-top:6px"><input type="checkbox" id="xoImg" ${recs.length ? '' : 'disabled'}> Kèm ảnh phiếu (tệp lớn hơn, khoảng 0,15 MB/bài)</label>
-      <div class="mute" style="font-size:12.5px;margin-top:8px">Thường dùng: <b>trước khi chấm</b> – soạn đáp án, danh sách trên máy tính rồi chuyển sang điện thoại (không cần kèm bài). <b>Sau khi chấm</b> – chuyển ngược về máy tính, chọn kèm bài đã chấm (và ảnh nếu cần).</div>
+      <div class="mute" style="font-size:calc(12.5px * var(--fz));margin-top:8px">Thường dùng: <b>trước khi chấm</b> – soạn đáp án, danh sách trên máy tính rồi chuyển sang điện thoại (không cần kèm bài). <b>Sau khi chấm</b> – chuyển ngược về máy tính, chọn kèm bài đã chấm (và ảnh nếu cần).</div>
       <button class="btn pri full" id="xoGo" style="margin-top:12px">📤 Tạo tệp và gửi</button>
-      <div class="mute" style="font-size:12.5px;margin-top:8px">Trên điện thoại sẽ hiện bảng chia sẻ để gửi qua Zalo, Messenger, email… Trên máy tính tệp được tải về thư mục Tải xuống.</div></div>`, (mb, close) => {
+      <div class="mute" style="font-size:calc(12.5px * var(--fz));margin-top:8px">Trên điện thoại sẽ hiện bảng chia sẻ để gửi qua Zalo, Messenger, email… Trên máy tính tệp được tải về thư mục Tải xuống.</div></div>`, (mb, close) => {
       mb.querySelector('#xoGo').onclick = async () => {
         const btn = mb.querySelector('#xoGo'); btn.disabled = true; btn.textContent = 'Đang tạo tệp…';
         try {

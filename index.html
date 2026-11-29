@@ -14,49 +14,49 @@
 <style>
 :root{--bg:#f3f5f9;--card:#fff;--ink:#1c2333;--mute:#667085;--line:#e3e7ee;--pri:#1f4fa3;--pri2:#2f6fe0;--ok:#16a34a;--bad:#dc2626;--warn:#d97706;--pink:#d6336c;--r:14px}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-html,body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:calc(15px * var(--fz))/1.45 system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif}
 button,input,select,textarea{font:inherit;color:inherit}
 .wrap{max-width:760px;margin:0 auto;padding:12px 12px 96px}
 header.top{position:sticky;top:0;z-index:20;background:linear-gradient(135deg,#173f86,#2f6fe0);color:#fff;padding:10px 14px;display:flex;align-items:center;gap:10px;box-shadow:0 2px 10px #0002}
-header.top .logo{width:34px;height:34px;border-radius:10px;background:#fff;color:var(--pri);display:grid;place-items:center;font-weight:800;font-size:15px}
-header.top h1{font-size:16px;margin:0;font-weight:700;line-height:1.2}
-header.top .sub{font-size:12px;opacity:.85}
+header.top .logo{width:34px;height:34px;border-radius:10px;background:#fff;color:var(--pri);display:grid;place-items:center;font-weight:800;font-size:calc(15px * var(--fz))}
+header.top h1{font-size:calc(16px * var(--fz));margin:0;font-weight:700;line-height:1.2}
+header.top .sub{font-size:calc(12px * var(--fz));opacity:.85}
 header.top .sp{flex:1}
-.chip{display:inline-flex;align-items:center;gap:4px;padding:3px 10px;border-radius:999px;background:#eef3ff;color:var(--pri);font-size:12.5px;font-weight:600}
+.chip{display:inline-flex;align-items:center;gap:4px;padding:3px 10px;border-radius:999px;background:#eef3ff;color:var(--pri);font-size:calc(12.5px * var(--fz));font-weight:600}
 header.top .chip{background:#ffffff26;color:#fff}
 .card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:14px;margin:12px 0;box-shadow:0 1px 2px #0000000a}
-.card h2{font-size:16px;margin:0 0 8px}
-.card h3{font-size:14.5px;margin:12px 0 6px}
-.mute{color:var(--mute);font-size:13px}
+.card h2{font-size:calc(16px * var(--fz));margin:0 0 8px}
+.card h3{font-size:calc(14.5px * var(--fz));margin:12px 0 6px}
+.mute{color:var(--mute);font-size:calc(13px * var(--fz))}
 .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
 .btn{border:1px solid var(--line);background:#fff;border-radius:11px;padding:10px 14px;font-weight:600;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:42px}
 .btn:active{transform:scale(.98)}
 .btn.pri{background:var(--pri);border-color:var(--pri);color:#fff}
-.btn.big{width:100%;padding:15px;font-size:17px;border-radius:13px}
+.btn.big{width:100%;padding:15px;font-size:calc(17px * var(--fz));border-radius:13px}
 .btn.danger{color:var(--bad);border-color:#f5c2c2}
-.btn.sm{padding:6px 10px;min-height:32px;font-size:13px;border-radius:9px}
+.btn.sm{padding:6px 10px;min-height:32px;font-size:calc(13px * var(--fz));border-radius:9px}
 .btn.full{width:100%}
 input[type=text],input[type=password],input[type=email],input[type=number],input[type=search],select,textarea{border:1px solid var(--line);border-radius:10px;padding:9px 11px;background:#fff;width:100%;outline:none}
 input:focus,select:focus,textarea:focus{border-color:var(--pri2);box-shadow:0 0 0 3px #2f6fe022}
 textarea{min-height:90px;resize:vertical}
-label.f{display:block;font-size:13px;color:var(--mute);margin:8px 0 4px}
+label.f{display:block;font-size:calc(13px * var(--fz));color:var(--mute);margin:8px 0 4px}
 nav.tabs{position:fixed;bottom:0;left:0;right:0;background:#fff;border-top:1px solid var(--line);display:flex;justify-content:center;z-index:30;padding-bottom:env(safe-area-inset-bottom)}
-nav.tabs button{flex:1;max-width:190px;border:0;background:none;padding:8px 4px 9px;font-size:12px;font-weight:600;color:var(--mute);display:flex;flex-direction:column;align-items:center;gap:2px;cursor:pointer}
-nav.tabs button .i{font-size:20px;line-height:1}
+nav.tabs button{flex:1;max-width:190px;border:0;background:none;padding:8px 4px 9px;font-size:calc(12px * var(--fz));font-weight:600;color:var(--mute);display:flex;flex-direction:column;align-items:center;gap:2px;cursor:pointer}
+nav.tabs button .i{font-size:calc(20px * var(--fz));line-height:1}
 nav.tabs button.on{color:var(--pri)}
 .batch{display:flex;gap:12px;align-items:center;cursor:pointer}
 .batch .ico{width:44px;height:44px;border-radius:12px;background:var(--pri);color:#fff;display:grid;place-items:center;font-weight:800}
 .batch .nm{font-weight:700}
-.stats{display:flex;gap:14px;font-size:13px;color:var(--mute);margin-top:6px;flex-wrap:wrap}
+.stats{display:flex;gap:14px;font-size:calc(13px * var(--fz));color:var(--mute);margin-top:6px;flex-wrap:wrap}
 .stats b{color:var(--ink)}
-.fab{position:fixed;right:18px;bottom:78px;width:56px;height:56px;border-radius:50%;border:0;background:var(--pri);color:#fff;font-size:30px;box-shadow:0 6px 18px #1f4fa355;cursor:pointer;z-index:25}
+.fab{position:fixed;right:18px;bottom:78px;width:56px;height:56px;border-radius:50%;border:0;background:var(--pri);color:#fff;font-size:calc(30px * var(--fz));box-shadow:0 6px 18px #1f4fa355;cursor:pointer;z-index:25}
 /* đáp án */
 .qgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:6px 14px}
 .q{display:flex;align-items:center;gap:6px}
-.q .n{width:24px;text-align:right;font-weight:700;font-size:13px;color:var(--mute)}
-.op{width:30px;height:30px;border-radius:50%;border:1.5px solid #c9cfda;background:#fff;font-weight:700;font-size:13px;cursor:pointer;padding:0;color:#556}
+.q .n{width:calc(24px * var(--fz));text-align:right;font-weight:700;font-size:calc(13px * var(--fz));color:var(--mute)}
+.op{width:calc(30px * var(--fz));height:calc(30px * var(--fz));border-radius:50%;border:1.5px solid #c9cfda;background:#fff;font-weight:700;font-size:calc(13px * var(--fz));cursor:pointer;padding:0;color:#556}
 .op.on{background:var(--pri);border-color:var(--pri);color:#fff}
 .op.okk{background:var(--ok);border-color:var(--ok);color:#fff}
 .op.bad{background:var(--bad);border-color:var(--bad);color:#fff}
@@ -70,28 +70,28 @@ nav.tabs button.on{color:var(--pri)}
 /* kết quả */
 .res{display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--line);cursor:pointer}
 .res:last-child{border-bottom:0}
-.res .sc{min-width:58px;text-align:center;font-weight:800;font-size:19px;color:var(--pri)}
+.res .sc{min-width:58px;text-align:center;font-weight:800;font-size:calc(19px * var(--fz));color:var(--pri)}
 .res .who{flex:1;min-width:0}
 .res .who b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.res .warnl{color:var(--warn);font-size:12px}
-.score-big{font-size:52px;font-weight:800;color:var(--bad);line-height:1}
-.score-big small{font-size:20px;color:var(--mute);font-weight:600}
-.pill{display:inline-block;background:#eef3ff;color:var(--pri);border-radius:8px;padding:3px 8px;font-size:12.5px;font-weight:700;margin:2px 4px 2px 0}
-.warnbox{background:#fff7e6;border:1px solid #fde1a8;color:#8a5300;border-radius:10px;padding:8px 10px;font-size:13px;margin:8px 0}
-.errbox{background:#fdecec;border:1px solid #f5c2c2;color:#9b1c1c;border-radius:10px;padding:8px 10px;font-size:13px;margin:8px 0}
+.res .warnl{color:var(--warn);font-size:calc(12px * var(--fz))}
+.score-big{font-size:calc(52px * var(--fz));font-weight:800;color:var(--bad);line-height:1}
+.score-big small{font-size:calc(20px * var(--fz));color:var(--mute);font-weight:600}
+.pill{display:inline-block;background:#eef3ff;color:var(--pri);border-radius:8px;padding:3px 8px;font-size:calc(12.5px * var(--fz));font-weight:700;margin:2px 4px 2px 0}
+.warnbox{background:#fff7e6;border:1px solid #fde1a8;color:#8a5300;border-radius:10px;padding:8px 10px;font-size:calc(13px * var(--fz));margin:8px 0}
+.errbox{background:#fdecec;border:1px solid #f5c2c2;color:#9b1c1c;border-radius:10px;padding:8px 10px;font-size:calc(13px * var(--fz));margin:8px 0}
 canvas.sheet{width:100%;height:auto;border-radius:10px;border:1px solid var(--line);background:#222;display:block}
 .stu{display:flex;gap:8px;align-items:center;padding:7px 0;border-bottom:1px solid var(--line)}
-.stu .sbd{width:70px;font-weight:700;color:var(--pri);font-size:13px}
+.stu .sbd{width:70px;font-weight:700;color:var(--pri);font-size:calc(13px * var(--fz))}
 .stu .nm{flex:1}
 .stu .pt{font-weight:800;min-width:44px;text-align:right}
-.x{border:0;background:none;color:#b0b6c2;font-size:18px;cursor:pointer;padding:2px 6px}
+.x{border:0;background:none;color:#b0b6c2;font-size:calc(18px * var(--fz));cursor:pointer;padding:2px 6px}
 /* modal */
 .modal{position:fixed;inset:0;background:#0008;z-index:60;display:flex;align-items:flex-end;justify-content:center}
 .modal{padding-top:calc(env(safe-area-inset-top) + 10px)}
 .modal .sheetm{background:var(--bg);width:100%;max-width:760px;max-height:88vh;max-height:calc(100dvh - env(safe-area-inset-top) - 14px);overflow:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;border-radius:18px 18px 0 0;padding:12px 12px calc(30px + env(safe-area-inset-bottom))}
 .modal .mh{display:flex;align-items:center;gap:8px;position:sticky;top:-12px;background:var(--bg);padding:8px 0;z-index:2;border-bottom:1px solid var(--line)}
-.modal .mh [data-close]{font-size:15px;padding:8px 14px}
-.modal .mh h2{flex:1;margin:0;font-size:17px}
+.modal .mh [data-close]{font-size:calc(15px * var(--fz));padding:8px 14px}
+.modal .mh h2{flex:1;margin:0;font-size:calc(17px * var(--fz))}
 /* camera */
 #cam{position:fixed;inset:0;background:#000;z-index:80;display:flex;flex-direction:column}
 #cam .vbox{position:relative;flex:1;overflow:hidden}
@@ -100,19 +100,19 @@ canvas.sheet{width:100%;height:auto;border-radius:10px;border:1px solid var(--li
 #cam .bar .btn{min-width:110px}
 #cam .msg{position:absolute;left:0;right:0;top:10px;text-align:center;color:#fff;font-weight:600;text-shadow:0 1px 3px #000;padding:0 10px}
 #cam .opts{position:absolute;right:8px;top:44px;display:flex;flex-direction:column;gap:6px}
-#cam .opts label{background:#000a;color:#fff;border-radius:9px;padding:5px 9px;font-size:13px}
+#cam .opts label{background:#000a;color:#fff;border-radius:9px;padding:5px 9px;font-size:calc(13px * var(--fz))}
 #cam .prog{position:absolute;left:0;bottom:0;height:5px;background:#22c55e;width:0;transition:width .2s}
 #cam .rescard{position:absolute;left:10px;right:10px;bottom:12px;background:#fff;border-radius:14px;padding:12px;box-shadow:0 6px 24px #0007}
 .toggle{display:flex;align-items:center;gap:8px}
 .slider{width:100%}
 .hidden{display:none!important}
-.toast{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:#1c2333;color:#fff;padding:10px 16px;border-radius:12px;z-index:99;font-size:14px;max-width:90vw;box-shadow:0 6px 18px #0004}
-table.mini{border-collapse:collapse;width:100%;font-size:13px}
+.toast{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:#1c2333;color:#fff;padding:10px 16px;border-radius:12px;z-index:99;font-size:calc(14px * var(--fz));max-width:90vw;box-shadow:0 6px 18px #0004}
+table.mini{border-collapse:collapse;width:100%;font-size:calc(13px * var(--fz))}
 table.mini td,table.mini th{border-bottom:1px solid var(--line);padding:5px 4px;text-align:left}
 .bars{display:flex;align-items:flex-end;gap:3px;height:80px;margin-top:8px}
 .bars div{flex:1;background:#c9d8f7;border-radius:4px 4px 0 0;position:relative;min-height:2px}
-.bars div span{position:absolute;top:-16px;left:0;right:0;text-align:center;font-size:10.5px;color:var(--mute)}
-.barsx{display:flex;gap:3px;font-size:10.5px;color:var(--mute)}
+.bars div span{position:absolute;top:-16px;left:0;right:0;text-align:center;font-size:calc(10.5px * var(--fz));color:var(--mute)}
+.barsx{display:flex;gap:3px;font-size:calc(10.5px * var(--fz));color:var(--mute)}
 .barsx span{flex:1;text-align:center}
 /* in phiếu */
 #printArea{display:none}
@@ -145,7 +145,7 @@ table.mini td,table.mini th{border-bottom:1px solid var(--line);padding:5px 4px;
 .pw input{padding-right:46px}
 .pw .eye{position:absolute;right:4px;top:50%;transform:translateY(-50%);border:0;background:none;color:#667085;width:40px;height:40px;display:grid;place-items:center;cursor:pointer;border-radius:8px}
 .pw .eye:hover{color:var(--pri);background:#eef3ff}
-button.userchip{border:0;cursor:pointer;font:inherit;font-size:12.5px;font-weight:700;max-width:140px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+button.userchip{border:0;cursor:pointer;font:inherit;font-size:calc(12.5px * var(--fz));font-weight:700;max-width:140px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 header.top .sub{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:52vw}
 a{color:var(--pri2)}
 
@@ -153,11 +153,11 @@ a{color:var(--pri2)}
 .thumb{border:1px solid var(--line);border-radius:12px;overflow:hidden;background:#fff;cursor:pointer}
 .thumb:hover{box-shadow:0 2px 10px #0002}
 .thumb canvas{display:block;width:100%;height:auto;min-height:120px;background:#f6f7fa}
-.thumb .tnone{height:140px;display:grid;place-items:center;color:var(--mute);font-size:13px;background:#f6f7fa}
-.thumb .tcap{padding:8px 10px;font-size:13px;display:flex;flex-wrap:wrap;gap:4px 6px;align-items:baseline}
-.thumb .tcap b{color:var(--pri);font-size:16px}
+.thumb .tnone{height:140px;display:grid;place-items:center;color:var(--mute);font-size:calc(13px * var(--fz));background:#f6f7fa}
+.thumb .tcap{padding:8px 10px;font-size:calc(13px * var(--fz));display:flex;flex-wrap:wrap;gap:4px 6px;align-items:baseline}
+.thumb .tcap b{color:var(--pri);font-size:calc(16px * var(--fz))}
 .thumb .tcap small{width:100%;color:var(--mute)}
-@media (max-width:520px){.thumbs{grid-template-columns:1fr 1fr;gap:8px}.thumb .tcap{font-size:12px}}
+@media (max-width:520px){.thumbs{grid-template-columns:1fr 1fr;gap:8px}.thumb .tcap{font-size:calc(12px * var(--fz))}}
 
 .sync-value { white-space: pre-wrap; overflow-wrap: anywhere; margin: 4px 0 12px 22px; font-size: 13px; }
 #syncChoices fieldset { min-width: 0; }
@@ -169,20 +169,31 @@ a{color:var(--pri2)}
 #qrscan .qs-top{display:flex;align-items:center;justify-content:space-between;color:#fff;padding:calc(env(safe-area-inset-top) + 10px) 14px 10px}
 #qrscan video{flex:1;width:100%;object-fit:cover;min-height:0}
 #qrscan .qs-frame{position:absolute;left:50%;top:50%;width:min(64vw,300px);aspect-ratio:1;transform:translate(-50%,-50%);border:3px solid #22c55e;border-radius:16px;box-shadow:0 0 0 2000px #0006;pointer-events:none}
-#qrscan .qs-msg{color:#fff;text-align:center;padding:12px 14px calc(env(safe-area-inset-bottom) + 14px);font-size:15px}
+#qrscan .qs-msg{color:#fff;text-align:center;padding:12px 14px calc(env(safe-area-inset-bottom) + 14px);font-size:calc(15px * var(--fz))}
 
 .plusdot{display:inline-grid;place-items:center;width:22px;height:22px;border-radius:50%;background:var(--pri);color:#fff;font-weight:800;line-height:1}
-#fabTip{position:fixed;right:84px;bottom:92px;z-index:25;background:#1c2333;color:#fff;padding:8px 12px;border-radius:10px;font-size:13.5px;font-weight:600;box-shadow:0 4px 14px #0003;animation:tipb 1.4s ease-in-out infinite}
+#fabTip{position:fixed;right:84px;bottom:92px;z-index:25;background:#1c2333;color:#fff;padding:8px 12px;border-radius:10px;font-size:calc(13.5px * var(--fz));font-weight:600;box-shadow:0 4px 14px #0003;animation:tipb 1.4s ease-in-out infinite}
 @keyframes tipb{0%,100%{transform:translateX(0)}50%{transform:translateX(-6px)}}
 @media print{#fabTip{display:none}}
 
 .stu .tlin{width:58px;padding:6px 6px;text-align:center;font-weight:700;margin-left:6px}
 
 header.top .hbtn{max-width:none}
-@media (max-width:640px){header.top .hbtn .lbl{display:none}header.top .hbtn{padding:3px 8px;font-size:15px}}
+@media (max-width:640px){header.top .hbtn .lbl{display:none}header.top .hbtn{padding:3px 8px;font-size:calc(15px * var(--fz))}}
 .gstep{display:flex;gap:10px;padding:9px 0;border-bottom:1px solid #eef0f4}
-.gnum{flex:none;width:26px;height:26px;border-radius:50%;background:var(--pri);color:#fff;display:grid;place-items:center;font-weight:800;font-size:13px}
-.gbody{font-size:13.5px;color:#344054;margin-top:3px;line-height:1.5}
+.gnum{flex:none;width:26px;height:26px;border-radius:50%;background:var(--pri);color:#fff;display:grid;place-items:center;font-weight:800;font-size:calc(13px * var(--fz))}
+.gbody{font-size:calc(13.5px * var(--fz));color:#344054;margin-top:3px;line-height:1.5}
+
+:root{--fz:1.15}
+html.fz1{--fz:1}html.fz2{--fz:1.15}html.fz3{--fz:1.3}
+@media (min-width:1000px){.wrap{max-width:min(1240px,94vw);padding:16px 20px 100px}.modal .sheetm{max-width:min(1000px,94vw)}}
+@media (min-width:1400px){.wrap{max-width:min(1400px,92vw)}}
+header.top .logo{flex:none}
+header.top h1{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.wrap{padding-bottom:calc(96px * var(--fz))}
+@media (max-width:640px){header.top,nav.tabs{--fz:1}header.top{gap:6px;padding:10px 10px}header.top .hbtn{padding:3px 7px}}
+@media (min-width:1000px){.wrap{padding-bottom:100px}}
+header.top .userchip{flex:none}
 
 </style>
 <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js" crossorigin="anonymous" defer></script>
@@ -938,7 +949,7 @@ header.top .hbtn{max-width:none}
     schedulePush();
     return saved;
   };
-  const APP_BUILD = 'v29';
+  const APP_BUILD = 'v30';
   const B = () => S.batches.find(b => b.id === S.cur);
   // ---- nhắc tải bảng điểm / ảnh phiếu sau mỗi phòng thi (ghi nhận trên từng thiết bị) ----
   const expKey = id => 'tn_exp_' + id, lastKey = id => 'tn_last_' + id;
@@ -1588,12 +1599,12 @@ header.top .hbtn{max-width:none}
   const pwField = (id, ph, ac) => `<div class="pw"><input type="password" id="${id}" placeholder="${ph}" autocomplete="${ac}" autocapitalize="none" autocorrect="off" spellcheck="false"><button type="button" class="eye" data-eye="${id}" aria-label="Hiện mật khẩu" title="Hiện mật khẩu">${EYE}</button></div>`;
   function loginHTML() {
     const reg = loginTab === 'reg';
-    const hero = `<div class="card" style="background:linear-gradient(135deg,#173f86,#2f6fe0);color:#fff;border:0"><div style="font-size:12px;letter-spacing:1px;opacity:.85">TỔ TOÁN · THPT PHAN ĐĂNG LƯU</div>
-      <h2 style="font-size:20px;margin:4px 0">Chấm phiếu trắc nghiệm</h2><div style="font-size:13.5px;opacity:.92">Chấm bằng camera điện thoại hoặc ảnh chụp phiếu. Đáp án, ảnh phiếu và bảng điểm được lưu ngay trên máy thầy cô đang dùng.</div></div>`;
+    const hero = `<div class="card" style="background:linear-gradient(135deg,#173f86,#2f6fe0);color:#fff;border:0"><div style="font-size:calc(12px * var(--fz));letter-spacing:1px;opacity:.85">TỔ TOÁN · THPT PHAN ĐĂNG LƯU</div>
+      <h2 style="font-size:calc(20px * var(--fz));margin:4px 0">Chấm phiếu trắc nghiệm</h2><div style="font-size:calc(13.5px * var(--fz));opacity:.92">Chấm bằng camera điện thoại hoặc ảnh chụp phiếu. Đáp án, ảnh phiếu và bảng điểm được lưu ngay trên máy thầy cô đang dùng.</div></div>`;
     if (loginTab === 'start') return hero + `<div class="card">
       <button class="btn pri full big" data-act="localmode">▶ Bắt đầu chấm bài</button>
-      <div class="mute" style="font-size:13px;margin-top:10px">Không cần tài khoản. Dữ liệu lưu trên máy này – chấm xong mỗi phòng thi, nhớ <b>tải bảng điểm và ảnh phiếu</b> ở tab Kết quả.</div></div>
-      <div style="text-align:center;margin:6px 0 20px"><a href="#" data-lt="login" class="mute" style="font-size:12.5px">Tổ trưởng / có tài khoản: đăng nhập</a></div>`;
+      <div class="mute" style="font-size:calc(13px * var(--fz));margin-top:10px">Không cần tài khoản. Dữ liệu lưu trên máy này – chấm xong mỗi phòng thi, nhớ <b>tải bảng điểm và ảnh phiếu</b> ở tab Kết quả.</div></div>
+      <div style="text-align:center;margin:6px 0 20px"><a href="#" data-lt="login" class="mute" style="font-size:calc(12.5px * var(--fz))">Tổ trưởng / có tài khoản: đăng nhập</a></div>`;
     return hero + `<div class="card"><div class="row" style="margin-bottom:8px"><a href="#" data-lt="start">‹ Quay lại</a></div><div class="made-tabs"><button class="${reg ? '' : 'on'}" data-lt="login">Đăng nhập</button><button class="${reg ? 'on' : ''}" data-lt="reg">Đăng ký</button></div>
       <form id="lgForm" autocomplete="on">
         ${reg ? `<label class="f">Họ và tên</label><input type="text" id="lgName" autocomplete="name" placeholder="vd: Hồ Thuyết Dũng">` : ''}
@@ -1604,13 +1615,13 @@ header.top .hbtn{max-width:none}
         <div id="lgErr"></div>
         <button class="btn pri full" type="submit" id="lgGo" style="margin-top:12px">${reg ? 'Tạo tài khoản' : 'Đăng nhập'}</button>
       </form>
-      ${reg ? '' : `<div class="qrbox"><b>Đăng nhập nhanh bằng mã QR</b><div class="mute" style="font-size:12.5px">Trên máy đã đăng nhập (ví dụ máy tính): bấm 👤 → Tài khoản → <b>Đăng nhập máy khác bằng QR</b>, rồi quét mã hoặc gõ mã 8 ký tự vào đây.</div>
+      ${reg ? '' : `<div class="qrbox"><b>Đăng nhập nhanh bằng mã QR</b><div class="mute" style="font-size:calc(12.5px * var(--fz))">Trên máy đã đăng nhập (ví dụ máy tính): bấm 👤 → Tài khoản → <b>Đăng nhập máy khác bằng QR</b>, rồi quét mã hoặc gõ mã 8 ký tự vào đây.</div>
         <button class="btn pri full" data-act="qrscan" style="margin-top:8px">📷 Quét mã QR</button>
         <div class="row" style="margin-top:8px"><input type="text" id="lgCode" placeholder="Mã 8 ký tự, vd: ABCD-2345" maxlength="9" autocapitalize="characters" autocorrect="off" spellcheck="false" autocomplete="off" style="flex:1;min-width:150px;text-transform:uppercase"><button class="btn" data-act="qrcode">Đăng nhập bằng mã</button></div></div>`}
       <div class="row" style="justify-content:space-between;margin-top:10px">${reg ? '<a href="#" data-lt="login">Đã có tài khoản? Đăng nhập</a>' : '<a href="#" data-lt="reg">Chưa có tài khoản? Đăng ký</a>'}<a href="#" data-forgot>Quên mật khẩu</a></div>
       <div id="lgForgot" class="hidden mute" style="margin-top:8px">Nhắn tổ trưởng (tài khoản quản trị) để được đặt lại mật khẩu mới, rồi đăng nhập và đổi lại mật khẩu trong mục Tài khoản.</div>
       <hr style="border:0;border-top:1px solid var(--line);margin:14px 0 10px">
-      <div class="mute" style="font-size:12.5px">Dữ liệu chấm cũ trên thiết bị này được chuyển vào tài khoản khi đăng nhập lần đầu.</div></div>`;
+      <div class="mute" style="font-size:calc(12.5px * var(--fz))">Dữ liệu chấm cũ trên thiết bị này được chuyển vào tài khoản khi đăng nhập lần đầu.</div></div>`;
   }
   document.addEventListener('click', e => {
     const eye = e.target.closest('[data-eye]');
@@ -1676,7 +1687,7 @@ header.top .hbtn{max-width:none}
     modal('Đăng nhập máy khác bằng mã QR', `<div class="card" style="text-align:center">
       <div class="mute">Trên điện thoại (hoặc máy khác): mở app Chấm TN → <b>📷 Quét mã QR</b> ở màn hình đăng nhập. Không quét được thì gõ mã bên dưới.</div>
       <div id="qrImg" style="margin:12px auto;width:240px;max-width:100%;min-height:240px;display:grid;place-items:center" class="mute">Đang tạo mã…</div>
-      <div id="qrCode" style="font-size:28px;font-weight:800;letter-spacing:4px;font-family:monospace"></div>
+      <div id="qrCode" style="font-size:calc(28px * var(--fz));font-weight:800;letter-spacing:4px;font-family:monospace"></div>
       <div id="qrLeft" class="mute" style="margin-top:4px"></div>
       <button class="btn sm" id="qrNew" style="margin-top:10px">Tạo mã mới</button>
       <div class="warnbox" style="margin-top:12px;text-align:left">Mã dùng <b>1 lần</b>, hết hạn sau <b>2 phút</b>. Ai có mã này sẽ vào được tài khoản của thầy cô – không gửi mã cho người khác.</div></div>`, (mb, close) => {
@@ -1741,9 +1752,9 @@ header.top .hbtn{max-width:none}
   // --- tài khoản ---
   function openAccount() {
     const u = CL.user;
-    modal('Tài khoản', `<div class="card"><b style="font-size:16px">${esc(u.name)}</b><div class="mute">${esc(u.email)}${u.admin ? ' · quản trị' : ''}</div>
+    modal('Tài khoản', `<div class="card"><b style="font-size:calc(16px * var(--fz))">${esc(u.name)}</b><div class="mute">${esc(u.email)}${u.admin ? ' · quản trị' : ''}</div>
       <div class="mute" style="margin-top:6px" id="accSt">${statusHTML()}</div>
-      <div class="mute" style="font-size:12px;margin-top:4px">Phiên bản app: ${APP_BUILD}</div><button class="btn sm pri" id="accQr" style="margin-top:10px">📱 Đăng nhập máy khác bằng QR</button><div class="row" style="margin-top:10px"><button class="btn sm" id="accSync">⟳ Đồng bộ ngay</button><button class="btn sm danger" id="accOut">Đăng xuất</button></div></div>
+      <div class="mute" style="font-size:calc(12px * var(--fz));margin-top:4px">Phiên bản app: ${APP_BUILD}</div><button class="btn sm pri" id="accQr" style="margin-top:10px">📱 Đăng nhập máy khác bằng QR</button><div class="row" style="margin-top:10px"><button class="btn sm" id="accSync">⟳ Đồng bộ ngay</button><button class="btn sm danger" id="accOut">Đăng xuất</button></div></div>
       <div class="card"><h3 style="margin-top:0">Đổi mật khẩu</h3>
       <label class="f">Mật khẩu hiện tại</label>${pwField('cpOld', 'Mật khẩu hiện tại', 'current-password')}
       <label class="f">Mật khẩu mới</label>${pwField('cpNew', 'Ít nhất 6 ký tự', 'new-password')}
@@ -1804,6 +1815,7 @@ header.top .hbtn{max-width:none}
     const b = view === 'batch' ? B() : null;
     $('#hdr').innerHTML = `<div class="logo">TN</div><div style="min-width:0"><h1>Chấm trắc nghiệm</h1><div class="sub" id="syncSt"${cloudOn() ? ' data-act="syncnow" title="Bấm để đồng bộ ngay" style="cursor:pointer"' : ''}>${cloudOn() ? statusHTML() : 'Tổ Toán · THPT Phan Đăng Lưu'}</div></div><div class="sp"></div>` +
       `<button class="chip userchip hbtn" data-act="guide" title="Hướng dẫn sử dụng phần mềm">📖<span class="lbl"> Hướng dẫn</span></button>` +
+      `<button class="chip userchip hbtn" data-act="fontsize" title="Đổi cỡ chữ">🔠<span class="lbl"> Chữ ${['vừa', 'lớn', 'rất lớn'][fzLevel() - 1]}</span></button>` +
       (fsSupported() ? `<button class="chip userchip hbtn" data-act="fullscreen" title="${fsOn() ? 'Thoát toàn màn hình' : 'Toàn màn hình'}">${fsOn() ? '🗗<span class="lbl"> Thoát toàn màn hình</span>' : '⛶<span class="lbl"> Toàn màn hình</span>'}</button>` : '') +
       (installEvt && !isStandalone() ? `<button class="chip userchip" data-act="install" title="Cài app vào máy tính / điện thoại">💻 Cài app</button>` : '') +
       (cloudOn() ? `<button class="chip userchip" data-act="account" title="Tài khoản">👤 ${esc(CL.user.name.split(' ').slice(-1)[0])}</button>` : (view === 'login' ? '' : `<button class="chip userchip" data-act="gologin">Đăng nhập</button>`));
@@ -1850,11 +1862,11 @@ header.top .hbtn{max-width:none}
   // ---------------- màn hình: các đợt ----------------
   function homeHTML() {
     let h = `<div class="card" style="background:linear-gradient(135deg,#173f86,#2f6fe0);color:#fff;border:0">
-      <h2>Các đợt chấm</h2><div style="font-size:13px;opacity:.9">Mỗi đợt có đáp án, danh sách lớp và kết quả riêng. Nên tạo một đợt cho mỗi bài kiểm tra của mỗi lớp. Bấm <b>+</b> để tạo đợt mới.</div></div>`;
+      <h2>Các đợt chấm</h2><div style="font-size:calc(13px * var(--fz));opacity:.9">Mỗi đợt có đáp án, danh sách lớp và kết quả riêng. Nên tạo một đợt cho mỗi bài kiểm tra của mỗi lớp. Bấm <b>+</b> để tạo đợt mới.</div></div>`;
     if (!S.batches.length) h += `<div class="card" style="border:2px dashed var(--pri);background:#f5f8ff"><b style="color:var(--pri)">👉 Bấm vào dấu <span class="plusdot">+</span> màu xanh ở góc dưới bên phải để tạo đợt chấm và bắt đầu sử dụng.</b><div class="mute" style="margin-top:4px">Mỗi phòng thi / mỗi lớp nên tạo một đợt chấm riêng.</div></div>`;
     for (const b of S.batches) {
       h += `<div class="card"><div class="batch" data-act="open" data-id="${b.id}"><div class="ico">TN</div><div style="flex:1;min-width:0"><div class="nm">${esc(b.name)}</div>
-        <div class="stats"><span><b>${Object.keys(b.keys).length}</b> mã đề</span><span><b>${b.students.length}</b> thí sinh</span><span>${new Date(b.created).toLocaleDateString('vi-VN')}</span></div>${needExport(b.id) ? '<div class="warnl">📥 Có bài chấm chưa tải bảng điểm / ảnh phiếu</div>' : ''}</div><div style="font-size:22px;color:#98a2b3">›</div></div>
+        <div class="stats"><span><b>${Object.keys(b.keys).length}</b> mã đề</span><span><b>${b.students.length}</b> thí sinh</span><span>${new Date(b.created).toLocaleDateString('vi-VN')}</span></div>${needExport(b.id) ? '<div class="warnl">📥 Có bài chấm chưa tải bảng điểm / ảnh phiếu</div>' : ''}</div><div style="font-size:calc(22px * var(--fz));color:#98a2b3">›</div></div>
         <div class="row" style="margin-top:10px"><button class="btn sm" data-act="rename" data-id="${b.id}">Đổi tên</button><button class="btn sm" data-act="xferout" data-id="${b.id}">📤 Chuyển sang máy khác</button><button class="btn sm danger" data-act="delbatch" data-id="${b.id}">Xoá đợt</button></div></div>`;
     }
     h += `<div class="card"><h2>🔁 Chuyển đợt chấm giữa các máy</h2><div class="mute">Không cần tài khoản. Trên máy này bấm <b>📤 Chuyển sang máy khác</b> ở đợt cần chuyển → gửi tệp qua Zalo/email. Trên máy kia bấm nút dưới đây và chọn tệp vừa nhận.</div>
@@ -1862,7 +1874,7 @@ header.top .hbtn{max-width:none}
     h += `<div class="card"><div class="row" style="align-items:center;justify-content:space-between"><h2 style="margin:0">Phiếu trả lời</h2><button class="btn sm pri" data-act="sheets">📄 Tải tất cả mẫu phiếu chấm</button></div><div class="mute" style="margin-top:6px">App chỉ chấm được phiếu in từ chính app (12 câu Phần I · 4 câu Phần II · 6 câu Phần III).</div>
       <div style="margin-top:10px"><button class="btn pri full" data-act="print">🖨 In / lưu PDF phiếu trả lời</button></div></div>
       ${installHTML()}
-      <div class="card mute" style="font-size:12.5px">${cloudOn() ? 'Đợt chấm, đáp án, ảnh phiếu và điểm được lưu trong tài khoản – mở trên máy khác (đăng nhập cùng email) sẽ thấy như nhau. Ảnh được nhận diện ngay trên máy, sau đó mới gửi lên.' : 'Ảnh và điểm chỉ lưu trong trình duyệt của máy này, không gửi lên mạng. Đừng xoá dữ liệu duyệt web; nhớ xuất Excel sau mỗi đợt chấm.'}</div>`;
+      <div class="card mute" style="font-size:calc(12.5px * var(--fz))">${cloudOn() ? 'Đợt chấm, đáp án, ảnh phiếu và điểm được lưu trong tài khoản – mở trên máy khác (đăng nhập cùng email) sẽ thấy như nhau. Ảnh được nhận diện ngay trên máy, sau đó mới gửi lên.' : 'Ảnh và điểm chỉ lưu trong trình duyệt của máy này, không gửi lên mạng. Đừng xoá dữ liệu duyệt web; nhớ xuất Excel sau mỗi đợt chấm.'}</div>`;
     return h;
   }
 
@@ -1884,7 +1896,7 @@ header.top .hbtn{max-width:none}
 
   function resultCardHTML(rec, compact) {
     const b = B(), g = grade(rec, b), st = studentOf(b, rec.sbd);
-    const sc = g.has ? `<div class="score-big">${fmt(g.total)}<small>/${fmt(g.max)}</small></div>` : `<div class="score-big" style="color:var(--mute);font-size:28px">Chưa có đáp án</div>`;
+    const sc = g.has ? `<div class="score-big">${fmt(g.total)}<small>/${fmt(g.max)}</small></div>` : `<div class="score-big" style="color:var(--mute);font-size:calc(28px * var(--fz))">Chưa có đáp án</div>`;
     let h = `<div class="row" style="align-items:flex-start;gap:14px">${sc}<div style="flex:1;min-width:170px">
       ${g.has ? `<span class="pill">Phần I: ${fmt(g.p1)}</span><span class="pill">Phần II: ${fmt(g.p2)}</span><span class="pill">Phần III: ${fmt(g.p3)}</span>${tlOn(b) ? `<span class="pill">Tự luận: ${g.tl != null ? fmt(g.tl) : '—'}</span>` : ''}
       <div class="mute">Phần I đúng ${g.n1}/12 · Phần III đúng ${g.n3}/6</div>` : ''}
@@ -2220,7 +2232,7 @@ header.top .hbtn{max-width:none}
       h += `<div class="card"><div class="row"><span class="chip" style="background:#e8f7ee;color:var(--ok)">Đã chấm ${done}</span><span class="chip" style="background:#fdecec;color:var(--bad)">Chưa chấm ${b.students.length - done}</span><span style="flex:1"></span>
         <button class="btn sm pri" data-act="exportlist">⬇ Xuất Excel danh sách có điểm</button></div>
         <input type="search" placeholder="Tìm theo tên, lớp, số báo danh" data-filter value="${esc(stuFilter)}" style="margin:10px 0">
-        ${tlOn(b) ? `<div class="mute" style="font-size:12.5px;margin-bottom:6px">Ô <b>TL</b>: gõ điểm tự luận (tối đa ${fmt(tlMax(b))}), bấm <b>Enter</b> để sang em tiếp theo. Cột điểm bên phải là điểm cả bài.</div>` : ''}
+        ${tlOn(b) ? `<div class="mute" style="font-size:calc(12.5px * var(--fz));margin-bottom:6px">Ô <b>TL</b>: gõ điểm tự luận (tối đa ${fmt(tlMax(b))}), bấm <b>Enter</b> để sang em tiếp theo. Cột điểm bên phải là điểm cả bài.</div>` : ''}
         <div>${list.map(s => {
           const group = map.get(normSbd(s.sbd)), r = group?.paper;
           const status = scoreStatus(b, r, group);
@@ -2396,8 +2408,8 @@ header.top .hbtn{max-width:none}
       const avg = sc.reduce((a, c) => a + c, 0) / sc.length, bins = Array(11).fill(0);
       sc.forEach(x => bins[Math.min(10, Math.floor(x + 1e-9))]++);
       const mx = Math.max(...bins);
-      st = `<div class="stats" style="font-size:14px"><span>Có điểm chính thức <b>${gs.length}</b></span><span>TB (/10) <b>${fmt(avg)}</b></span><span>Cao nhất <b>${fmt(Math.max(...sc))}</b></span><span>Thấp nhất <b>${fmt(Math.min(...sc))}</b></span><span>≥ 5: <b>${sc.filter(x => x >= 5).length}</b></span></div>
-      <div class="bars">${bins.map(c => `<div style="height:${mx ? c / mx * 100 : 0}%"><span>${c || ''}</span></div>`).join('')}</div><div class="barsx">${bins.map((c, i) => `<span>${i}</span>`).join('')}</div><div class="mute" style="font-size:12px">Phân bố điểm (quy về thang 10)</div>`;
+      st = `<div class="stats" style="font-size:calc(14px * var(--fz))"><span>Có điểm chính thức <b>${gs.length}</b></span><span>TB (/10) <b>${fmt(avg)}</b></span><span>Cao nhất <b>${fmt(Math.max(...sc))}</b></span><span>Thấp nhất <b>${fmt(Math.min(...sc))}</b></span><span>≥ 5: <b>${sc.filter(x => x >= 5).length}</b></span></div>
+      <div class="bars">${bins.map(c => `<div style="height:${mx ? c / mx * 100 : 0}%"><span>${c || ''}</span></div>`).join('')}</div><div class="barsx">${bins.map((c, i) => `<span>${i}</span>`).join('')}</div><div class="mute" style="font-size:calc(12px * var(--fz))">Phân bố điểm (quy về thang 10)</div>`;
     }
     const toReview = [...groups.values()].filter(group => group.needsChoice).length;
     const signatures = RES.map(resSig).filter(Boolean);
@@ -2674,6 +2686,11 @@ header.top .hbtn{max-width:none}
     return true;
   }
 
+  // ---- Cỡ chữ (lưu trên máy) ----
+  function fzLevel() { const v = +(localStorage.getItem('tn_fz') || 2); return v >= 1 && v <= 3 ? v : 2; }
+  function setFz(n) { try { localStorage.setItem('tn_fz', n); } catch (_) { } const h = document.documentElement; h.classList.remove('fz1', 'fz2', 'fz3'); h.classList.add('fz' + n); }
+  setFz(fzLevel());
+
   // ---- Toàn màn hình ----
   function fsSupported() { const d = document.documentElement; return !!(d.requestFullscreen || d.webkitRequestFullscreen) && !/iphone|ipod/i.test(navigator.userAgent); }
   function fsOn() { return !!(document.fullscreenElement || document.webkitFullscreenElement); }
@@ -2695,9 +2712,9 @@ header.top .hbtn{max-width:none}
   ];
   function openSheets() {
     modal('Tải các mẫu phiếu chấm', `<div class="mute" style="margin-bottom:8px">Các mẫu dưới đây đều chấm được bằng app. Tải về rồi in hoặc photo (khổ A4, in 100% – không chọn "vừa trang").</div>` +
-      SHEETS.map(([f, t, d], i) => `<div class="card" style="margin:0 0 8px;padding:10px 12px;display:flex;align-items:center;gap:10px"><div style="flex:1;min-width:0"><b>${esc(t)}</b><div class="mute" style="font-size:12.5px">${esc(d)}</div></div><button class="btn sm pri" data-act="sheetdl" data-i="${i}">⬇ Tải PDF</button></div>`).join('') +
+      SHEETS.map(([f, t, d], i) => `<div class="card" style="margin:0 0 8px;padding:10px 12px;display:flex;align-items:center;gap:10px"><div style="flex:1;min-width:0"><b>${esc(t)}</b><div class="mute" style="font-size:calc(12.5px * var(--fz))">${esc(d)}</div></div><button class="btn sm pri" data-act="sheetdl" data-i="${i}">⬇ Tải PDF</button></div>`).join('') +
       `<button class="btn pri full" data-act="sheetzip" style="margin-top:4px">📦 Tải tất cả (1 tệp ZIP)</button>
-      <div class="mute" style="font-size:12.5px;margin-top:8px">Muốn đổi tên trường / tiêu đề trên phiếu: dùng nút <b>🖨 In / lưu PDF phiếu trả lời</b>.</div>`, mb => {
+      <div class="mute" style="font-size:calc(12.5px * var(--fz));margin-top:8px">Muốn đổi tên trường / tiêu đề trên phiếu: dùng nút <b>🖨 In / lưu PDF phiếu trả lời</b>.</div>`, mb => {
       mb.addEventListener('click', e => { const t = e.target.closest('[data-act]'); if (!t) return;
         if (t.dataset.act === 'sheetdl') dlSheet(+t.dataset.i); else if (t.dataset.act === 'sheetzip') zipSheets(); });
     });
@@ -2735,7 +2752,8 @@ header.top .hbtn{max-width:none}
       ${st(7, 'Nhập điểm tự luận (nếu có)', 'Gõ điểm tự luận ngay dưới kết quả vừa chấm, hoặc ở tab 👥 Thí sinh (ô bên cạnh từng em, bấm Enter để xuống em tiếp theo); tổng điểm tự cộng.')}
       ${st(8, 'Tải kết quả (tab 📊 Kết quả)', '<b>⬇ Bảng điểm Excel</b>, <b>📄 Bảng điểm PDF</b>, tải ZIP ảnh phiếu và ảnh đã chấm. <b style="color:#b42318">Chấm xong mỗi phòng thi nhớ tải bảng điểm ngay</b> – dữ liệu chỉ lưu trong trình duyệt của máy đang dùng.')}
       ${st(9, 'Chuyển sang máy khác', 'Ở màn hình chính bấm <b>📤 Chuyển sang máy khác</b> trên đợt chấm → gửi tệp qua Zalo/email → máy kia bấm <b>📥 Nhận đợt chấm từ tệp</b>.')}
-      <div class="card" style="background:#fff8e6;border-color:#f5d48a;margin:10px 0 0"><b>💡 Mẹo</b><ul style="margin:6px 0 0 18px;padding:0;font-size:13.5px">
+      <div class="card" style="background:#fff8e6;border-color:#f5d48a;margin:10px 0 0"><b>💡 Mẹo</b><ul style="margin:6px 0 0 18px;padding:0;font-size:calc(13.5px * var(--fz))">
+        <li>Chữ nhỏ khó đọc: bấm nút <b>🔠</b> trên thanh tiêu đề để đổi cỡ chữ <b>vừa → lớn → rất lớn</b> (máy nhớ lựa chọn cho lần sau).</li>
         <li>Bấm <b>⛶ Toàn màn hình</b> trên thanh tiêu đề để màn hình rộng hơn khi chấm (máy tính có thể bấm F11).</li>
         <li>Cài app vào máy (nút 💻 Cài app) để mở nhanh như phần mềm thường.</li>
         <li>Không xoá dữ liệu duyệt web / lịch sử trình duyệt khi chưa tải kết quả.</li>
@@ -2900,6 +2918,7 @@ header.top .hbtn{max-width:none}
     else if (act === 'install') { if (!installEvt) return; installEvt.prompt(); try { await installEvt.userChoice; } catch (_) { } installEvt = null; render(); }
     else if (act === 'guide') openGuide();
     else if (act === 'fullscreen') toggleFs();
+    else if (act === 'fontsize') { const n = fzLevel() % 3 + 1; setFz(n); header(); toast('Cỡ chữ: ' + ['vừa', 'lớn', 'rất lớn'][n - 1]); }
     else if (act === 'sheets') openSheets();
     else if (act === 'gologin') { e.preventDefault(); view = 'login'; loginTab = 'login'; render(); }
     else if (act === 'qrscan') openQrScan();
@@ -3038,7 +3057,7 @@ header.top .hbtn{max-width:none}
       ? 'Trên iPhone/iPad (Safari): bấm nút <b>Chia sẻ</b> ⬆ → <b>Thêm vào MH chính</b>.'
       : 'Mở link app bằng <b>Edge</b> hoặc <b>Chrome</b>, bấm biểu tượng cài đặt ⊕ ở cuối thanh địa chỉ; hoặc vào menu <b>⋯</b> → <b>Ứng dụng</b> → <b>Cài đặt trang này dưới dạng ứng dụng</b>.';
     return `<div class="card"><h2>💻 Cài app vào máy</h2><div class="mute">Cài một lần là có biểu tượng <b>Chấm TN</b> trên màn hình và menu Start, mở ra trong cửa sổ riêng như phần mềm bình thường. Dữ liệu và tài khoản vẫn giữ nguyên.</div>
-      ${installEvt ? '<div style="margin-top:10px"><button class="btn pri full" data-act="install">💻 Cài app vào máy này</button></div>' : `<div class="mute" style="margin-top:8px;font-size:13px">${guide}</div>`}</div>`;
+      ${installEvt ? '<div style="margin-top:10px"><button class="btn pri full" data-act="install">💻 Cài app vào máy này</button></div>' : `<div class="mute" style="margin-top:8px;font-size:calc(13px * var(--fz))">${guide}</div>`}</div>`;
   }
   window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; header(); if (view === 'home') render(); });
   window.addEventListener('appinstalled', () => { installEvt = null; header(); toast('Đã cài xong. Lần sau mở app từ biểu tượng “Chấm TN” trên màn hình hoặc menu Start.', 6000); if (view === 'home') render(); });
@@ -3095,9 +3114,9 @@ header.top .hbtn{max-width:none}
       <div class="mute" style="margin-top:4px">${Object.keys(b.keys).length} mã đề · ${b.students.length} thí sinh · ${recs.length} bài đã chấm</div>
       <label class="toggle" style="margin-top:10px"><input type="checkbox" id="xoRes" ${recs.length ? 'checked' : 'disabled'}> Kèm các bài đã chấm (điểm, bài làm)</label>
       <label class="toggle" style="margin-top:6px"><input type="checkbox" id="xoImg" ${recs.length ? '' : 'disabled'}> Kèm ảnh phiếu (tệp lớn hơn, khoảng 0,15 MB/bài)</label>
-      <div class="mute" style="font-size:12.5px;margin-top:8px">Thường dùng: <b>trước khi chấm</b> – soạn đáp án, danh sách trên máy tính rồi chuyển sang điện thoại (không cần kèm bài). <b>Sau khi chấm</b> – chuyển ngược về máy tính, chọn kèm bài đã chấm (và ảnh nếu cần).</div>
+      <div class="mute" style="font-size:calc(12.5px * var(--fz));margin-top:8px">Thường dùng: <b>trước khi chấm</b> – soạn đáp án, danh sách trên máy tính rồi chuyển sang điện thoại (không cần kèm bài). <b>Sau khi chấm</b> – chuyển ngược về máy tính, chọn kèm bài đã chấm (và ảnh nếu cần).</div>
       <button class="btn pri full" id="xoGo" style="margin-top:12px">📤 Tạo tệp và gửi</button>
-      <div class="mute" style="font-size:12.5px;margin-top:8px">Trên điện thoại sẽ hiện bảng chia sẻ để gửi qua Zalo, Messenger, email… Trên máy tính tệp được tải về thư mục Tải xuống.</div></div>`, (mb, close) => {
+      <div class="mute" style="font-size:calc(12.5px * var(--fz));margin-top:8px">Trên điện thoại sẽ hiện bảng chia sẻ để gửi qua Zalo, Messenger, email… Trên máy tính tệp được tải về thư mục Tải xuống.</div></div>`, (mb, close) => {
       mb.querySelector('#xoGo').onclick = async () => {
         const btn = mb.querySelector('#xoGo'); btn.disabled = true; btn.textContent = 'Đang tạo tệp…';
         try {
