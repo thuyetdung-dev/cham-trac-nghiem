@@ -163,12 +163,23 @@
     return { ok: true, rec };
   }
 
+  // lấy ảnh phiếu đã lưu trên kho (kho để Private nên phải kèm phiên đăng nhập)
+  const imgCache = new Map();
+  async function remoteImg(url) {
+    if (imgCache.has(url)) return imgCache.get(url);
+    let r;
+    try { r = await fetch('/api/img?u=' + encodeURIComponent(url), { headers: CL.token ? { Authorization: 'Bearer ' + CL.token } : {} }); }
+    catch (e) { throw new Error('Không tải được ảnh phiếu – kiểm tra mạng'); }
+    if (!r.ok) { let m = ''; try { m = (await r.json()).error; } catch (_) { } throw new Error(m || 'Không tải được ảnh phiếu'); }
+    const b = await r.blob(); if (imgCache.size > 60) imgCache.clear(); imgCache.set(url, b); return b;
+  }
+
   // vẽ ảnh phiếu kèm vòng đánh dấu
   async function drawSheet(canvas, rec) {
     const b = B(), g = grade(rec, b), kf = keyFor(b, rec.made);
     let bmp;
     if (rec.img) bmp = await createImageBitmap(rec.img);
-    else if (rec.imgUrl) bmp = await new Promise((ok, no) => { const im = new Image(); im.crossOrigin = 'anonymous'; im.onload = () => ok(im); im.onerror = () => no(new Error('Không tải được ảnh phiếu')); im.src = rec.imgUrl; });
+    else if (rec.imgUrl) bmp = await createImageBitmap(await remoteImg(rec.imgUrl));
     else return;
     if (!bmp.width) { bmp.width = bmp.naturalWidth; }
     // chỉ hiện vùng tô (cắt theo khung các ô)
@@ -953,7 +964,7 @@
         const r = a[i], g = grade(r, b), s = studentOf(b, r.sbd);
         if (i % 5 === 0) toast(`Đang gom ảnh ${i + 1}/${a.length}…`, 1500);
         let blob = r.img || null;
-        if (!blob && r.imgUrl) { try { const res = await fetch(r.imgUrl); if (res.ok) blob = await res.blob(); } catch (_) { } }
+        if (!blob && r.imgUrl) { try { blob = await remoteImg(r.imgUrl); } catch (_) { } }
         let nm = [String(i + 1).padStart(3, '0'), 'SBD ' + clean(r.sbd), s ? clean(s.name) : '', s && s.cls ? clean(s.cls) : '', r.made ? 'Đề ' + clean(r.made) : '', g.has ? fmt(g.total) + 'đ' : ''].filter(Boolean).join(' - ');
         while (used.has(nm)) nm += ' (2)'; used.add(nm);
         if (blob) { zip.file(nm + '.jpg', blob); ok++; } else miss.push(nm);

@@ -71,7 +71,7 @@ App có đăng nhập để dùng chung dữ liệu giữa máy tính và điệ
 
 **Cài đặt một lần trên Vercel** (project `cham-trac-nghiem`):
 1. **Storage → Create Database → Upstash (Redis)**: chọn gói Free, rồi Connect vào project.
-2. **Storage → Create Database → Blob**: Connect vào project. Đây là kho ảnh phiếu.
+2. **Storage → Create Database → Blob**: để **Private** (mặc định), Connect vào project. Đây là kho ảnh phiếu; ảnh chỉ xem được trong app khi đã đăng nhập đúng tài khoản đã chấm.
 3. **Settings → Environment Variables**:
    - `MA_MOI`: mã mời do tổ trưởng đặt. Giáo viên phải nhập đúng mã này mới đăng ký được.
    - `ADMIN_EMAIL`: email của tài khoản quản trị, dùng để đặt lại mật khẩu cho giáo viên.

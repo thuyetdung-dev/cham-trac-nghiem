@@ -50,17 +50,29 @@ async function tcpCmd(cmd) {
 
 // ---------- Ảnh (Vercel Blob) ----------
 const memBlob = globalThis.__memBlob || (globalThis.__memBlob = new Map());
+const hasBlob = () => !!(process.env.BLOB_READ_WRITE_TOKEN || process.env.BLOB_STORE_ID);
+// Kho ảnh để chế độ Private: ảnh chỉ xem được qua /api/img sau khi đăng nhập
 export async function blobPut(path, buf) {
   if (MOCK) { const id = path + '-' + crypto.randomBytes(6).toString('hex') + '.jpg'; memBlob.set(id, buf); return (process.env.MOCK_BASE || '') + '/mockblob/' + encodeURIComponent(id); }
-  if (!process.env.BLOB_READ_WRITE_TOKEN) throw httpErr(503, 'Máy chủ chưa kết nối kho ảnh (Blob). Vào Vercel → Storage để kết nối.');
+  if (!hasBlob()) throw httpErr(503, 'Máy chủ chưa kết nối kho ảnh (Blob). Vào Vercel → Storage để kết nối.');
   const { put } = await import('@vercel/blob');
-  const r = await put(path + '.jpg', buf, { access: 'public', addRandomSuffix: true, contentType: 'image/jpeg' });
+  const r = await put(path + '.jpg', buf, { access: 'private', addRandomSuffix: true, contentType: 'image/jpeg' });
   return r.url;
+}
+export async function blobGet(url) {
+  if (MOCK) { const b = memBlob.get(decodeURIComponent(url.split('/mockblob/')[1] || '')); return b ? { buf: b, type: 'image/jpeg' } : null; }
+  if (!hasBlob()) throw httpErr(503, 'Máy chủ chưa kết nối kho ảnh (Blob).');
+  const { get } = await import('@vercel/blob');
+  const r = await get(url, { access: 'private' });
+  if (!r || r.statusCode !== 200) return null;
+  const chunks = []; const rd = r.stream.getReader();
+  for (; ;) { const { done, value } = await rd.read(); if (done) break; chunks.push(Buffer.from(value)); }
+  return { buf: Buffer.concat(chunks), type: r.blob.contentType || 'image/jpeg' };
 }
 export async function blobDel(url) {
   if (!url) return;
   if (MOCK) { memBlob.delete(decodeURIComponent(url.split('/mockblob/')[1] || '')); return; }
-  if (!process.env.BLOB_READ_WRITE_TOKEN) return;
+  if (!hasBlob()) return;
   try { const { del } = await import('@vercel/blob'); await del(url); } catch (e) { }
 }
 export const mockBlobGet = id => memBlob.get(id);
