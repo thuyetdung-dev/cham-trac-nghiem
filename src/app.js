@@ -2,17 +2,21 @@
 (function () {
   'use strict';
   const L = window.LAYOUT, OMR = window.OMR;
-  const APP_VER = '1.0';
   const $ = s => document.querySelector(s);
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
   const fmt = x => (Math.round(x * 100) / 100).toString().replace('.', ',');
-  const normSbd = s => String(s ?? '').replace(/[^0-9]/g, '').replace(/^0+/, '');
-  const cleanMade = s => String(s ?? '').replace(/[^0-9]/g, '');
+  const digitsOnly = (value, pattern) => {
+    const s = String(value ?? '').trim();
+    return pattern.test(s) ? s : '';
+  };
+  const normSbd = s => digitsOnly(s, /^[0-9]{1,6}$/).replace(/^0+(?=[0-9])/, '');
+  const cleanMade = s => digitsOnly(s, /^[0-9]{1,3}$/);
 
   // ---------------- lưu trữ (IndexedDB) ----------------
   let db;
   function openDB(name) {
+    imgCache.clear();
     if (db) { try { db.close(); } catch (e) { } db = null; }
     return new Promise((ok, no) => {
       const rq = indexedDB.open(name, 1);
@@ -62,7 +66,11 @@
   const save = (what) => {
     if (what === 'set') S.set.upd = Date.now();
     else if (view === 'batch' && B()) B().upd = Date.now();
-    clearTimeout(saveT); saveT = setTimeout(() => kvSet('state', S).catch(e => toast('Lỗi lưu: ' + e)), 150);
+    const store = db;
+    clearTimeout(saveT);
+    saveT = setTimeout(() => {
+      if (db === store && store) kvSet('state', S).catch(e => toast('Lỗi lưu: ' + e));
+    }, 150);
     schedulePush();
   };
   const B = () => S.batches.find(b => b.id === S.cur);
@@ -75,26 +83,23 @@
 
   // ---------------- chấm điểm ----------------
   const n2 = s => String(s ?? '').trim().replace(/−/g, '-').replace(/,/g, '.');
+  const DECIMAL = /^-?[0-9]+(?:[.][0-9]+)?$/;
   function numEq(a, b) {
     const x = n2(a), y = n2(b);
-    if (!x || !y || /[?_]/.test(x)) return false;
-    const fx = Number(x), fy = Number(y);
-    if (!isNaN(fx) && !isNaN(fy)) return Math.abs(fx - fy) < 1e-9;
-    return x === y;
+    return DECIMAL.test(x) && DECIMAL.test(y) && Number.isFinite(+x) && Number.isFinite(+y) && Math.abs(+x - +y) < 1e-9;
   }
   function keyFor(b, made) {
-    const codes = Object.keys(b.keys);
     const m = cleanMade(made);
-    if (b.keys[m]) return { k: b.keys[m], code: m, exact: true };
-    const hit = codes.find(c => m && Number(c) === Number(m));
-    if (hit) return { k: b.keys[hit], code: hit, exact: true };
-    if (codes.length === 1) return { k: b.keys[codes[0]], code: codes[0], exact: false };
+    if (!m) return null;
+    if (Object.hasOwn(b.keys, m)) return { k: b.keys[m], code: m };
+    const hits = Object.keys(b.keys).filter(c => /^[0-9]+$/.test(c) && Number(c) === Number(m));
+    if (hits.length === 1) return { k: b.keys[hits[0]], code: hits[0] };
     return null;
   }
   const P2QC = [0, 0.1, 0.25, 0.5, 1];
   function grade(r, b) {
     const cfg = b.cfg, kf = keyFor(b, r.made);
-    const g = { has: !!kf, code: kf && kf.code, exact: kf && kf.exact, p1: 0, p2: 0, p3: 0, total: 0, max: 0, c1: [], c2: [], c3: [], n1: 0, n3: 0 };
+    const g = { has: !!kf, p1: 0, p2: 0, p3: 0, total: 0, max: 0, c1: [], c2: [], c3: [], n1: 0, n3: 0 };
     if (!kf) return g;
     const k = kf.k;
     for (let q = 0; q < 12; q++) {
@@ -121,8 +126,9 @@
       g.c3.push(ok); if (ok) { g.p3 += cfg.pts3; g.n3++; }
     }
     const R = x => Math.round(x * 1000) / 1000;
-    g.p1 = R(g.p1); g.p2 = R(g.p2); g.p3 = R(g.p3); g.max = R(g.max);
     g.total = R(g.p1 + g.p2 + g.p3);
+    g.p1 = R(g.p1); g.p2 = R(g.p2); g.p3 = R(g.p3); g.max = R(g.max);
+    g.has = g.c1.some(x => x !== null) || g.c2.some(row => row.some(x => x !== null)) || g.c3.some(x => x !== null);
     return g;
   }
   const studentOf = (b, sbd) => { const n = normSbd(sbd); return n ? b.students.find(s => normSbd(s.sbd) === n) : null; };
@@ -132,7 +138,7 @@
     return new Promise((ok, no) => {
       const url = URL.createObjectURL(file), im = new Image();
       im.onload = () => { ok(im); setTimeout(() => URL.revokeObjectURL(url), 1000); };
-      im.onerror = () => no(new Error('Không đọc được ảnh'));
+      im.onerror = () => { URL.revokeObjectURL(url); no(new Error('Không đọc được ảnh')); };
       im.src = url;
     });
   }
@@ -143,23 +149,28 @@
     c.getContext('2d').drawImage(src, 0, 0, c.width, c.height);
     return c;
   }
-  const resSig = x => JSON.stringify([normSbd(x.sbd), cleanMade(x.made), x.p1, x.p2, x.p3]);
-  async function gradeSource(src, w, h, opts = {}) {
+  const resSig = x => {
+    const sbd = normSbd(x.sbd), made = cleanMade(x.made);
+    return sbd && made ? JSON.stringify([sbd, Number(made), x.p1, x.p2, x.p3]) : null;
+  };
+  async function gradeSource(src, w, h, batchId) {
+    if (S.cur !== batchId || view !== 'batch') throw new Error('Đợt chấm đã thay đổi');
     const c = toCanvas(src, w, h, 2400);
     const img = c.getContext('2d').getImageData(0, 0, c.width, c.height);
     const r = OMR.readSheet(img, { thr: S.set.thr });
     if (!r.ok) return r;
     const c2 = toCanvas(c, c.width, c.height, 1400), k2 = c2.width / c.width;
     const blob = await new Promise(ok => c2.toBlob(ok, 'image/jpeg', 0.72));
+    if (!blob) throw new Error('Không tạo được ảnh phiếu');
+    if (S.cur !== batchId || view !== 'batch') throw new Error('Đợt chấm đã thay đổi');
     const marks = L.bubbles.map(b => { const m = r.marks[b.id]; return [Math.round(m.x * k2 * 10) / 10, Math.round(m.y * k2 * 10) / 10, Math.round(m.r * k2 * 10) / 10, m.on ? 1 : 0]; });
-    const rec = { id: uid(), batchId: S.cur, time: Date.now(), sbd: r.sbd, made: r.made, p1: r.p1, p2: r.p2, p3: r.p3, warn: r.warn, marks, img: blob, edited: false };
-    {
-      // phiếu giống hệt một bài đã chấm trong đợt (cùng SBD, mã đề, bài làm) → không lưu thêm
-      const same = RES.find(x => x.batchId === S.cur && resSig(x) === resSig(rec));
-      if (same) return { ok: true, dup: true, rec: same };
-    }
+    const rec = { id: uid(), batchId, time: Date.now(), sbd: r.sbd, made: r.made, p1: r.p1, p2: r.p2, p3: r.p3, warn: r.warn, marks, img: blob, edited: false };
+    const sig = resSig(rec);
+    const same = sig && RES.find(x => x.batchId === batchId && resSig(x) === sig);
+    if (same) return { ok: true, dup: true, rec: same };
     rec.synced = false;
-    await resPut(rec); RES.unshift(rec);
+    await resPut(rec);
+    if (S.cur === batchId && view === 'batch') RES.unshift(rec);
     syncRec(rec);
     return { ok: true, rec };
   }
@@ -192,6 +203,7 @@
     const ctx = canvas.getContext('2d');
     ctx.translate(-x0, -y0);
     ctx.drawImage(bmp, 0, 0);
+    bmp.close();
     const lw = Math.max(2, (x1 - x0) / 320);
     const circ = (m, color, dash) => {
       ctx.beginPath(); ctx.setLineDash(dash ? [lw * 1.6, lw * 1.4] : []);
@@ -222,7 +234,9 @@
 
   // ================= TÀI KHOẢN & ĐỒNG BỘ =================
   const LS = { get: k => { try { return localStorage.getItem(k); } catch (e) { return null; } }, set: (k, v) => { try { v === null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch (e) { } } };
-  const CL = { token: LS.get('tn_tok'), user: JSON.parse(LS.get('tn_user') || 'null'), v: 0, status: 'idle', pend: 0 };
+  let savedUser;
+  try { savedUser = JSON.parse(LS.get('tn_user') || 'null'); } catch (e) { }
+  const CL = { token: LS.get('tn_tok'), user: savedUser, v: 0, status: 'idle', pend: 0 };
   const cloudOn = () => !!(CL.token && CL.user);
   const hashStr = s => { let h = 2166136261; for (const c of s) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619); } return (h >>> 0).toString(36); };
   const dbNameFor = email => 'cham-tn-pdl-u-' + hashStr(String(email).toLowerCase());
@@ -300,18 +314,75 @@
   }
 
   // --- bài chấm ---
-  const blobToB64 = b => new Promise(ok => { const fr = new FileReader(); fr.onload = () => ok(String(fr.result).split(',')[1]); fr.readAsDataURL(b); });
-  const syncing = new Set();
+  const blobToB64 = b => new Promise((ok, no) => {
+    const fr = new FileReader();
+    fr.onload = () => ok(String(fr.result).split(',')[1]);
+    fr.onerror = () => no(fr.error);
+    fr.readAsDataURL(b);
+  });
+  const syncing = new Map();
+  const deleting = new Set();
   async function syncRec(rec) {
-    if (!cloudOn() || rec.synced || syncing.has(rec.id)) { countPend(); return; }
-    syncing.add(rec.id); setStatus('busy');
-    try {
-      if (!rec.imgUrl && rec.img) { const r = await api('upload', 'POST', { id: rec.id, b64: await blobToB64(rec.img) }); rec.imgUrl = r.url; }
-      const { img, synced, ...pub } = rec;
-      await api('results', 'POST', { batch: rec.batchId, rec: pub });
-      rec.synced = true; await resPut(rec); setStatus('ok');
-    } catch (e) { authFail(e); }
-    syncing.delete(rec.id); countPend();
+    if (!cloudOn() || rec.synced || deleting.has(rec.id)) return;
+    const active = syncing.get(rec.id);
+    if (active) return active;
+    const account = CL.user.email, store = db;
+    const sameAccount = () => cloudOn() && CL.user.email === account && db === store;
+    const pubData = ({ img, synced, ...pub }) => pub;
+    const current = () => tx('res', 'readonly', s => s.get(rec.id));
+    const task = (async () => {
+      setStatus('busy');
+      let url = rec.imgUrl;
+      while (sameAccount() && !deleting.has(rec.id)) {
+        const draft = await current();
+        if (!draft || draft.synced || !sameAccount() || deleting.has(rec.id)) return;
+        if (!url && draft.img) {
+          const b64 = await blobToB64(draft.img);
+          if (!sameAccount() || deleting.has(rec.id)) return;
+          const uploaded = await api('upload', 'POST', { id: draft.id, b64 });
+          url = uploaded.url;
+          if (!sameAccount()) return;
+        }
+        const pub = pubData(draft);
+        if (url) pub.imgUrl = url;
+        await api('results', 'POST', { batch: draft.batchId, rec: pub });
+        if (!sameAccount() || deleting.has(rec.id)) return;
+        const unchanged = await new Promise((resolve, reject) => {
+          const t = store.transaction('res', 'readwrite'), res = t.objectStore('res');
+          const get = res.get(rec.id);
+          let done = false;
+          get.onsuccess = () => {
+            const latest = get.result;
+            if (!latest || deleting.has(rec.id)) return;
+            done = JSON.stringify(pubData(latest)) === JSON.stringify(pubData(draft));
+            if (url) latest.imgUrl = url;
+            latest.synced = done;
+            res.put(latest);
+          };
+          t.oncomplete = () => resolve(done);
+          t.onabort = () => reject(t.error);
+        });
+        if (unchanged) {
+          const visible = RES.find(r => r.id === rec.id);
+          if (visible && JSON.stringify(pubData(visible)) === JSON.stringify(pubData(draft))) {
+            visible.synced = true;
+            if (url) visible.imgUrl = url;
+          }
+          setStatus('ok');
+          return;
+        }
+      }
+    })();
+    syncing.set(rec.id, task);
+    try { await task; }
+    catch (e) { if (sameAccount()) authFail(e); }
+    finally { syncing.delete(rec.id); if (sameAccount()) countPend(); }
+  }
+  async function commitResult(rec) {
+    rec.edited = true;
+    rec.synced = false;
+    try { await resPut(rec); await syncRec(rec); }
+    catch (e) { toast('Không lưu được bài: ' + e.message); }
   }
   async function countPend() {
     if (!cloudOn() || !db) return;
@@ -323,7 +394,7 @@
     const q = JSON.parse(LS.get('tn_delq_' + CL.user.email) || '[]');
     if (q.length) {
       const left = [];
-      for (const d of q) { try { await api('results', 'DELETE', d); } catch (e) { if (e.offline) left.push(d); } }
+      for (const d of q) { try { await api('results', 'DELETE', d); } catch (e) { left.push(d); if (authFail(e)) return; } }
       LS.set('tn_delq_' + CL.user.email, JSON.stringify(left));
     }
     for (const r of await resAll()) if (!r.synced) await syncRec(r);
@@ -343,10 +414,15 @@
     RES.sort((a, c) => c.time - a.time);
     if (!cloudOn()) return;
     try {
+      const store = db;
       const r = await api('results?batch=' + encodeURIComponent(bid));
+      if (db !== store || S.cur !== bid || view !== 'batch') return;
       const srv = new Map(r.results.map(x => [x.id, x]));
       const loc = new Map(RES.map(x => [x.id, x]));
+      const pending = JSON.parse(LS.get('tn_delq_' + CL.user.email) || '[]').filter(d => d.batch === bid);
+      const pendingIds = new Set(pending.flatMap(d => d.id || []));
       for (const [id, x] of srv) {
+        if (deleting.has(id) || pendingIds.has(id) || pending.some(d => d.all)) continue;
         const l = loc.get(id);
         if (!l) { const n = Object.assign({}, x, { synced: true }); await resPut(n); RES.push(n); }
         else if (l.synced && JSON.stringify([l.sbd, l.made, l.p1, l.p2, l.p3]) !== JSON.stringify([x.sbd, x.made, x.p1, x.p2, x.p3])) { Object.assign(l, x, { img: l.img, synced: true }); await resPut(l); }
@@ -364,6 +440,7 @@
   }
   async function enterCloud(token, user) {
     CL.token = token; CL.user = user; LS.set('tn_tok', token); LS.set('tn_user', JSON.stringify(user)); LS.set('tn_mode', 'cloud');
+    CL.v = 0;
     await openDB(dbNameFor(user.email)); await loadLocal();
     view = 'home'; render();
     await migrateOld();
@@ -391,9 +468,12 @@
       if (pend && !confirm(`Còn ${pend} bài chưa gửi lên tài khoản (do mất mạng). Đăng xuất bây giờ sẽ mất các bài này trên máy. Vẫn đăng xuất?`)) return;
       try { await api('auth', 'POST', { action: 'logout' }); } catch (e) { }
     }
+    clearTimeout(saveT); clearTimeout(pushT);
     const name = CL.user && dbNameFor(CL.user.email);
     CL.token = null; CL.user = null; CL.v = 0; LS.set('tn_tok', null); LS.set('tn_user', null); LS.set('tn_mode', null);
-    if (db) { try { db.close(); } catch (e) { } db = null; }
+    imgCache.clear();
+    if ($('#cam')) closeCam();
+    if (db) { try { if (expired) await kvSet('state', S); } catch (e) { } db.close(); db = null; }
     if (name && !expired) try { indexedDB.deleteDatabase(name); } catch (e) { }
     S = freshState(); RES = []; lastResult = null; view = 'login'; render();
   }
@@ -580,10 +660,9 @@
       <div class="mute">Phần I đúng ${g.n1}/12 · Phần III đúng ${g.n3}/6</div>` : ''}
       <div style="margin-top:4px"><b>${st ? esc(st.name) : '<span class="mute">(không có trong danh sách)</span>'}</b> ${st && st.cls ? '· ' + esc(st.cls) : ''}</div>
       </div></div>`;
-    if (g.has && !g.exact) h += `<div class="warnbox">Mã đề đọc được “${esc(rec.made)}” không có trong đáp án – đang chấm theo đề ${esc(g.code)}.</div>`;
-    if (!g.has && Object.keys(b.keys).length) h += `<div class="warnbox">Mã đề “${esc(rec.made)}” không khớp đề nào đã nhập.</div>`;
+    if (!keyFor(b, rec.made) && Object.keys(b.keys).length) h += `<div class="warnbox">Mã đề “${esc(rec.made)}” không khớp đề nào đã nhập.</div>`;
     for (const w of rec.warn || []) h += `<div class="warnbox">${esc(w)}</div>`;
-    if (/[_?]/.test(rec.sbd)) h += `<div class="warnbox">Số báo danh có cột chưa tô hoặc tô 2 ô – kiểm tra lại.</div>`;
+    if (!normSbd(rec.sbd)) h += `<div class="warnbox">Số báo danh có cột chưa tô hoặc tô 2 ô – kiểm tra lại.</div>`;
     if (!compact) h += `<div class="grid2" style="margin-top:8px"><div><label class="f">Số báo danh</label><input type="text" inputmode="numeric" data-edit="sbd" value="${esc(rec.sbd)}"></div>
       <div><label class="f">Mã đề</label><input type="text" inputmode="numeric" data-edit="made" value="${esc(rec.made)}"></div></div>`;
     return h;
@@ -597,22 +676,23 @@
       <div class="row" style="margin-top:10px"><button class="btn pri" data-act="nextsheet" style="flex:1">Chấm phiếu tiếp</button><button class="btn" data-act="openres" data-id="${rec.id}">Xem & sửa</button></div>
       <h3>Ảnh đã nhận diện</h3><canvas class="sheet" id="lastCanvas"></canvas>
       <div class="mute" style="margin-top:6px">Xanh lá = đúng · Đỏ = sai · Nét đứt = đáp án đúng ở câu làm sai/bỏ trống · Xanh dương = SBD, mã đề · Tím = câu chưa có đáp án.</div></div>`;
-    drawSheet($('#lastCanvas'), rec);
+    drawSheet($('#lastCanvas'), rec).catch(() => toast('Chưa tải được ảnh phiếu'));
   }
 
   async function handleFiles(files) {
-    const box = $('#lastBox');
+    const box = $('#lastBox'), batchId = S.cur;
     let okN = 0, dupN = 0, bad = 0, last = null, lastOk = null; const errs = [];
     for (let i = 0; i < files.length; i++) {
       if (box) box.innerHTML = `<div class="card mute">Đang chấm ${i + 1}/${files.length}…</div>`;
       await new Promise(r => setTimeout(r, 30));
       try {
         const im = await loadImage(files[i]);
-        const r = await gradeSource(im, im.naturalWidth, im.naturalHeight);
+        const r = await gradeSource(im, im.naturalWidth, im.naturalHeight, batchId);
         if (r.ok && r.dup) { dupN++; lastOk = r; } else if (r.ok) { okN++; lastOk = r; } else { bad++; errs.push(`${files[i].name}: ${r.reason}`); }
         last = r;
       } catch (e) { bad++; errs.push(files[i].name + ': ' + e.message); last = { ok: false }; }
     }
+    if (S.cur !== batchId || view !== 'batch') return;
     lastResult = lastOk || { ok: false, reason: errs.join(' · ') };
     if (lastOk && errs.length) lastResult = Object.assign({}, lastOk, { errs });
     if (files.length > 1 || dupN) toast(`Đã chấm ${okN} phiếu` + (dupN ? `, bỏ qua ${dupN} phiếu đã chấm rồi` : '') + (bad ? `, ${bad} ảnh không đọc được` : ''), 4000);
@@ -632,23 +712,33 @@
     document.body.appendChild(el);
     const video = el.querySelector('video');
     el.querySelector('#camClose').onclick = closeCam;
-    el.querySelector('#camShot').onclick = () => capture(true);
+    const shot = el.querySelector('#camShot');
+    shot.disabled = true;
+    shot.onclick = capture;
     el.querySelector('#optAuto').onchange = e => { S.set.autoNext = e.target.checked; save('set'); };
     el.querySelector('#optSnd').onchange = e => { S.set.sound = e.target.checked; save('set'); };
+    let stream;
     try {
-      CAM.stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } } });
+      stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } } });
     } catch (e) {
-      $('#camMsg').textContent = 'Không mở được camera (' + e.name + '). Hãy cho phép camera hoặc dùng "Chụp và chấm".';
+      el.querySelector('#camMsg').textContent = 'Không mở được camera (' + e.name + '). Hãy cho phép camera hoặc dùng "Chụp và chấm".';
       return;
     }
-    video.srcObject = CAM.stream; await video.play().catch(() => { });
-    try { CAM.wake = await navigator.wakeLock?.request('screen'); } catch (e) { }
-    CAM.on = true; CAM.video = video; CAM.armed = true; CAM.stable = 0; CAM.showing = false;
-    $('#camMsg').textContent = 'Đưa phiếu vào khung, thấy đủ 6 ô vuông đen';
+    if (!el.isConnected) { stream.getTracks().forEach(t => t.stop()); return; }
+    CAM.stream = stream;
+    video.srcObject = stream;
+    await video.play().catch(() => { });
+    let wake;
+    try { wake = await navigator.wakeLock?.request('screen'); } catch (e) { }
+    if (!el.isConnected) { await wake?.release().catch(() => {}); return; }
+    CAM.wake = wake;
+    CAM.on = true; CAM.video = video; CAM.armed = true; CAM.stable = 0; CAM.prev = null; CAM.showing = false;
+    shot.disabled = false;
+    el.querySelector('#camMsg').textContent = 'Đưa phiếu vào khung, thấy đủ 6 ô vuông đen';
     loop();
   }
   function closeCam() {
-    CAM.on = false; clearTimeout(CAM.timer);
+    CAM.on = false; clearTimeout(CAM.timer); clearTimeout(CAM.nextT);
     CAM.stream && CAM.stream.getTracks().forEach(t => t.stop()); CAM.stream = null;
     try { CAM.wake && CAM.wake.release(); } catch (e) { }
     $('#cam') && $('#cam').remove();
@@ -683,15 +773,17 @@
     if (CAM.showing || !CAM.armed) { prog.style.width = '0'; return; }
     $('#camMsg').textContent = 'Đã thấy phiếu – giữ yên…';
     prog.style.width = Math.min(100, CAM.stable / 4 * 100) + '%';
-    if (CAM.stable >= 4) capture(false);
+    if (CAM.stable >= 4) capture();
   }
-  async function capture(manual) {
-    if (CAM.busy) return; CAM.busy = true;
-    const v = CAM.video;
-    $('#camMsg').textContent = 'Đang chấm…';
+  async function capture() {
+    const v = CAM.video, msg = $('#camMsg');
+    if (!CAM.on || CAM.busy || !v?.videoWidth || !msg) return;
+    CAM.busy = true;
+    msg.textContent = 'Đang chấm…';
     try {
-      const r = await gradeSource(v, v.videoWidth, v.videoHeight, { dedupe: !manual });
-      if (!r.ok) { beep(false); $('#camMsg').textContent = r.reason; CAM.busy = false; return; }
+      const r = await gradeSource(v, v.videoWidth, v.videoHeight, S.cur);
+      if (!msg.isConnected) return;
+      if (!r.ok) { beep(false); msg.textContent = r.reason; return; }
       CAM.armed = false; CAM.showing = true; lastResult = r;
       beep(true);
       const card = $('#camCard'); card.classList.remove('hidden');
@@ -702,8 +794,8 @@
       card.querySelector('#camView').onclick = () => { closeCam(); tab = 'cham'; render(); };
       if (S.set.autoNext) CAM.nextT = setTimeout(next, 2000);   // ẩn kết quả; chỉ chấm tiếp khi phiếu cũ đã rời khỏi khung
       $('#camMsg').textContent = S.set.autoNext ? 'Bỏ phiếu này ra, đưa phiếu tiếp theo vào' : 'Bấm "Chấm phiếu tiếp"';
-    } catch (e) { $('#camMsg').textContent = 'Lỗi: ' + e.message; }
-    CAM.busy = false;
+    } catch (e) { msg.textContent = 'Lỗi: ' + e.message; }
+    finally { CAM.busy = false; }
   }
 
   // ---------------- tab: đáp án ----------------
@@ -729,7 +821,7 @@
     if (!codes.length) return h + `<div class="card mute">Chưa có mã đề nào. Nhập từ Excel hoặc bấm “+ Thêm mã đề”.</div>`;
     const code = codes[keyIdx], k = b.keys[code];
     h += `<div class="card"><h2>Đáp án từng đề</h2><div class="made-tabs">${codes.map((c, i) => `<button class="${i === keyIdx ? 'on' : ''}" data-act="keytab" data-i="${i}">Đề ${esc(c)}</button>`).join('')}</div>
-      <div class="row"><div style="flex:1"><label class="f">Mã đề (đúng như học sinh tô)</label><input type="text" inputmode="numeric" maxlength="3" data-kcode value="${esc(code)}"></div>
+      <div class="row"><div style="flex:1"><label class="f">Mã đề (1–3 chữ số)</label><input type="text" inputmode="numeric" maxlength="3" data-kcode value="${esc(code)}"></div>
       <button class="btn sm danger" data-act="delkey" style="margin-top:22px">Xoá đề này</button></div>
       <h3>Phần I <span class="mute">– chạm để chọn; chọn nhiều ô nếu câu có nhiều đáp án đúng; chọn cả 4 ô = câu lỗi, ai cũng được điểm</span></h3>
       <input type="text" placeholder="Dán nhanh, ví dụ: ABCDDCBAABCD" data-quick="p1" style="margin-bottom:8px">
@@ -742,30 +834,55 @@
     return h;
   }
   function normP2(s) {
-    return String(s ?? '').toUpperCase().replace(/\s/g, '').split('').map(c => /[ĐDT1]/.test(c) ? 'Đ' : /[SF0]/.test(c) ? 'S' : '').filter(Boolean).slice(0, 4);
+    const val = String(s ?? '').toUpperCase().replace(/\s/g, '');
+    if (!/^[ĐDT1SF0_]{0,4}$/.test(val)) throw new Error('Phần II cần tối đa 4 ký hiệu Đ/S, dùng _ cho ý trống');
+    const a = [...val].map(c => /[ĐDT1]/.test(c) ? 'Đ' : /[SF0]/.test(c) ? 'S' : '');
+    return [0, 1, 2, 3].map(i => a[i] || '');
   }
   function p3Val(v) {
-    if (v === null || v === undefined) return '';
-    if (typeof v === 'number') return String(Math.round(v * 1e6) / 1e6).replace('.', ',');
-    return String(v).trim().replace(/−/g, '-').replace('.', ',');
+    return n2(v).replace('.', ',');
   }
+  const keyRowLabel = i => i < 12 ? `I.${i + 1}` : i < 16 ? `II.${i - 11}` : `III.${i - 15}`;
   function parseKeyRows(rows) {
-    const hi = rows.findIndex(r => r && r.slice(1).some(c => /^\s*\d{1,4}\s*$/.test(String(c ?? ''))));
-    if (hi < 0) throw new Error('Không thấy hàng mã đề (hàng đầu phải là các mã đề)');
-    const head = rows[hi], data = rows.slice(hi + 1).filter(r => r && r.length && String(r[0] ?? '').trim() !== '');
-    if (data.length < 22) throw new Error(`File có ${data.length} dòng câu hỏi, cần đủ 22 dòng (12 + 4 + 6)`);
-    const out = {};
-    head.forEach((c, ci) => {
-      if (!ci) return; const code = cleanMade(c); if (!code) return;
+    const hi = rows.findIndex(r => r && (String(r[0] ?? '').trim().toLowerCase() === 'câu' ||
+      r.slice(1).some(c => cleanMade(c))));
+    if (hi < 0) throw new Error('Không thấy hàng mã đề');
+    const head = rows[hi], data = rows.slice(hi + 1).filter(r => r?.some(v => String(v ?? '').trim()));
+    if (data.length !== 22) throw new Error(`File có ${data.length} dòng câu hỏi, cần đủ 22 dòng (12 + 4 + 6)`);
+    const labels = data.map(r => String(r[0] ?? '').trim().toUpperCase());
+    const numberOnly = labels.every((v, i) => v === String(i + 1)) ||
+      labels.every((v, i) => v === keyRowLabel(i).split('.')[1]);
+    if (!numberOnly && labels.some((v, i) => v !== keyRowLabel(i))) {
+      throw new Error('Thứ tự câu hỏi không khớp tệp mẫu (I.1 đến III.6)');
+    }
+    const out = {}, numericCodes = new Set();
+    for (let ci = 1; ci < Math.max(head.length, ...data.map(r => r.length)); ci++) {
+      const rawCode = String(head[ci] ?? '').trim();
+      if (!rawCode && !data.some(r => String(r[ci] ?? '').trim())) continue;
+      const code = cleanMade(rawCode);
+      if (!code) throw new Error(`Cột ${ci + 1}: mã đề phải có từ 1 đến 3 chữ số`);
+      if (numericCodes.has(Number(code))) throw new Error(`Trùng mã đề ${code}`);
+      numericCodes.add(Number(code));
       const k = emptyKey();
       for (let i = 0; i < 22; i++) {
-        const v = data[i][ci];
-        if (i < 12) k.p1[i] = String(v ?? '').toUpperCase().replace(/[^ABCD]/g, '').split('').filter((x, j, a) => a.indexOf(x) === j).sort().join('');
-        else if (i < 16) { const a = normP2(v); k.p2[i - 12] = [0, 1, 2, 3].map(j => a[j] || ''); }
-        else k.p3[i - 16] = p3Val(v);
+        const v = String(data[i][ci] ?? '').trim();
+        try {
+          if (i < 12) {
+            const a = v.toUpperCase().replace(/[\s,;/]+/g, '');
+            if (!/^[ABCD]*$/.test(a) || (v && !a)) throw new Error('chỉ dùng chữ A, B, C, D');
+            k.p1[i] = [...new Set(a)].sort().join('');
+          } else if (i < 16) {
+            k.p2[i - 12] = normP2(v);
+          } else {
+            if (v && (!DECIMAL.test(n2(v)) || !Number.isFinite(+n2(v)))) throw new Error('cần nhập số thập phân');
+            k.p3[i - 16] = p3Val(v);
+          }
+        } catch (e) {
+          throw new Error(`Đề ${code}, câu ${keyRowLabel(i)}: ${e.message}`);
+        }
       }
       out[code] = k;
-    });
+    }
     return out;
   }
   async function readTable(file) {
@@ -783,11 +900,11 @@
     const cs = codes.length ? codes : ['101', '102'];
     const rows = [['Câu', ...cs]];
     for (let i = 0; i < 22; i++) {
-      const lab = i < 12 ? `I.${i + 1}` : i < 16 ? `II.${i - 11}` : `III.${i - 15}`;
+      const lab = keyRowLabel(i);
       rows.push([lab, ...cs.map(c => {
         const k = b.keys[c];
         if (!k) return i < 12 ? 'ABCD'[(i + +c) % 4] : i < 16 ? 'ĐSSĐ' : '2,5';
-        return i < 12 ? k.p1[i] : i < 16 ? k.p2[i - 12].join('') : k.p3[i - 16];
+        return i < 12 ? k.p1[i] : i < 16 ? k.p2[i - 12].map(v => v || '_').join('') : k.p3[i - 16];
       })]);
     }
     const wb = XLSX.utils.book_new(), ws = XLSX.utils.aoa_to_sheet(rows);
@@ -834,7 +951,7 @@
     for (const r of rows) {
       if (!r || r.length < 2) continue;
       const sbd = String(r[0] ?? '').trim(), name = String(r[1] ?? '').trim(), cls = String(r[2] ?? '').trim();
-      if (!sbd || !/\d/.test(sbd) || !name) continue;
+      if (!normSbd(sbd) || !name) continue;
       const old = b.students.find(s => normSbd(s.sbd) === normSbd(sbd));
       if (old) { old.name = name; old.cls = cls; } else b.students.push({ sbd, name, cls });
       n++;
@@ -886,18 +1003,19 @@
       const avg = sc.reduce((a, c) => a + c, 0) / sc.length, bins = Array(11).fill(0);
       sc.forEach(x => bins[Math.min(10, Math.floor(x + 1e-9))]++);
       const mx = Math.max(...bins);
-      st = `<div class="stats" style="font-size:14px"><span>Số bài <b>${RES.length}</b></span><span>TB <b>${fmt(avg)}</b></span><span>Cao nhất <b>${fmt(Math.max(...sc))}</b></span><span>Thấp nhất <b>${fmt(Math.min(...sc))}</b></span><span>≥ 5: <b>${sc.filter(x => x >= 5).length}</b></span></div>
+      st = `<div class="stats" style="font-size:14px"><span>Số bài <b>${RES.length}</b></span><span>TB (/10) <b>${fmt(avg)}</b></span><span>Cao nhất <b>${fmt(Math.max(...sc))}</b></span><span>Thấp nhất <b>${fmt(Math.min(...sc))}</b></span><span>≥ 5: <b>${sc.filter(x => x >= 5).length}</b></span></div>
       <div class="bars">${bins.map(c => `<div style="height:${mx ? c / mx * 100 : 0}%"><span>${c || ''}</span></div>`).join('')}</div><div class="barsx">${bins.map((c, i) => `<span>${i}</span>`).join('')}</div><div class="mute" style="font-size:12px">Phân bố điểm (quy về thang 10)</div>`;
     }
-    const sbdCnt = {}; RES.forEach(r => { const k = normSbd(r.sbd); sbdCnt[k] = (sbdCnt[k] || 0) + 1; });
-    const nDup = RES.length - new Set(RES.map(resSig)).size;
+    const sbdCnt = {}; RES.forEach(r => { const k = normSbd(r.sbd); if (k) sbdCnt[k] = (sbdCnt[k] || 0) + 1; });
+    const signatures = RES.map(resSig).filter(Boolean);
+    const nDup = signatures.length - new Set(signatures).size;
     let h = `<div class="card"><h2>Kết quả đã lưu</h2>${st}
       ${nDup ? `<div class="warnbox" style="margin-top:8px">Có <b>${nDup}</b> bài bị chấm trùng (cùng một phiếu chấm nhiều lần). <button class="btn sm" data-act="dedupres" style="margin-left:6px">Xoá bài trùng</button></div>` : ''}
       <div class="row" style="margin-top:10px"><button class="btn sm pri" data-act="exportres">⬇ Tải bảng điểm Excel</button><button class="btn sm" data-act="zipimg">🗂 Tải tất cả ảnh phiếu (ZIP)</button><button class="btn sm danger" data-act="clearres">Xoá tất cả</button></div></div>
       <div class="card"><div class="row"><span class="mute">Sắp xếp:</span><select data-sort style="width:auto"><option value="new" ${resSort === 'new' ? 'selected' : ''}>Mới chấm trước</option><option value="sbd" ${resSort === 'sbd' ? 'selected' : ''}>Theo số báo danh</option><option value="score" ${resSort === 'score' ? 'selected' : ''}>Điểm cao trước</option></select></div>
       <div style="margin-top:6px">${sortedRes().map(r => {
         const g = grade(r, b), s = studentOf(b, r.sbd), dupS = (sbdCnt[normSbd(r.sbd)] || 0) > 1;
-        const w = (!g.has && Object.keys(b.keys).length) || (g.has && !g.exact) || /[_?]/.test(r.sbd) || (r.warn && r.warn.length);
+        const w = (!keyFor(b, r.made) && Object.keys(b.keys).length) || !normSbd(r.sbd) || (r.warn && r.warn.length);
         return `<div class="res" data-act="openres" data-id="${r.id}"><div class="sc">${g.has ? fmt(g.total) : '—'}</div><div class="who"><b>${s ? esc(s.name) : 'SBD ' + esc(r.sbd)}</b>
           <span class="mute">SBD ${esc(r.sbd)} · Mã đề ${esc(r.made)}${g.has ? ` · I: ${fmt(g.p1)} · II: ${fmt(g.p2)} · III: ${fmt(g.p3)}` : ''}${r.edited ? ' · đã sửa' : ''}</span>
           ${w ? `<div class="warnl">⚠ Cần kiểm tra (mã đề / số báo danh)</div>` : ''}${dupS ? `<div class="warnl">⚠ Trùng số báo danh với bài khác</div>` : ''}</div><button class="x" data-act="delres" data-id="${r.id}">×</button></div>`;
@@ -931,8 +1049,8 @@
         <div class="card"><h3 style="margin-top:0">Ảnh phiếu</h3><canvas class="sheet" id="detCanvas"></canvas></div>`;
     };
     modal('Xem và sửa bài', '<div id="detBody"></div>', (mb, close) => {
-      const paint = () => { mb.querySelector('#detBody').innerHTML = body(); drawSheet(mb.querySelector('#detCanvas'), rec); };
-      const commit = () => { rec.edited = true; rec.synced = false; resPut(rec); syncRec(rec); };
+      const paint = () => { mb.querySelector('#detBody').innerHTML = body(); drawSheet(mb.querySelector('#detCanvas'), rec).catch(() => toast('Chưa tải được ảnh phiếu')); };
+      const commit = () => commitResult(rec);
       paint();
       mb.addEventListener('click', e => {
         const t = e.target.closest('button'); if (!t) return;
@@ -954,10 +1072,28 @@
       obs.observe(document.body, { childList: true });
     });
   }
+  async function deleteResults(batch, ids, all = false) {
+    const store = db;
+    ids.forEach(id => deleting.add(id));
+    try {
+      await Promise.allSettled(ids.map(id => syncing.get(id)));
+      if (db !== store) return;
+      for (const id of ids) await resDel(id);
+      if (S.cur === batch) {
+        const removed = new Set(ids);
+        RES = RES.filter(r => !removed.has(r.id));
+        if (removed.has(lastResult?.rec?.id)) lastResult = null;
+      }
+      await cloudDel(batch, all ? null : ids);
+    } finally {
+      ids.forEach(id => deleting.delete(id));
+    }
+  }
   async function delRes(id) {
     const r = RES.find(x => x.id === id);
-    await resDel(id); RES = RES.filter(r => r.id !== id); if (lastResult && lastResult.rec && lastResult.rec.id === id) lastResult = null; render();
-    if (r) cloudDel(r.batchId, [id]);
+    if (!r) return;
+    try { await deleteResults(r.batchId, [id]); render(); }
+    catch (e) { toast('Không xoá được bài: ' + e.message); }
   }
 
   function resRow(r, b, i) {
@@ -967,9 +1103,7 @@
   }
   const RES_HEAD = ['STT', 'Số báo danh', 'Họ và tên', 'Lớp', 'Mã đề', 'Phần I', 'Phần II', 'Phần III', 'Tổng điểm', 'Điểm tối đa',
     ...[...Array(12)].map((_, i) => 'I.' + (i + 1)), ...[...Array(4)].map((_, i) => 'II.' + (i + 1)), ...[...Array(6)].map((_, i) => 'III.' + (i + 1))];
-  function exportRes() {
-    const b = B(); if (!window.XLSX) return toast('Chưa tải được thư viện Excel');
-    const a = RES.slice().sort((x, y) => (+normSbd(x.sbd) || 1e12) - (+normSbd(y.sbd) || 1e12));
+  function resultWorkbook(b, a) {
     const wb = XLSX.utils.book_new();
     // Trang 1: bảng điểm gọn (dễ xem trên điện thoại, dễ in)
     const short = [['STT', 'Số báo danh', 'Họ và tên', 'Lớp', 'Mã đề', 'Phần I', 'Phần II', 'Phần III', 'Tổng điểm']];
@@ -981,7 +1115,41 @@
     const ws = XLSX.utils.aoa_to_sheet([RES_HEAD, ...a.map((r, i) => resRow(r, b, i))]);
     ws['!cols'] = [{ wch: 5 }, { wch: 11 }, { wch: 24 }, { wch: 7 }, { wch: 7 }];
     XLSX.utils.book_append_sheet(wb, ws, 'Chi tiet bai lam');
-    download(wb, `bang_diem_${b.name.replace(/[^\p{L}\p{N}]+/gu, '_')}.xlsx`);
+    return wb;
+  }
+  const bySbd = (x, y) => Number(normSbd(x.sbd) || Infinity) - Number(normSbd(y.sbd) || Infinity);
+  function exportRes() {
+    if (!window.XLSX) return toast('Chưa tải được thư viện Excel');
+    const b = B();
+    download(resultWorkbook(b, RES.slice().sort(bySbd)), `bang_diem_${b.name.replace(/[^\p{L}\p{N}]+/gu, '_')}.xlsx`);
+  }
+  const filePart = value => String(value ?? '').replace(/[<>:"/\\|?*\u0000-\u001f]/g, '_').trim().slice(0, 60);
+  let zipping = false;
+  async function zipImages() {
+    if (zipping) return;
+    if (!window.XLSX || !window.JSZip) return toast('Chưa tải được thư viện Excel hoặc ZIP');
+    const b = B(), a = structuredClone(RES).sort(bySbd);
+    zipping = true;
+    toast(`Đang gom ${a.length} ảnh phiếu…`);
+    try {
+      const zip = new JSZip();
+      for (const [i, r] of a.entries()) {
+        const img = r.img || (r.imgUrl && await remoteImg(r.imgUrl));
+        if (!img) throw new Error(`Không có ảnh phiếu của SBD ${r.sbd || 'chưa xác định'}`);
+        const student = studentOf(b, r.sbd), g = grade(r, b);
+        const name = [String(i + 1).padStart(3, '0'), 'SBD ' + (r.sbd || '_'), student?.name, student?.cls,
+          'Đề ' + (r.made || '_'), g.has ? fmt(g.total) + 'đ' : ''].filter(Boolean).map(filePart).join(' - ');
+        zip.file(name + '.jpg', await img.arrayBuffer());
+      }
+      zip.file('_bang_diem.xlsx', XLSX.write(resultWorkbook(b, a), { type: 'array', bookType: 'xlsx' }));
+      const url = URL.createObjectURL(await zip.generateAsync({ type: 'blob' }));
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `anh_phieu_${filePart(b.name)}.zip`;
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (e) { toast('Không tạo được ZIP: ' + e.message, 5000); }
+    finally { zipping = false; }
   }
   function exportList() {
     const b = B(); if (!window.XLSX) return toast('Chưa tải được thư viện Excel');
@@ -1046,9 +1214,8 @@
     else if (act === 'delbatch') {
       const x = S.batches.find(z => z.id === id);
       if (confirm(`Xoá đợt “${x.name}” cùng toàn bộ đáp án, danh sách và bài đã chấm? Không hoàn tác được.`)) {
-        for (const r of await resOfBatch(id) || []) await resDel(r.id);
+        await deleteResults(id, (await resOfBatch(id)).map(r => r.id), true);
         S.batches = S.batches.filter(z => z.id !== id); S.deleted.push(id); save('del'); render();
-        cloudDel(id, null);
       }
     }
     else if (act === 'print') openPrint();
@@ -1061,13 +1228,13 @@
     else if (act === 'nextsheet') { lastResult = null; render(); }
     else if (act === 'openres') { if (e.target.closest('.x')) return; openResult(id); }
     else if (act === 'delres') { e.stopPropagation(); if (confirm('Xoá bài này? Không hoàn tác được.')) delRes(id); }
-    else if (act === 'clearres') { if (confirm(`Xoá toàn bộ ${RES.length} bài đã chấm của đợt này? Nên xuất Excel trước.`)) { for (const r of RES) await resDel(r.id); RES = []; lastResult = null; render(); cloudDel(S.cur, null); } }
+    else if (act === 'clearres') { if (confirm(`Xoá toàn bộ ${RES.length} bài đã chấm của đợt này? Nên xuất Excel trước.`)) { await deleteResults(S.cur, RES.map(r => r.id)); render(); } }
     else if (act === 'dedupres') {
       const seen = new Set(), del = [];
-      RES.slice().sort((x, y) => x.time - y.time).forEach(r => { const k = resSig(r); if (seen.has(k)) del.push(r.id); else seen.add(k); });
+      RES.slice().sort((x, y) => x.time - y.time).forEach(r => { const k = resSig(r); if (!k) return; if (seen.has(k)) del.push(r.id); else seen.add(k); });
       if (del.length && confirm(`Xoá ${del.length} bài chấm trùng (giữ lại 1 bài cho mỗi phiếu)?`)) {
-        for (const id of del) await resDel(id);
-        RES = RES.filter(r => !del.includes(r.id)); render(); cloudDel(S.cur, del); toast(`Đã xoá ${del.length} bài trùng`);
+        await deleteResults(S.cur, del);
+        render(); toast(`Đã xoá ${del.length} bài trùng`);
       }
     }
     else if (act === 'exportres') exportRes();
@@ -1075,7 +1242,9 @@
     else if (act === 'exportlist') exportList();
     else if (act === 'keytab') { keyIdx = +t.dataset.i; render(); }
     else if (act === 'addkey') {
-      let c = 101; while (b.keys[String(c)]) c++;
+      let c = 101;
+      while (c <= 999 && keyFor(b, String(c))) c++;
+      if (c > 999) return toast('Hãy nhập mã đề còn trống từ 000 đến 100 qua tệp Excel.');
       b.keys[String(c)] = emptyKey(); save(); keyIdx = Object.keys(b.keys).sort().indexOf(String(c)); render();
     }
     else if (act === 'delkey') { const c = Object.keys(b.keys).sort()[keyIdx]; if (confirm(`Xoá đáp án đề ${c}?`)) { delete b.keys[c]; keyIdx = 0; save(); render(); } }
@@ -1106,10 +1275,15 @@
       if (t.dataset.file === 'one' || t.dataset.file === 'many') return handleFiles(files);
       try {
         const rows = await readTable(files[0]);
+        if (b !== B() || view !== 'batch') return;
         if (t.dataset.file === 'key') {
           const ks = parseKeyRows(rows); const cs = Object.keys(ks);
           if (!cs.length) throw new Error('Không đọc được mã đề nào');
-          Object.assign(b.keys, ks); save(); keyIdx = 0;
+          for (const c of cs) {
+            for (const old of Object.keys(b.keys)) if (old !== c && Number(old) === Number(c)) delete b.keys[old];
+            b.keys[c] = ks[c];
+          }
+          save(); keyIdx = 0;
           toast(`Đã nhập ${cs.length} mã đề: ${cs.join(', ')}`, 4000);
         } else if (t.dataset.file === 'stu') {
           const n = addStudents(rows); toast(`Đã nhập ${n} thí sinh`);
@@ -1121,20 +1295,30 @@
     if (t.dataset.cfg) { b.cfg[t.dataset.cfg] = t.dataset.cfg === 'p2mode' ? t.value : Math.max(0, parseFloat(String(t.value).replace(',', '.')) || 0); save(); render(); return; }
     if (t.dataset.set === 'thr') { S.set.thr = +t.value; save('set'); return; }
     if (t.dataset.sort !== undefined) { resSort = t.value; render(); return; }
-    if (t.dataset.k3 !== undefined) { const k = b.keys[Object.keys(b.keys).sort()[keyIdx]]; k.p3[+t.dataset.k3] = p3Val(t.value); save(); return; }
+    if (t.dataset.k3 !== undefined) {
+      const k = b.keys[Object.keys(b.keys).sort()[keyIdx]], q = +t.dataset.k3, v = n2(t.value);
+      if (v && (!DECIMAL.test(v) || !Number.isFinite(+v))) { toast('Đáp án Phần III phải là số'); t.value = k.p3[q]; return; }
+      k.p3[q] = p3Val(v); t.value = k.p3[q]; save(); return;
+    }
     if (t.dataset.kcode !== undefined) {
       const codes = Object.keys(b.keys).sort(), old = codes[keyIdx], nw = cleanMade(t.value);
-      if (!nw || nw === old) { t.value = old; return; }
-      if (b.keys[nw]) { toast('Mã đề này đã có'); t.value = old; return; }
+      if (!nw || nw === old) { if (!nw) toast('Mã đề phải có từ 1 đến 3 chữ số'); t.value = old; return; }
+      if (Object.keys(b.keys).some(c => c !== old && Number(c) === Number(nw))) { toast('Mã đề này đã có'); t.value = old; return; }
       b.keys[nw] = b.keys[old]; delete b.keys[old]; keyIdx = Object.keys(b.keys).sort().indexOf(nw); save(); render(); return;
     }
     if (t.dataset.quick) {
       const k = b.keys[Object.keys(b.keys).sort()[keyIdx]], v = t.value;
       if (t.dataset.quick === 'p1') { const a = v.toUpperCase().replace(/[^ABCD]/g, '').split(''); a.slice(0, 12).forEach((x, i) => k.p1[i] = x); }
-      else { const parts = v.trim().split(/[\s,;]+/).filter(Boolean); parts.slice(0, 4).forEach((p, i) => { const a = normP2(p); k.p2[i] = [0, 1, 2, 3].map(j => a[j] || ''); }); }
+      else {
+        try {
+          const parts = v.trim().split(/[\s,;]+/).filter(Boolean);
+          if (parts.length > 4) throw new Error('Phần II chỉ có 4 câu');
+          parts.map(normP2).forEach((row, i) => { k.p2[i] = row; });
+        } catch (e) { toast(e.message); return; }
+      }
       save(); render(); return;
     }
-    if (t.dataset.edit && lastResult && lastResult.rec) { const r = lastResult.rec; r[t.dataset.edit] = t.value.trim(); r.edited = true; r.synced = false; resPut(r); syncRec(r); render(); }
+    if (t.dataset.edit && lastResult && lastResult.rec) { const r = lastResult.rec; r[t.dataset.edit] = t.value.trim(); commitResult(r); render(); }
   });
   document.addEventListener('input', e => {
     const t = e.target;

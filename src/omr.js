@@ -273,9 +273,10 @@
         for (let k = 0; k < 12; k++) { const id = `p3_${q}_${j}_${k}`; if (L.byId[id]) { ids.push(id); syms.push(L.P3_SYM[k]); } }
         const on = pick(ids);
         if (on.length === 1) s += syms[on[0]] === '−' ? '-' : syms[on[0]];
-        else if (on.length > 1) s += '?';
+        else s += on.length > 1 ? '?' : '_';
       }
-      p3.push(s);
+      // bỏ cột trống ở đầu/cuối; cột trống ở giữa giữ '_' để báo sai và giáo viên kiểm tra
+      p3.push(s.replace(/^_+|_+$/g, ''));
     }
     const warn = [];
     if (!F.orientOk) warn.push('Không thấy ô chỉ hướng – kiểm tra phiếu có bị ngược không');

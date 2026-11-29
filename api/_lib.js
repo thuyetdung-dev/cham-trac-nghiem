@@ -13,12 +13,18 @@ function mockCmd([c, k, ...a]) {
   if (mem.exp.has(k) && mem.exp.get(k) < now) { mem.kv.delete(k); mem.h.delete(k); mem.exp.delete(k); }
   switch (c) {
     case 'GET': return mem.kv.get(k) ?? null;
-    case 'SET': mem.kv.set(k, a[0]); if (a[1] === 'EX') mem.exp.set(k, now + a[2] * 1000); return 'OK';
-    case 'DEL': { const n = (mem.kv.delete(k) || mem.h.delete(k)) ? 1 : 0; return n; }
+    case 'SET':
+      if (a.includes('NX', 1) && mem.kv.has(k)) return null;
+      mem.kv.set(k, a[0]);
+      if (a[1] === 'EX') mem.exp.set(k, now + a[2] * 1000);
+      else mem.exp.delete(k);
+      return 'OK';
+    case 'DEL': { mem.exp.delete(k); return (mem.kv.delete(k) || mem.h.delete(k)) ? 1 : 0; }
     case 'INCR': { const v = (+mem.kv.get(k) || 0) + 1; mem.kv.set(k, String(v)); return v; }
     case 'EXPIRE': mem.exp.set(k, now + a[0] * 1000); return 1;
     case 'HSET': { const m = mem.h.get(k) || new Map(); for (let i = 0; i < a.length; i += 2) m.set(a[i], a[i + 1]); mem.h.set(k, m); return 1; }
     case 'HDEL': { const m = mem.h.get(k); if (m) for (const f of a) m.delete(f); return 1; }
+    case 'HGET': return mem.h.get(k)?.get(a[0]) ?? null;
     case 'HGETALL': { const m = mem.h.get(k); const out = []; if (m) for (const [f, v] of m) out.push(f, v); return out; }
     case 'HKEYS': { const m = mem.h.get(k); return m ? [...m.keys()] : []; }
     default: throw new Error('mock: ' + c);
@@ -36,21 +42,56 @@ export async function redis(...cmd) {
   return j.result;
 }
 
-async function tcpCmd(cmd) {
-  let c = globalThis.__redisTcp;
-  if (!c) {
-    const { createClient } = await import('redis');
-    c = createClient({ url: process.env.REDIS_URL, socket: { connectTimeout: 8000, reconnectStrategy: n => n > 2 ? new Error('Không kết nối được Redis') : 300 } });
-    c.on('error', () => { });
-    globalThis.__redisTcp = c;
+const COMPARE_AND_SET = `
+local current = redis.call('GET', KEYS[1]) or ''
+if current ~= ARGV[1] then return 0 end
+redis.call('SET', KEYS[1], ARGV[2])
+return 1
+`;
+
+export async function compareAndSet(key, expected, value) {
+  if (MOCK) {
+    if (mockCmd(['GET', key]) !== expected) return false;
+    mockCmd(['SET', key, value]);
+    return true;
   }
-  if (!c.isOpen) await c.connect();
-  return c.sendCommand(cmd);
+  return (await redis('EVAL', COMPARE_AND_SET, 1, key, expected ?? '', value)) === 1;
+}
+
+let tcpConnection;
+async function tcpCmd(cmd) {
+  tcpConnection ??= (async () => {
+    const { createClient } = await import('redis');
+    const client = createClient({ url: process.env.REDIS_URL, socket: { connectTimeout: 8000, reconnectStrategy: n => n > 2 ? new Error('Không kết nối được Redis') : 300 } });
+    client.on('error', () => { });
+    client.on('end', () => { tcpConnection = undefined; });
+    await client.connect();
+    return client;
+  })().catch(err => { tcpConnection = undefined; throw err; });
+  const client = await tcpConnection;
+  return client.sendCommand(cmd);
 }
 
 // ---------- Ảnh (Vercel Blob) ----------
 const memBlob = globalThis.__memBlob || (globalThis.__memBlob = new Map());
+// Kho ảnh kết nối bằng read-write token HOẶC bằng OIDC (BLOB_STORE_ID – cách project đang dùng)
 const hasBlob = () => !!(process.env.BLOB_READ_WRITE_TOKEN || process.env.BLOB_STORE_ID);
+export function ownsBlob(value, uid) {
+  if (typeof value !== 'string') return false;
+  const path = new RegExp('^/phieu/' + uid + '/[a-z0-9_-]+\\.jpg$', 'i');
+  try {
+    if (MOCK) {
+      const url = new URL(value, 'http://localhost');
+      const match = /^\/mockblob\/([^/]+)$/.exec(url.pathname);
+      return !!match && path.test('/' + decodeURIComponent(match[1]));
+    }
+    const url = new URL(value);
+    return url.protocol === 'https:' && !url.port && !url.username && !url.password && !url.search && !url.hash &&
+      /^[a-z0-9-]+\.private\.blob\.vercel-storage\.com$/i.test(url.hostname) && path.test(url.pathname);
+  } catch {
+    return false;
+  }
+}
 // Kho ảnh để chế độ Private: ảnh chỉ xem được qua /api/img sau khi đăng nhập
 export async function blobPut(path, buf) {
   if (MOCK) { const id = path + '-' + crypto.randomBytes(6).toString('hex') + '.jpg'; memBlob.set(id, buf); return (process.env.MOCK_BASE || '') + '/mockblob/' + encodeURIComponent(id); }
@@ -124,7 +165,7 @@ export function handler(fn) {
     } catch (e) {
       res.statusCode = e.status || 500; res.setHeader('Content-Type', 'application/json; charset=utf-8');
       if (!e.status) console.error(e);
-      res.end(JSON.stringify({ error: e.status ? e.message : 'Lỗi máy chủ: ' + e.message }));
+      res.end(JSON.stringify({ error: e.status ? e.message : 'Lỗi máy chủ' }));
     }
   };
 }

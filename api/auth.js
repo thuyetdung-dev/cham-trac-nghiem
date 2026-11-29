@@ -18,9 +18,10 @@ export default handler(async (req) => {
     if (String(b.password || '').length < 6) throw httpErr(400, 'Mật khẩu cần ít nhất 6 ký tự');
     const name = String(b.name || '').trim().slice(0, 80);
     if (!name) throw httpErr(400, 'Nhập họ và tên');
-    if (await getUser(email)) throw httpErr(409, 'Email này đã có tài khoản – hãy đăng nhập');
     const u = { name, ...hashPw(b.password), created: Date.now() };
-    await redis('SET', 'user:' + email, JSON.stringify(u));
+    if (!await redis('SET', 'user:' + email, JSON.stringify(u), 'NX')) {
+      throw httpErr(409, 'Email này đã có tài khoản – hãy đăng nhập');
+    }
     await redis('HSET', 'users', email, name);
     return { token: await newSession(email), user: pub(email, u) };
   }
