@@ -70,7 +70,7 @@
     schedulePush();
     return saved;
   };
-  const APP_BUILD = 'v32';
+  const APP_BUILD = 'v33';
   const B = () => S.batches.find(b => b.id === S.cur);
   // ---- nhắc tải bảng điểm / ảnh phiếu sau mỗi phòng thi (ghi nhận trên từng thiết bị) ----
   const expKey = id => 'tn_exp_' + id, lastKey = id => 'tn_last_' + id;
@@ -609,6 +609,39 @@
     try { await task; }
     catch (e) { if (sameAccount()) authFail(e); }
     finally { syncing.delete(rec.id); if (sameAccount()) countPend(); }
+  }
+  // Chấm lại các bài đã lưu bằng bộ đọc hiện tại (dùng ảnh đã lưu – ảnh nguyên trang có đủ ô neo)
+  let regrading = false;
+  async function regradeAll() {
+    if (regrading) return;
+    const bid = S.cur, list = RES.filter(r => r.batchId === bid);
+    if (!list.length) return toast('Đợt này chưa có bài nào');
+    const nEd = list.filter(r => r.edited).length;
+    if (!confirm(`Đọc lại ${list.length - nEd} bài từ ảnh đã lưu bằng bộ đọc mới nhất?` + (nEd ? `\n${nEd} bài thầy cô đã sửa tay sẽ được giữ nguyên.` : '') + '\nĐiểm tự luận đã nhập vẫn giữ nguyên.')) return;
+    regrading = true;
+    let changed = 0, fail = 0, done = 0;
+    for (const rec of list) {
+      if (rec.edited) continue;
+      if (S.cur !== bid) break;
+      done++; if (done % 3 === 1) toast(`Đang chấm lại ${done}/${list.length - nEd}…`, 1500);
+      try {
+        const blob = rec.img || (rec.imgUrl ? await remoteImg(rec.imgUrl) : null);
+        if (!blob) { fail++; continue; }
+        const bmp = await createImageBitmap(blob), c = document.createElement('canvas');
+        c.width = bmp.width; c.height = bmp.height; c.getContext('2d').drawImage(bmp, 0, 0); bmp.close();
+        const r = OMR.readSheet(c.getContext('2d').getImageData(0, 0, c.width, c.height), { thr: S.set.thr });
+        if (!r.ok) { fail++; continue; }
+        const marks = L.bubbles.map(b => { const m = r.marks[b.id]; return [Math.round(m.x * 10) / 10, Math.round(m.y * 10) / 10, Math.round(m.r * 10) / 10, m.on ? 1 : 0]; });
+        const before = JSON.stringify([rec.sbd, rec.made, rec.p1, rec.p2, rec.p3]);
+        Object.assign(rec, { sbd: r.sbd, made: r.made, p1: r.p1, p2: r.p2, p3: r.p3, warn: r.warn, marks });
+        if (JSON.stringify([rec.sbd, rec.made, rec.p1, rec.p2, rec.p3]) !== before) changed++;
+        rec.synced = false; await resPut(rec); syncRec(rec);
+      } catch (e) { fail++; }
+      await new Promise(ok => setTimeout(ok, 10));
+    }
+    regrading = false;
+    if (S.cur === bid) render();
+    toast(`Đã chấm lại xong: ${changed} bài thay đổi kết quả` + (fail ? `, ${fail} ảnh không đọc được` : '') + (nEd ? `, giữ nguyên ${nEd} bài đã sửa tay` : ''), 6000);
   }
   async function commitResult(rec) {
     rec.edited = true;
@@ -1541,7 +1574,7 @@
     let h = exportReminderHTML(b) + `<div class="card"><h2>Kết quả đã lưu</h2>${st}
       ${toReview ? `<div class="warnbox">Có <b>${toReview}</b> số báo danh cần xác nhận phiếu chính thức.</div>` : ''}
       ${nDup ? `<div class="warnbox" style="margin-top:8px">Có <b>${nDup}</b> bài bị chấm trùng (cùng một phiếu chấm nhiều lần). <button class="btn sm" data-act="dedupres" style="margin-left:6px">Xoá bài trùng</button></div>` : ''}
-      <div class="row" style="margin-top:10px"><button class="btn sm pri" data-act="exportres">⬇ Tải bảng điểm Excel</button><button class="btn sm pri" data-act="printscores">📄 Tải bảng điểm PDF</button><button class="btn sm" data-act="zipimg">🗂 Tải tất cả ảnh phiếu (ZIP)</button><button class="btn sm" data-act="xferout" data-id="${b.id}">📤 Chuyển sang máy khác</button><button class="btn sm danger" data-act="clearres">Xoá tất cả</button></div></div>
+      <div class="row" style="margin-top:10px"><button class="btn sm pri" data-act="exportres">⬇ Tải bảng điểm Excel</button><button class="btn sm pri" data-act="printscores">📄 Tải bảng điểm PDF</button><button class="btn sm" data-act="zipimg">🗂 Tải tất cả ảnh phiếu (ZIP)</button><button class="btn sm" data-act="regrade" title="Đọc lại tất cả ảnh đã lưu bằng bộ đọc mới nhất">🔄 Chấm lại từ ảnh đã lưu</button><button class="btn sm" data-act="xferout" data-id="${b.id}">📤 Chuyển sang máy khác</button><button class="btn sm danger" data-act="clearres">Xoá tất cả</button></div></div>
       <div class="card"><div class="row"><span class="mute">Sắp xếp:</span><select data-sort style="width:auto"><option value="new" ${resSort === 'new' ? 'selected' : ''}>Mới chấm trước</option><option value="sbd" ${resSort === 'sbd' ? 'selected' : ''}>Theo số báo danh</option><option value="score" ${resSort === 'score' ? 'selected' : ''}>Điểm cao trước</option></select></div>
       <div style="margin-top:6px">${sortedRes().map(r => {
         const g = grade(r, b), s = studentOf(b, r.sbd), group = groups.get(normSbd(r.sbd));
@@ -2132,6 +2165,7 @@
     else if (act === 'syncnow' && cloudOn()) { if (openConflicts().length) showSyncConflicts(); else await syncNow(); }
     else if (act === 'install') { if (!installEvt) return; installEvt.prompt(); try { await installEvt.userChoice; } catch (_) { } installEvt = null; render(); }
     else if (act === 'gdrive') openDrive();
+    else if (act === 'regrade') regradeAll();
     else if (act === 'guide') openGuide();
     else if (act === 'fullscreen') toggleFs();
     else if (act === 'fontsize') { const n = fzLevel() % 3 + 1; setFz(n); header(); toast('Cỡ chữ: ' + ['vừa', 'lớn', 'rất lớn'][n - 1]); }

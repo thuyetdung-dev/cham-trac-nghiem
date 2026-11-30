@@ -809,13 +809,47 @@ header.top .userchip{flex:none}
     const map = (x, y) => { const p = map0(x, y); return [p[0] * sc, p[1] * sc]; };
     const marks = {};
     const groups = {};
-    for (const b of L.bubbles) {
+    // vị trí dự kiến theo 6 ô neo
+    const P = L.bubbles.map(b => {
       const p = map(b.x, b.y), px = map(b.x + 1, b.y), py = map(b.x, b.y + 1);
       const s = (dist(p, px) + dist(p, py)) / 2;
-      const v = meanAt(G, p[0], p[1], Math.max(1, 0.6 * b.r * s));
-      const paper = paperAt(G, p[0], p[1], 3 * s);
-      const d = Math.max(0, (paper - v) / paper);
-      marks[b.id] = { x: p[0] / sc, y: p[1] / sc, r: b.r * s / sc, d };
+      return { b, x: p[0], y: p[1], s, rad: Math.max(1, 0.6 * b.r * s), paper: paperAt(G, p[0], p[1], 3 * s), ox: 0, oy: 0 };
+    });
+    const dAt = (q, x, y) => Math.max(0, (q.paper - meanAt(G, x, y, q.rad)) / q.paper);
+    // Nắn lưới theo vị trí thật của các ô đã tô (giấy cong/phồng khi chụp làm vùng giữa phiếu lệch khỏi
+    // phép căn phẳng theo 6 ô neo – có thể lệch tới nửa ô). Mỗi ô tô đậm cho một vectơ lệch;
+    // mỗi ô lấy độ lệch trung vị có trọng số của các ô tô đậm xung quanh (≈ 2 cm), lặp 2 lần.
+    if (opts.refine !== false) {
+      const base0 = P.map(q => dAt(q, q.x, q.y)).sort((a, c) => a - c)[Math.floor(P.length * 0.4)];
+      for (const [R, st] of [[1.25, 0.25], [0.8, 0.2], [0.5, 0.15]]) {
+        const found = [];
+        for (const q of P) {
+          const cx = q.x + q.ox, cy = q.y + q.oy, rr = R * q.b.r * q.s, step = Math.max(0.6, st * q.b.r * q.s);
+          let best = -1, bx = 0, by = 0;
+          for (let dy = -rr; dy <= rr + 1e-6; dy += step) for (let dx = -rr; dx <= rr + 1e-6; dx += step) {
+            if (dx * dx + dy * dy > rr * rr) continue;
+            const v = dAt(q, cx + dx, cy + dy); if (v > best) { best = v; bx = dx; by = dy; }
+          }
+          // chỉ tin ô tô đậm rõ, và tâm đậm nhất nằm bên trong vùng dò (không phải vệt ô bên cạnh ở mép)
+          if (best - base0 > Math.max(0.3, 2 * thr) && Math.hypot(bx, by) < 0.8 * rr) found.push({ q, ex: q.ox + bx, ey: q.oy + by });
+        }
+        if (found.length < 3) break;
+        const wmed = (arr) => { arr.sort((a, c) => a[0] - c[0]); const tot = arr.reduce((t, a) => t + a[1], 0); let c = 0; for (const a of arr) { c += a[1]; if (c >= tot / 2) return a[0]; } return 0; };
+        for (const q of P) {
+          const ax = [], ay = [];
+          for (const f of found) {
+            const dd = Math.hypot(f.q.b.x - q.b.x, f.q.b.y - q.b.y); if (dd > 30) continue;
+            const w = Math.exp(-dd * dd / (2 * 9 * 9)) + 1e-3; ax.push([f.ex, w]); ay.push([f.ey, w]);
+          }
+          if (ax.length >= 2) { q.ox = wmed(ax); q.oy = wmed(ay); }
+          else { q.ox = wmed(found.map(f => [f.ex, 1])); q.oy = wmed(found.map(f => [f.ey, 1])); }
+          const lim = 1.4 * q.b.r * q.s, n = Math.hypot(q.ox, q.oy); if (n > lim) { q.ox *= lim / n; q.oy *= lim / n; }
+        }
+      }
+    }
+    for (const q of P) {
+      const x = q.x + q.ox, y = q.y + q.oy, d = dAt(q, x, y), b = q.b;
+      marks[b.id] = { x: x / sc, y: y / sc, r: b.r * q.s / sc, d };
       (groups[b.g] = groups[b.g] || []).push(d);
     }
     // trừ nền của nhóm (đa số ô để trống)
@@ -953,7 +987,7 @@ header.top .userchip{flex:none}
     schedulePush();
     return saved;
   };
-  const APP_BUILD = 'v32';
+  const APP_BUILD = 'v33';
   const B = () => S.batches.find(b => b.id === S.cur);
   // ---- nhắc tải bảng điểm / ảnh phiếu sau mỗi phòng thi (ghi nhận trên từng thiết bị) ----
   const expKey = id => 'tn_exp_' + id, lastKey = id => 'tn_last_' + id;
@@ -1492,6 +1526,39 @@ header.top .userchip{flex:none}
     try { await task; }
     catch (e) { if (sameAccount()) authFail(e); }
     finally { syncing.delete(rec.id); if (sameAccount()) countPend(); }
+  }
+  // Chấm lại các bài đã lưu bằng bộ đọc hiện tại (dùng ảnh đã lưu – ảnh nguyên trang có đủ ô neo)
+  let regrading = false;
+  async function regradeAll() {
+    if (regrading) return;
+    const bid = S.cur, list = RES.filter(r => r.batchId === bid);
+    if (!list.length) return toast('Đợt này chưa có bài nào');
+    const nEd = list.filter(r => r.edited).length;
+    if (!confirm(`Đọc lại ${list.length - nEd} bài từ ảnh đã lưu bằng bộ đọc mới nhất?` + (nEd ? `\n${nEd} bài thầy cô đã sửa tay sẽ được giữ nguyên.` : '') + '\nĐiểm tự luận đã nhập vẫn giữ nguyên.')) return;
+    regrading = true;
+    let changed = 0, fail = 0, done = 0;
+    for (const rec of list) {
+      if (rec.edited) continue;
+      if (S.cur !== bid) break;
+      done++; if (done % 3 === 1) toast(`Đang chấm lại ${done}/${list.length - nEd}…`, 1500);
+      try {
+        const blob = rec.img || (rec.imgUrl ? await remoteImg(rec.imgUrl) : null);
+        if (!blob) { fail++; continue; }
+        const bmp = await createImageBitmap(blob), c = document.createElement('canvas');
+        c.width = bmp.width; c.height = bmp.height; c.getContext('2d').drawImage(bmp, 0, 0); bmp.close();
+        const r = OMR.readSheet(c.getContext('2d').getImageData(0, 0, c.width, c.height), { thr: S.set.thr });
+        if (!r.ok) { fail++; continue; }
+        const marks = L.bubbles.map(b => { const m = r.marks[b.id]; return [Math.round(m.x * 10) / 10, Math.round(m.y * 10) / 10, Math.round(m.r * 10) / 10, m.on ? 1 : 0]; });
+        const before = JSON.stringify([rec.sbd, rec.made, rec.p1, rec.p2, rec.p3]);
+        Object.assign(rec, { sbd: r.sbd, made: r.made, p1: r.p1, p2: r.p2, p3: r.p3, warn: r.warn, marks });
+        if (JSON.stringify([rec.sbd, rec.made, rec.p1, rec.p2, rec.p3]) !== before) changed++;
+        rec.synced = false; await resPut(rec); syncRec(rec);
+      } catch (e) { fail++; }
+      await new Promise(ok => setTimeout(ok, 10));
+    }
+    regrading = false;
+    if (S.cur === bid) render();
+    toast(`Đã chấm lại xong: ${changed} bài thay đổi kết quả` + (fail ? `, ${fail} ảnh không đọc được` : '') + (nEd ? `, giữ nguyên ${nEd} bài đã sửa tay` : ''), 6000);
   }
   async function commitResult(rec) {
     rec.edited = true;
@@ -2424,7 +2491,7 @@ header.top .userchip{flex:none}
     let h = exportReminderHTML(b) + `<div class="card"><h2>Kết quả đã lưu</h2>${st}
       ${toReview ? `<div class="warnbox">Có <b>${toReview}</b> số báo danh cần xác nhận phiếu chính thức.</div>` : ''}
       ${nDup ? `<div class="warnbox" style="margin-top:8px">Có <b>${nDup}</b> bài bị chấm trùng (cùng một phiếu chấm nhiều lần). <button class="btn sm" data-act="dedupres" style="margin-left:6px">Xoá bài trùng</button></div>` : ''}
-      <div class="row" style="margin-top:10px"><button class="btn sm pri" data-act="exportres">⬇ Tải bảng điểm Excel</button><button class="btn sm pri" data-act="printscores">📄 Tải bảng điểm PDF</button><button class="btn sm" data-act="zipimg">🗂 Tải tất cả ảnh phiếu (ZIP)</button><button class="btn sm" data-act="xferout" data-id="${b.id}">📤 Chuyển sang máy khác</button><button class="btn sm danger" data-act="clearres">Xoá tất cả</button></div></div>
+      <div class="row" style="margin-top:10px"><button class="btn sm pri" data-act="exportres">⬇ Tải bảng điểm Excel</button><button class="btn sm pri" data-act="printscores">📄 Tải bảng điểm PDF</button><button class="btn sm" data-act="zipimg">🗂 Tải tất cả ảnh phiếu (ZIP)</button><button class="btn sm" data-act="regrade" title="Đọc lại tất cả ảnh đã lưu bằng bộ đọc mới nhất">🔄 Chấm lại từ ảnh đã lưu</button><button class="btn sm" data-act="xferout" data-id="${b.id}">📤 Chuyển sang máy khác</button><button class="btn sm danger" data-act="clearres">Xoá tất cả</button></div></div>
       <div class="card"><div class="row"><span class="mute">Sắp xếp:</span><select data-sort style="width:auto"><option value="new" ${resSort === 'new' ? 'selected' : ''}>Mới chấm trước</option><option value="sbd" ${resSort === 'sbd' ? 'selected' : ''}>Theo số báo danh</option><option value="score" ${resSort === 'score' ? 'selected' : ''}>Điểm cao trước</option></select></div>
       <div style="margin-top:6px">${sortedRes().map(r => {
         const g = grade(r, b), s = studentOf(b, r.sbd), group = groups.get(normSbd(r.sbd));
@@ -3015,6 +3082,7 @@ header.top .userchip{flex:none}
     else if (act === 'syncnow' && cloudOn()) { if (openConflicts().length) showSyncConflicts(); else await syncNow(); }
     else if (act === 'install') { if (!installEvt) return; installEvt.prompt(); try { await installEvt.userChoice; } catch (_) { } installEvt = null; render(); }
     else if (act === 'gdrive') openDrive();
+    else if (act === 'regrade') regradeAll();
     else if (act === 'guide') openGuide();
     else if (act === 'fullscreen') toggleFs();
     else if (act === 'fontsize') { const n = fzLevel() % 3 + 1; setFz(n); header(); toast('Cỡ chữ: ' + ['vừa', 'lớn', 'rất lớn'][n - 1]); }

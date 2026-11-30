@@ -230,13 +230,47 @@
     const map = (x, y) => { const p = map0(x, y); return [p[0] * sc, p[1] * sc]; };
     const marks = {};
     const groups = {};
-    for (const b of L.bubbles) {
+    // vị trí dự kiến theo 6 ô neo
+    const P = L.bubbles.map(b => {
       const p = map(b.x, b.y), px = map(b.x + 1, b.y), py = map(b.x, b.y + 1);
       const s = (dist(p, px) + dist(p, py)) / 2;
-      const v = meanAt(G, p[0], p[1], Math.max(1, 0.6 * b.r * s));
-      const paper = paperAt(G, p[0], p[1], 3 * s);
-      const d = Math.max(0, (paper - v) / paper);
-      marks[b.id] = { x: p[0] / sc, y: p[1] / sc, r: b.r * s / sc, d };
+      return { b, x: p[0], y: p[1], s, rad: Math.max(1, 0.6 * b.r * s), paper: paperAt(G, p[0], p[1], 3 * s), ox: 0, oy: 0 };
+    });
+    const dAt = (q, x, y) => Math.max(0, (q.paper - meanAt(G, x, y, q.rad)) / q.paper);
+    // Nắn lưới theo vị trí thật của các ô đã tô (giấy cong/phồng khi chụp làm vùng giữa phiếu lệch khỏi
+    // phép căn phẳng theo 6 ô neo – có thể lệch tới nửa ô). Mỗi ô tô đậm cho một vectơ lệch;
+    // mỗi ô lấy độ lệch trung vị có trọng số của các ô tô đậm xung quanh (≈ 2 cm), lặp 2 lần.
+    if (opts.refine !== false) {
+      const base0 = P.map(q => dAt(q, q.x, q.y)).sort((a, c) => a - c)[Math.floor(P.length * 0.4)];
+      for (const [R, st] of [[1.25, 0.25], [0.8, 0.2], [0.5, 0.15]]) {
+        const found = [];
+        for (const q of P) {
+          const cx = q.x + q.ox, cy = q.y + q.oy, rr = R * q.b.r * q.s, step = Math.max(0.6, st * q.b.r * q.s);
+          let best = -1, bx = 0, by = 0;
+          for (let dy = -rr; dy <= rr + 1e-6; dy += step) for (let dx = -rr; dx <= rr + 1e-6; dx += step) {
+            if (dx * dx + dy * dy > rr * rr) continue;
+            const v = dAt(q, cx + dx, cy + dy); if (v > best) { best = v; bx = dx; by = dy; }
+          }
+          // chỉ tin ô tô đậm rõ, và tâm đậm nhất nằm bên trong vùng dò (không phải vệt ô bên cạnh ở mép)
+          if (best - base0 > Math.max(0.3, 2 * thr) && Math.hypot(bx, by) < 0.8 * rr) found.push({ q, ex: q.ox + bx, ey: q.oy + by });
+        }
+        if (found.length < 3) break;
+        const wmed = (arr) => { arr.sort((a, c) => a[0] - c[0]); const tot = arr.reduce((t, a) => t + a[1], 0); let c = 0; for (const a of arr) { c += a[1]; if (c >= tot / 2) return a[0]; } return 0; };
+        for (const q of P) {
+          const ax = [], ay = [];
+          for (const f of found) {
+            const dd = Math.hypot(f.q.b.x - q.b.x, f.q.b.y - q.b.y); if (dd > 30) continue;
+            const w = Math.exp(-dd * dd / (2 * 9 * 9)) + 1e-3; ax.push([f.ex, w]); ay.push([f.ey, w]);
+          }
+          if (ax.length >= 2) { q.ox = wmed(ax); q.oy = wmed(ay); }
+          else { q.ox = wmed(found.map(f => [f.ex, 1])); q.oy = wmed(found.map(f => [f.ey, 1])); }
+          const lim = 1.4 * q.b.r * q.s, n = Math.hypot(q.ox, q.oy); if (n > lim) { q.ox *= lim / n; q.oy *= lim / n; }
+        }
+      }
+    }
+    for (const q of P) {
+      const x = q.x + q.ox, y = q.y + q.oy, d = dAt(q, x, y), b = q.b;
+      marks[b.id] = { x: x / sc, y: y / sc, r: b.r * q.s / sc, d };
       (groups[b.g] = groups[b.g] || []).push(d);
     }
     // trừ nền của nhóm (đa số ô để trống)
