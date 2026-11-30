@@ -953,7 +953,7 @@ header.top .userchip{flex:none}
     schedulePush();
     return saved;
   };
-  const APP_BUILD = 'v31';
+  const APP_BUILD = 'v32';
   const B = () => S.batches.find(b => b.id === S.cur);
   // ---- nhắc tải bảng điểm / ảnh phiếu sau mỗi phòng thi (ghi nhận trên từng thiết bị) ----
   const expKey = id => 'tn_exp_' + id, lastKey = id => 'tn_last_' + id;
@@ -1892,6 +1892,7 @@ header.top .userchip{flex:none}
         <label class="btn">📸 Chụp và chấm<input type="file" accept="image/*" capture="environment" class="hidden" data-file="one"></label>
         <label class="btn">🖼 Chọn ảnh có sẵn<input type="file" accept="image/*" multiple class="hidden" data-file="many"></label>
       </div>
+      <button class="btn full" data-act="gdrive" style="margin-top:8px">☁️ Lấy ảnh từ Google Drive</button>
       <div class="row" style="margin-top:8px"><button class="btn sm" data-act="print">🖨 In phiếu trả lời</button></div>
       <div class="mute" style="margin-top:8px">Đặt phiếu phẳng, đủ sáng, chụp thấy đủ <b>6 ô vuông đen</b> (4 góc + 2 giữa mép) của vùng tô. Không cần chụp phần tự luận.</div>
     </div><div id="lastBox"></div>`;
@@ -1934,8 +1935,10 @@ header.top .userchip{flex:none}
       if (box) box.innerHTML = `<div class="card mute">Đang chấm ${i + 1}/${files.length}…</div>`;
       await new Promise(r => setTimeout(r, 30));
       try {
-        const im = await loadImage(files[i]);
+        const f = files[i].get ? await files[i].get() : files[i];
+        const im = await loadImage(f);
         const r = await gradeSource(im, im.naturalWidth, im.naturalHeight, batchId);
+        if (r.ok && files[i].done) files[i].done();
         if (r.ok && r.dup) { dupN++; lastOk = r; } else if (r.ok) { okN++; lastOk = r; } else { bad++; errs.push(`${files[i].name}: ${r.reason}`); }
         last = r;
       } catch (e) { bad++; errs.push(files[i].name + ': ' + e.message); last = { ok: false }; }
@@ -2690,6 +2693,97 @@ header.top .userchip{flex:none}
     return true;
   }
 
+  // ---- Lấy ảnh phiếu từ Google Drive (thư mục chia sẻ "Bất kỳ ai có đường liên kết") ----
+  const gdKey = id => 'tn_gdd_' + id, gdLinkKey = id => 'tn_gdl_' + id;
+  function gdDone(bid) { try { return new Set(JSON.parse(localStorage.getItem(gdKey(bid)) || '[]')); } catch (_) { return new Set(); } }
+  function gdMark(bid, fid) { const s = gdDone(bid); s.add(fid); try { localStorage.setItem(gdKey(bid), JSON.stringify([...s].slice(-3000))); } catch (_) { } }
+  function parseDriveLinks(txt) {
+    const folders = [], files = [];
+    for (const raw of String(txt || '').split(/[\s,;]+/)) {
+      const t = raw.trim(); if (!t) continue;
+      let m = t.match(/\/folders\/([A-Za-z0-9_-]{10,})/) || (/folderview|\/drive\/(u\/\d+\/)?folders|open\?id=/.test(t) && t.match(/[?&]id=([A-Za-z0-9_-]{10,})/));
+      if (m) { folders.push(m[m.length - 1]); continue; }
+      m = t.match(/\/file\/d\/([A-Za-z0-9_-]{10,})/) || t.match(/[?&]id=([A-Za-z0-9_-]{10,})/);
+      if (m) { files.push(m[1]); continue; }
+      if (/^[A-Za-z0-9_-]{25,}$/.test(t)) folders.push(t);
+    }
+    return { folders, files };
+  }
+  async function gdJson(url) {
+    const r = await fetch(url, { cache: 'no-store' });
+    let j = {}; try { j = await r.json(); } catch (_) { }
+    if (!r.ok) throw new Error(j.error || 'Không kết nối được máy chủ (' + r.status + ')');
+    return j;
+  }
+  function openDrive() {
+    const bid = S.cur;
+    let last = ''; try { last = localStorage.getItem(gdLinkKey(bid)) || ''; } catch (_) { }
+    modal('☁️ Lấy ảnh phiếu từ Google Drive', `
+      <div class="mute" style="font-size:13.5px;line-height:1.55">
+        <b>Bước 1.</b> Trên Google Drive, bấm chuột phải vào <b>thư mục chứa ảnh phiếu</b> → <b>Chia sẻ</b> → mục "Quyền truy cập chung" chọn <b>Bất kỳ ai có đường liên kết</b> (Người xem) → <b>Sao chép đường liên kết</b>.<br>
+        <b>Bước 2.</b> Dán link vào ô dưới đây rồi bấm <b>Mở thư mục</b>. Có thể dán link từng ảnh (mỗi dòng một link).</div>
+      <textarea id="gdLink" rows="3" style="width:100%;margin-top:10px;box-sizing:border-box;font:inherit;padding:10px;border:1px solid var(--line,#d0d5dd);border-radius:10px" placeholder="https://drive.google.com/drive/folders/...">${esc(last)}</textarea>
+      <button class="btn pri full" id="gdOpen" style="margin-top:8px">📂 Mở thư mục</button>
+      <div id="gdOut" style="margin-top:12px"></div>
+      <div class="mute" style="font-size:12.5px;margin-top:10px">Ảnh được tải về và chấm ngay trên máy này. App nhớ những ảnh đã chấm trong đợt, lần sau chỉ cần bấm lại để chấm ảnh mới thêm vào thư mục.</div>`, (mb, close) => {
+      const out = mb.querySelector('#gdOut');
+      let cur = null;   // { name, files, folders, stack }
+      const show = () => {
+        const done = gdDone(bid), news = cur.files.filter(f => !done.has(f.id));
+        out.innerHTML = `<div class="card" style="margin:0;padding:12px">
+          ${cur.stack.length > 1 ? '<a href="#" id="gdUp">‹ Thư mục trước</a> · ' : ''}<b>📁 ${esc(cur.name || 'Thư mục')}</b>
+          ${cur.folders.length ? `<div class="row" style="margin-top:8px;flex-wrap:wrap">${cur.folders.map(f => `<button class="btn sm" data-gdf="${esc(f.id)}">📁 ${esc(f.name)}</button>`).join('')}</div>` : ''}
+          <div style="margin-top:8px">Có <b>${cur.files.length}</b> ảnh · <b style="color:var(--pri)">${news.length}</b> ảnh chưa chấm trong đợt này</div>
+          ${cur.files.length ? `<label style="display:flex;gap:8px;align-items:center;margin-top:8px"><input type="checkbox" id="gdNew" ${news.length ? 'checked' : ''}> Chỉ chấm ảnh chưa chấm</label>
+          <button class="btn pri full" id="gdGo" style="margin-top:8px">✅ Chấm ảnh</button>` : '<div class="mute" style="margin-top:6px">Thư mục này không có ảnh (JPG/PNG/HEIC).</div>'}</div>`;
+        const chk = out.querySelector('#gdNew'), go = out.querySelector('#gdGo');
+        const lab = () => { if (go) go.textContent = `✅ Chấm ${chk && chk.checked ? news.length : cur.files.length} ảnh`; };
+        lab(); chk && chk.addEventListener('change', lab);
+        out.querySelector('#gdUp')?.addEventListener('click', e => { e.preventDefault(); cur.stack.pop(); openFolder(cur.stack.pop()); });
+        out.querySelectorAll('[data-gdf]').forEach(x => x.addEventListener('click', () => openFolder(x.dataset.gdf)));
+        go && go.addEventListener('click', () => {
+          const list = chk && chk.checked ? news : cur.files;
+          if (!list.length) return toast('Không còn ảnh mới để chấm');
+          close(); gradeDrive(list, bid);
+        });
+      };
+      const openFolder = async (id) => {
+        out.innerHTML = '<div class="mute">Đang mở thư mục…</div>';
+        try {
+          const j = await gdJson('/api/gdrive?folder=' + encodeURIComponent(id));
+          const stack = cur ? cur.stack : [];
+          cur = Object.assign(j, { stack: stack.concat(id) }); show();
+        } catch (e) { out.innerHTML = `<div class="warnbox">${esc(e.message)}</div>`; }
+      };
+      mb.querySelector('#gdOpen').addEventListener('click', () => {
+        const txt = mb.querySelector('#gdLink').value, L = parseDriveLinks(txt);
+        try { localStorage.setItem(gdLinkKey(bid), txt.trim()); } catch (_) { }
+        if (L.folders.length) { cur = null; return openFolder(L.folders[0]); }
+        if (L.files.length) {
+          const done = gdDone(bid);
+          cur = { name: 'Các ảnh đã dán', files: L.files.map((id, i) => ({ id, name: 'Ảnh ' + (i + 1) })), folders: [], stack: [] };
+          return show();
+        }
+        out.innerHTML = '<div class="warnbox">Chưa nhận ra link Google Drive. Link thư mục có dạng <b>drive.google.com/drive/folders/…</b></div>';
+      });
+      if (last && parseDriveLinks(last).folders.length) mb.querySelector('#gdOpen').click();
+    });
+  }
+  function gradeDrive(list, bid) {
+    if (S.cur !== bid) return;
+    toast(`Đang lấy ${list.length} ảnh từ Drive…`);
+    handleFiles(list.map(f => ({
+      name: f.name,
+      get: async () => {
+        const r = await fetch('/api/gdrive?file=' + encodeURIComponent(f.id), { cache: 'no-store' });
+        if (!r.ok) { let j = {}; try { j = await r.json(); } catch (_) { } throw new Error(j.error || 'không tải được ảnh'); }
+        const blob = await r.blob();
+        return new File([blob], f.name.replace(/\.(heic|heif)$/i, '.jpg'), { type: blob.type || 'image/jpeg' });
+      },
+      done: () => gdMark(bid, f.id),
+    })));
+  }
+
   // ---- Cỡ chữ (lưu trên máy) ----
   function fzLevel() { const v = +(localStorage.getItem('tn_fz') || 2); return v >= 1 && v <= 3 ? v : 2; }
   function setFz(n) { try { localStorage.setItem('tn_fz', n); } catch (_) { } const h = document.documentElement; h.classList.remove('fz1', 'fz2', 'fz3'); h.classList.add('fz' + n); }
@@ -2751,7 +2845,7 @@ header.top .userchip{flex:none}
       ${st(2, 'Tạo đợt chấm', 'Bấm dấu <span class="plusdot">+</span> màu xanh ở góc dưới bên phải, đặt tên (ví dụ: <i>KTTX đợt 2 – 12A11</i>). Mỗi lớp / mỗi phòng thi nên tạo một đợt riêng.')}
       ${st(3, 'Nhập đáp án (tab 📝 Đáp án)', 'Bấm <b>⬇ Tải file mẫu</b> → điền đáp án từng mã đề vào Excel → <b>📥 Nhập từ file Excel</b>. Hoặc bấm <b>+ Thêm mã đề</b> để gõ trực tiếp. Có tự luận thì nhập điểm tối đa phần tự luận.')}
       ${st(4, 'Nhập danh sách thí sinh (tab 👥 Thí sinh)', 'Chọn file Excel có SBD, họ tên, lớp. Nếu chưa có SBD: chọn file gồm <b>STT, Họ tên, Lớp</b> – app tự tạo SBD (ví dụ 12A11 STT 1 → 121101), rồi in/xuất danh sách SBD gửi học sinh trước khi kiểm tra.')}
-      ${st(5, 'Chấm bài (tab 📷 Chấm bài)', '<b>📷 Chấm bằng camera</b>: đặt phiếu trên nền phẳng, đủ sáng, đưa điện thoại sao cho thấy đủ 6 ô vuông đen – app tự chụp và chấm, nghe tiếng "bíp" là xong, chuyển sang phiếu tiếp theo.<br><b>🖼 Chọn ảnh có sẵn</b>: chọn nhiều ảnh đã chụp/scan cùng lúc. App tự nhận mẫu thường hay khổ lớn.')}
+      ${st(5, 'Chấm bài (tab 📷 Chấm bài)', '<b>📷 Chấm bằng camera</b>: đặt phiếu trên nền phẳng, đủ sáng, đưa điện thoại sao cho thấy đủ 6 ô vuông đen – app tự chụp và chấm, nghe tiếng "bíp" là xong, chuyển sang phiếu tiếp theo.<br><b>🖼 Chọn ảnh có sẵn</b>: chọn nhiều ảnh đã chụp/scan cùng lúc. App tự nhận mẫu thường hay khổ lớn.<br><b>☁️ Lấy ảnh từ Google Drive</b>: chia sẻ thư mục ảnh ở chế độ "Bất kỳ ai có đường liên kết", dán link vào app → app tự lấy và chấm; lần sau chỉ chấm ảnh mới thêm vào.')}
       ${st(6, 'Kiểm tra lại (tab 🖼 Ảnh phiếu)', 'Xem ảnh từng phiếu có khoanh đúng/sai. Phiếu báo lỗi (thiếu SBD, tô 2 ô, mờ…) thì sửa tay hoặc chụp lại. Bài chấm trùng sẽ được báo ở tab 📊 Kết quả – dùng <b>Xoá bài trùng</b>.')}
       ${st(7, 'Nhập điểm tự luận (nếu có)', 'Gõ điểm tự luận ngay dưới kết quả vừa chấm, hoặc ở tab 👥 Thí sinh (ô bên cạnh từng em, bấm Enter để xuống em tiếp theo); tổng điểm tự cộng.')}
       ${st(8, 'Tải kết quả (tab 📊 Kết quả)', '<b>⬇ Bảng điểm Excel</b>, <b>📄 Bảng điểm PDF</b>, tải ZIP ảnh phiếu và ảnh đã chấm. <b style="color:#b42318">Chấm xong mỗi phòng thi nhớ tải bảng điểm ngay</b> – dữ liệu chỉ lưu trong trình duyệt của máy đang dùng.')}
@@ -2920,6 +3014,7 @@ header.top .userchip{flex:none}
     else if (act === 'syncconflicts') showSyncConflicts();
     else if (act === 'syncnow' && cloudOn()) { if (openConflicts().length) showSyncConflicts(); else await syncNow(); }
     else if (act === 'install') { if (!installEvt) return; installEvt.prompt(); try { await installEvt.userChoice; } catch (_) { } installEvt = null; render(); }
+    else if (act === 'gdrive') openDrive();
     else if (act === 'guide') openGuide();
     else if (act === 'fullscreen') toggleFs();
     else if (act === 'fontsize') { const n = fzLevel() % 3 + 1; setFz(n); header(); toast('Cỡ chữ: ' + ['vừa', 'lớn', 'rất lớn'][n - 1]); }
