@@ -5,7 +5,10 @@
   const $ = s => document.querySelector(s);
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
-  const fmt = x => (Math.round(x * 1000) / 1000).toString().replace('.', ',');
+  // Làm tròn điểm đến 2 chữ số thập phân theo quy định nhập điểm: 0,125 → 0,13; 9,875 → 9,88.
+  // Bỏ sai số dấu phẩy động trước (0,1 + 0,2 = 0,30000000000000004), rồi làm tròn theo chữ số thập phân.
+  const round2 = x => { const v = Math.round(Number(x) * 1e6) / 1e6; return Number.isFinite(v) ? Number(Math.round(Number(Math.abs(v) + 'e2')) + 'e-2') * Math.sign(v) || 0 : 0; };
+  const fmt = x => round2(x).toString().replace('.', ',');
   const digitsOnly = (value, pattern) => {
     const s = String(value ?? '').trim();
     return pattern.test(s) ? s : '';
@@ -70,7 +73,7 @@
     schedulePush();
     return saved;
   };
-  const APP_BUILD = 'v35';
+  const APP_BUILD = 'v36';
   const B = () => S.batches.find(b => b.id === S.cur);
   // ---- nhắc tải bảng điểm / ảnh phiếu sau mỗi phòng thi (ghi nhận trên từng thiết bị) ----
   const expKey = id => 'tn_exp_' + id, lastKey = id => 'tn_last_' + id;
@@ -184,7 +187,7 @@
       const ok = numEq(r.p3[q], key);
       g.c3.push(ok); if (ok) { g.p3 += cfg.pts3; g.n3++; }
     }
-    const R = x => Math.round(x * 1000) / 1000;
+    const R = round2;
     g.tn = R(g.p1 + g.p2 + g.p3); g.total = g.tn;
     g.p1 = R(g.p1); g.p2 = R(g.p2); g.p3 = R(g.p3); g.max = R(g.max);
     g.has = g.c1.some(x => x !== null) || g.c2.some(row => row.some(x => x !== null)) || g.c3.some(x => x !== null);
@@ -2425,7 +2428,7 @@
     else {
       const v = Number(raw);
       if (!DECIMAL.test(raw) || !Number.isFinite(v) || v < 0 || v > tlMax(b)) { toast(`Điểm tự luận phải từ 0 đến ${fmt(tlMax(b))}`); t.value = tlOf(b, sbd) != null ? fmt(tlOf(b, sbd)) : ''; return; }
-      b.tl[sbd] = v; t.value = fmt(b.tl[sbd]);
+      b.tl[sbd] = round2(v); t.value = fmt(b.tl[sbd]);
     }
     save();
     // cập nhật điểm cả bài trên dòng đó mà không vẽ lại cả trang (giữ con trỏ khi nhập liên tục)
