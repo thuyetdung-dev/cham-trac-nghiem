@@ -1,6 +1,6 @@
 # Chấm trắc nghiệm – Tổ Toán THPT Phan Đăng Lưu
 
-App web chấm phiếu trắc nghiệm bằng camera hoặc ảnh chụp. Dùng cho đề theo cấu trúc mới, **12 · 4 · 6 câu**:
+App web chấm phiếu trắc nghiệm bằng camera hoặc ảnh chụp. Số câu tối đa là **12 · 4 · 6**:
 - Phần I: 12 câu, chọn A–D
 - Phần II: 4 câu Đúng/Sai, mỗi câu 4 ý
 - Phần III: 6 câu trả lời ngắn
@@ -47,18 +47,20 @@ App cài được như một phần mềm: có biểu tượng **Chấm TN** tr�
    - Mẫu **có đầu phách**: học sinh ghi họ tên, ngày sinh, lớp, phòng thi, SBD ở phần phách phía trên; giám thị ký ở phách. Sau khi thu bài, rọc theo đường "✂ ĐƯỜNG RỌC PHÁCH" rồi mới chấm. Phần còn lại không có tên học sinh, chỉ có ô Số phách, Điểm và chữ ký Giám khảo. App vẫn chấm được dù đã rọc phách hay chưa.
 2. **Tạo đợt chấm:** bấm **+**. Nên tạo một đợt cho mỗi bài kiểm tra của mỗi lớp.
 3. **Nhập đáp án** (tab Đáp án):
-   - Cách 1: bấm "Tải file mẫu", điền vào rồi bấm "Nhập từ file Excel". Trong file, hàng đầu là các mã đề, sau đó là 22 dòng theo thứ tự 12 câu Phần I → 4 câu Phần II → 6 câu Phần III.
+   - Chọn **Số câu mỗi phần** trước. Ví dụ mẫu 12 · 4 · 4 có tự luận dùng 12, 4, 4 và điểm tự luận tối đa 1.
+   - Cách 1: bấm "Tải file mẫu", điền vào rồi bấm "Nhập từ file Excel". Hàng đầu là các mã đề, các dòng sau theo thứ tự Phần I → Phần II → Phần III và số câu đã chọn. Tệp đủ 22 dòng theo mẫu cũ vẫn nhập được.
    - Cách 2: chạm chọn trực tiếp trên màn hình.
-   - Phần II cần đủ bốn ý cho mỗi câu sử dụng. Câu bỏ trống cả bốn ý được bỏ qua. Nếu mới nhập một đến ba ý, app chỉ hiện điểm tạm tính và ghi **Đáp án chưa hoàn tất** khi xuất bảng điểm.
+   - Điền đáp án cho mọi câu trong phạm vi đã chọn. Phần II cần đủ bốn ý. Thiếu đáp án thì app hiện điểm tạm tính trên phiếu và ghi **Đáp án chưa hoàn tất** khi xuất bảng điểm. Với đợt cũ chưa từng đặt số câu cho một phần, ô đáp án trống hoàn toàn trong phần đó vẫn được bỏ qua theo cách chấm trước đây.
    - Ở tab này cũng chỉnh được điểm từng phần và cách tính Phần II (theo quy chế 10% · 25% · 50% · 100%, hoặc chia đều mỗi ý 1/4 điểm câu).
 4. **Nhập danh sách** (tab Thí sinh, không bắt buộc): file Excel 3 cột: Số báo danh, Họ và tên, Lớp.
 5. **Chấm** (tab Chấm bài):
    - **Chấm bằng camera:** đưa phiếu vào khung. Khi app thấy đủ 6 ô vuông đen, giữ yên khoảng nửa giây là app tự chấm và kêu bíp. Sau đó đổi sang phiếu tiếp theo.
    - **Chụp và chấm**, hoặc **Chọn ảnh có sẵn** (chọn nhiều ảnh một lúc).
 6. **Kết quả:**
-   - Xem thống kê, chạm vào từng bài để xem ảnh và sửa chỗ máy đọc sai.
+   - Bật **Cần xử lý** để tìm phiếu thiếu số báo danh, chưa khớp mã đề, thiếu đáp án hoặc điểm tự luận, và phiếu cần xem lại ảnh. Mở phiếu để sửa chỗ máy đọc sai. Nếu thấy kết quả đọc đã đúng, bấm **Đã đối chiếu, giữ kết quả đọc**. Ô tô nhiều phương án vẫn được chấm theo quy tắc hiện hành sau khi xác nhận.
+   - Nếu có tự luận, nhập cả điểm 0 cho bài được 0 điểm. Khi ô điểm tự luận còn trống, điểm toàn bài chỉ xuất hiện dưới dạng tạm tính khi mở phiếu.
    - Nếu cùng SBD có nhiều bài làm khác nhau, mở từng ảnh để đối chiếu và bấm **Chọn làm phiếu chính thức**. Bảng điểm ghi **Cần xác nhận** cho tới khi chọn xong.
-   - Xuất Excel bảng điểm. Ở tab Thí sinh có thể xuất danh sách lớp kèm điểm. Các trường hợp cần xử lý có ghi chú trong cột **Trạng thái**.
+   - Xuất bảng điểm Excel hoặc PDF. Các trường hợp cần xử lý có ghi chú trong cột **Trạng thái** và ô điểm chính thức để trống. Ở tab Thí sinh có thể xuất danh sách lớp kèm điểm.
    - **🗂 Tải tất cả ảnh phiếu (ZIP)**: gom ảnh mọi bài của đợt vào một tệp ZIP. Ảnh đặt tên theo dạng `001 - SBD 000012 - Họ tên - Lớp - Đề 101 - 8,5đ.jpg`, kèm sẵn `_bang_diem.xlsx` để lưu hồ sơ.
 
 ## Lưu ý cho học sinh
@@ -98,3 +100,9 @@ Khi **không đăng nhập**, đáp án, danh sách và kết quả chỉ lưu t
 - Đừng xoá dữ liệu duyệt web.
 - Nhớ xuất Excel sau mỗi đợt chấm.
 - Đổi sang máy khác thì cần nhập lại đáp án.
+
+## Chạy thử trên máy tính
+
+1. Cài Python 3 và chạy `python build.py` tại thư mục gốc để dựng lại ứng dụng từ `src/`.
+2. Chạy `python -m http.server 8000`, rồi mở [localhost:8000](http://localhost:8000) bằng Chrome hoặc Edge.
+3. Bấm **Dùng không cần đăng nhập** để thử nhập đáp án, chấm ảnh, đối chiếu phiếu và xuất Excel. Máy chủ Python chỉ phục vụ tệp tĩnh. Các chức năng tài khoản và đồng bộ cần môi trường Vercel đã cấu hình ở trên.
