@@ -1029,13 +1029,17 @@ header.top .userchip{flex:none}
   const tlMax = b => Math.max(0, +b.cfg?.tlMax || 0);
   const tlOn = b => tlMax(b) > 0;
   const tlOf = (b, sbd) => { const v = b.tl?.[normSbd(sbd)]; return typeof v === 'number' && isFinite(v) ? v : undefined; };
+  // Số câu dùng của từng phần (phiếu in có tối đa 12 · 4 · 6 câu; câu ngoài số này bỏ qua, không tính điểm)
+  const NMAX = { n1: 12, n2: 4, n3: 6 };
+  const nPart = (b, p) => { const v = b?.cfg?.[p]; return Number.isInteger(v) ? Math.min(NMAX[p], Math.max(0, v)) : NMAX[p]; };
+  const nums = b => ({ n1: nPart(b, 'n1'), n2: nPart(b, 'n2'), n3: nPart(b, 'n3') });
   function keyMax(b) {
-    const cfg = b.cfg, k = Object.values(b.keys)[0];
-    if (!k) return 12 * cfg.pts1 + 4 * cfg.pts2 + 6 * cfg.pts3;
-    return k.p1.filter(Boolean).length * cfg.pts1 + k.p2.filter(r => r.some(Boolean)).length * cfg.pts2 + k.p3.filter(v => String(v).trim()).length * cfg.pts3;
+    const cfg = b.cfg, k = Object.values(b.keys)[0], N = nums(b);
+    if (!k) return N.n1 * cfg.pts1 + N.n2 * cfg.pts2 + N.n3 * cfg.pts3;
+    return k.p1.slice(0, N.n1).filter(Boolean).length * cfg.pts1 + k.p2.slice(0, N.n2).filter(r => r.some(Boolean)).length * cfg.pts2 + k.p3.slice(0, N.n3).filter(v => String(v).trim()).length * cfg.pts3;
   }
-  function missingP2(k) {
-    return Array.from({ length: 4 }, (_, q) => {
+  function missingP2(k, n2 = 4) {
+    return Array.from({ length: n2 }, (_, q) => {
       const row = k?.p2?.[q] || [];
       const missing = [...'abcd'].filter((_, i) => !['Đ', 'S'].includes(row[i]));
       return missing.length && row.some(Boolean) ? { q, missing } : null;
@@ -1047,19 +1051,19 @@ header.top .userchip{flex:none}
   }
   const P2QC = [0, 0.1, 0.25, 0.5, 1];
   function grade(r, b) {
-    const cfg = b.cfg, kf = keyFor(b, r.made);
-    const g = { has: !!kf, code: kf?.code, missing: missingP2(kf?.k), p1: 0, p2: 0, p3: 0, total: 0, max: 0, c1: [], c2: [], c3: [], n1: 0, n3: 0 };
+    const cfg = b.cfg, kf = keyFor(b, r.made), N = nums(b);
+    const g = { has: !!kf, code: kf?.code, missing: missingP2(kf?.k, N.n2), p1: 0, p2: 0, p3: 0, total: 0, max: 0, c1: [], c2: [], c3: [], n1: 0, n3: 0 };
     if (!kf) return g;
     const k = kf.k;
     for (let q = 0; q < 12; q++) {
-      const key = k.p1[q] || '', ans = r.p1[q] || '';
+      const key = q < N.n1 ? k.p1[q] || '' : '', ans = r.p1[q] || '';
       if (!key) { g.c1.push(null); continue; }
       g.max += cfg.pts1;
       const ok = key.length === 4 || (ans.length === 1 && key.includes(ans));
       g.c1.push(ok); if (ok) { g.p1 += cfg.pts1; g.n1++; }
     }
     for (let q = 0; q < 4; q++) {
-      const kr = k.p2[q] || [], ar = r.p2[q] || [];
+      const kr = q < N.n2 ? k.p2[q] || [] : [], ar = r.p2[q] || [];
       if (!kr.some(Boolean)) { g.c2.push([null, null, null, null]); continue; }
       g.max += cfg.pts2;
       const cs = [0, 1, 2, 3].map(i => kr[i] ? ar[i] === kr[i] : null);
@@ -1068,7 +1072,7 @@ header.top .userchip{flex:none}
       g.c2.push(cs);
     }
     for (let q = 0; q < 6; q++) {
-      const key = k.p3[q] || '';
+      const key = q < N.n3 ? k.p3[q] || '' : '';
       if (!String(key).trim()) { g.c3.push(null); continue; }
       g.max += cfg.pts3;
       const ok = numEq(r.p3[q], key);
@@ -1143,7 +1147,7 @@ header.top .userchip{flex:none}
 
   // vẽ ảnh phiếu kèm vòng đánh dấu
   async function drawSheet(canvas, rec) {
-    const b = B(), g = grade(rec, b), kf = keyFor(b, rec.made);
+    const b = B(), g = grade(rec, b), kf = keyFor(b, rec.made), N = nums(b);
     let bmp;
     if (rec.img) bmp = await createImageBitmap(rec.img);
     else if (rec.imgUrl) bmp = await createImageBitmap(await remoteImg(rec.imgUrl));
@@ -1167,6 +1171,7 @@ header.top .userchip{flex:none}
     L.bubbles.forEach((bb, i) => {
       const m = rec.marks[i], id = bb.id, p = id.split('_'), on = m[3] === 1;
       if (p[0] === 'sbd' || p[0] === 'made') { if (on) circ(m, '#2563eb'); return; }
+      if (+p[1] >= N[{ p1: 'n1', p2: 'n2', p3: 'n3' }[p[0]]]) return;   // câu không dùng
       if (!kf) { if (on) circ(m, '#7c3aed'); return; }
       const k = kf.k;
       if (p[0] === 'p1') {
@@ -1405,7 +1410,7 @@ header.top .userchip{flex:none}
     if (path[0] === 'set') return 'Cài đặt — ' + ({ thr: 'độ nhạy', school: 'tên trường', autoNext: 'chấm liên tiếp', sound: 'âm báo' }[path[1]] || path[1]);
     const [, id, kind, key] = path;
     const label = { keys: 'Đáp án mã ' + key, students: 'Thí sinh SBD ' + key,
-      cfg: ({ pts1: 'Điểm Phần I', pts2: 'Điểm Phần II', pts3: 'Điểm Phần III', p2mode: 'Cách tính Phần II', tlMax: 'Điểm tối đa tự luận' })[key],
+      cfg: ({ pts1: 'Điểm Phần I', pts2: 'Điểm Phần II', pts3: 'Điểm Phần III', p2mode: 'Cách tính Phần II', tlMax: 'Điểm tối đa tự luận', n1: 'Số câu Phần I', n2: 'Số câu Phần II', n3: 'Số câu Phần III' })[key],
       official: 'Phiếu chính thức của SBD ' + key, tl: 'Điểm tự luận SBD ' + key, name: 'Tên đợt chấm' };
     return (S.batches.find(b => b.id === id)?.name || id) + ' — ' + (label[kind] || kind);
   }
@@ -1970,8 +1975,8 @@ header.top .userchip{flex:none}
     const b = B(), g = grade(rec, b), st = studentOf(b, rec.sbd);
     const sc = g.has ? `<div class="score-big">${fmt(g.total)}<small>/${fmt(g.max)}</small></div>` : `<div class="score-big" style="color:var(--mute);font-size:calc(28px * var(--fz))">Chưa có đáp án</div>`;
     let h = `<div class="row" style="align-items:flex-start;gap:14px">${sc}<div style="flex:1;min-width:170px">
-      ${g.has ? `<span class="pill">Phần I: ${fmt(g.p1)}</span><span class="pill">Phần II: ${fmt(g.p2)}</span><span class="pill">Phần III: ${fmt(g.p3)}</span>${tlOn(b) ? `<span class="pill">Tự luận: ${g.tl != null ? fmt(g.tl) : '—'}</span>` : ''}
-      <div class="mute">Phần I đúng ${g.n1}/12 · Phần III đúng ${g.n3}/6</div>` : ''}
+      ${g.has ? `${nums(b).n1 ? `<span class="pill">Phần I: ${fmt(g.p1)}</span>` : ''}${nums(b).n2 ? `<span class="pill">Phần II: ${fmt(g.p2)}</span>` : ''}${nums(b).n3 ? `<span class="pill">Phần III: ${fmt(g.p3)}</span>` : ''}${tlOn(b) ? `<span class="pill">Tự luận: ${g.tl != null ? fmt(g.tl) : '—'}</span>` : ''}
+      <div class="mute">${[nums(b).n1 ? `Phần I đúng ${g.n1}/${g.c1.filter(x => x !== null).length}` : '', nums(b).n3 ? `Phần III đúng ${g.n3}/${g.c3.filter(x => x !== null).length}` : ''].filter(Boolean).join(' · ')}</div>` : ''}
       <div style="margin-top:4px"><b>${st ? esc(st.name) : '<span class="mute">(không có trong danh sách)</span>'}</b> ${st && st.cls ? '· ' + esc(st.cls) : ''}</div>
       </div></div>`;
     if (g.missing.length) h += incompleteNotice(g.code, g.missing);
@@ -2121,12 +2126,16 @@ header.top .userchip{flex:none}
   function keyHTML() {
     const b = B(), codes = Object.keys(b.keys).sort();
     if (keyIdx >= codes.length) keyIdx = Math.max(0, codes.length - 1);
-    const cfg = b.cfg;
+    const cfg = b.cfg, N = nums(b);
     let h = `<div class="card"><h2>Nhập đáp án</h2>
-      <div class="mute">File Excel: hàng đầu là các mã đề, cột đầu là số câu (22 dòng: 12 câu Phần I → 4 câu Phần II → 6 câu Phần III). Phần I ghi A–D; Phần II ghi 4 chữ Đ/S, ví dụ ĐSSĐ; Phần III ghi số, ví dụ -1,5.</div>
+      <div class="mute">File Excel: hàng đầu là các mã đề, cột đầu là số câu (${N.n1 + N.n2 + N.n3} dòng: ${N.n1} câu Phần I → ${N.n2} câu Phần II → ${N.n3} câu Phần III, theo số câu đặt ở mục “Số câu mỗi phần”). Phần I ghi A–D; Phần II ghi 4 chữ Đ/S, ví dụ ĐSSĐ; Phần III ghi số, ví dụ -1,5.</div>
       <div class="grid2" style="margin-top:10px"><label class="btn pri">📥 Nhập từ file Excel<input type="file" accept=".xlsx,.xls,.csv" class="hidden" data-file="key"></label>
       <button class="btn" data-act="keytpl">⬇ Tải file mẫu</button></div>
       <div class="row" style="margin-top:8px"><button class="btn sm" data-act="addkey">+ Thêm mã đề</button>${codes.length ? `<button class="btn sm danger" data-act="clearkeys">Xoá tất cả mã đề</button>` : ''}</div></div>`;
+    const nSel = (p, label) => `<div><label class="f">${label}</label><select data-cfg="${p}">${Array.from({ length: NMAX[p] + 1 }, (_, i) => `<option value="${i}" ${i === N[p] ? 'selected' : ''}>${i} câu${i === NMAX[p] ? ' (đủ phiếu)' : ''}</option>`).join('')}</select></div>`;
+    h += `<div class="card"><h2>Số câu mỗi phần</h2>
+      <div class="mute">Phiếu in có tối đa 12 · 4 · 6 câu. Đề ít câu hơn thì chọn số câu ở đây; học sinh để trống các câu thừa trên phiếu, máy không chấm các câu đó.</div>
+      <div class="grid3">${nSel('n1', 'Phần I')}${nSel('n2', 'Phần II')}${nSel('n3', 'Phần III')}</div></div>`;
     h += `<div class="card"><h2>Điểm từng phần</h2><div class="grid3">
       <div><label class="f">Phần I / câu</label><input type="number" step="0.05" min="0" data-cfg="pts1" value="${cfg.pts1}"></div>
       <div><label class="f">Phần II / câu</label><input type="number" step="0.05" min="0" data-cfg="pts2" value="${cfg.pts2}"></div>
@@ -2140,17 +2149,17 @@ header.top .userchip{flex:none}
       <input type="range" class="slider" min="0.12" max="0.4" step="0.01" value="${S.set.thr}" data-set="thr"></div>`;
     if (!codes.length) return h + `<div class="card mute">Chưa có mã đề nào. Nhập từ Excel hoặc bấm “+ Thêm mã đề”.</div>`;
     const code = codes[keyIdx], k = b.keys[code];
-    h += codes.map(c => incompleteNotice(c, missingP2(b.keys[c]))).join('');
+    h += codes.map(c => incompleteNotice(c, missingP2(b.keys[c], N.n2))).join('');
     h += `<div class="card"><h2>Đáp án từng đề</h2><div class="made-tabs">${codes.map((c, i) => `<button class="${i === keyIdx ? 'on' : ''}" data-act="keytab" data-i="${i}">Đề ${esc(c)}</button>`).join('')}</div>
       <div class="row"><div style="flex:1"><label class="f">Mã đề (1–3 chữ số)</label><input type="text" inputmode="numeric" maxlength="3" data-kcode value="${esc(code)}"></div>
       <button class="btn sm danger" data-act="delkey" style="margin-top:22px">Xoá đề này</button></div>
-      <h3>Phần I <span class="mute">– chạm để chọn; chọn nhiều ô nếu câu có nhiều đáp án đúng; chọn cả 4 ô = câu lỗi, ai cũng được điểm</span></h3>
+      ${N.n1 ? `<h3>Phần I <span class="mute">– chạm để chọn; chọn nhiều ô nếu câu có nhiều đáp án đúng; chọn cả 4 ô = câu lỗi, ai cũng được điểm</span></h3>
       <input type="text" placeholder="Dán nhanh, ví dụ: ABCDDCBAABCD" data-quick="p1" style="margin-bottom:8px">
-      <div class="qgrid">${k.p1.map((v, q) => `<div class="q"><span class="n">${q + 1}</span>${'ABCD'.split('').map(L1 => `<button class="op ${v.includes(L1) ? 'on' : ''}" data-k1="${q}" data-v="${L1}">${L1}</button>`).join('')}</div>`).join('')}</div>
-      <h3>Phần II</h3><div class="mute">Nhập đủ bốn ý cho mỗi câu sử dụng. Để trống cả bốn ý nếu đề không có câu đó.</div><input type="text" placeholder="Dán nhanh, ví dụ: ĐSSĐ ĐĐSS SSĐĐ ĐSĐS" data-quick="p2" style="margin-bottom:8px">
-      <div class="p2grid">${k.p2.map((row, q) => `<div class="p2box"><b>Câu ${q + 1}</b>${row.map((v, i) => `<div class="q" style="margin-top:4px"><span class="n">${'abcd'[i]})</span>
-        <button class="op ${v === 'Đ' ? 'on' : ''}" data-k2="${q}_${i}" data-v="Đ">Đ</button><button class="op ${v === 'S' ? 'on' : ''}" data-k2="${q}_${i}" data-v="S">S</button></div>`).join('')}</div>`).join('')}</div>
-      <h3>Phần III</h3><div class="p3grid">${k.p3.map((v, q) => `<div><label class="f">Câu ${q + 1}</label><input type="text" data-k3="${q}" value="${esc(v)}" placeholder="vd 2,5"></div>`).join('')}</div>
+      <div class="qgrid">${k.p1.slice(0, N.n1).map((v, q) => `<div class="q"><span class="n">${q + 1}</span>${'ABCD'.split('').map(L1 => `<button class="op ${v.includes(L1) ? 'on' : ''}" data-k1="${q}" data-v="${L1}">${L1}</button>`).join('')}</div>`).join('')}</div>` : ''}
+      ${N.n2 ? `<h3>Phần II</h3><div class="mute">Nhập đủ bốn ý cho mỗi câu sử dụng. Để trống cả bốn ý nếu đề không có câu đó.</div><input type="text" placeholder="Dán nhanh, ví dụ: ĐSSĐ ĐĐSS SSĐĐ ĐSĐS" data-quick="p2" style="margin-bottom:8px">
+      <div class="p2grid">${k.p2.slice(0, N.n2).map((row, q) => `<div class="p2box"><b>Câu ${q + 1}</b>${row.map((v, i) => `<div class="q" style="margin-top:4px"><span class="n">${'abcd'[i]})</span>
+        <button class="op ${v === 'Đ' ? 'on' : ''}" data-k2="${q}_${i}" data-v="Đ">Đ</button><button class="op ${v === 'S' ? 'on' : ''}" data-k2="${q}_${i}" data-v="S">S</button></div>`).join('')}</div>`).join('')}</div>` : ''}
+      ${N.n3 ? `<h3>Phần III</h3><div class="p3grid">${k.p3.slice(0, N.n3).map((v, q) => `<div><label class="f">Câu ${q + 1}</label><input type="text" data-k3="${q}" value="${esc(v)}" placeholder="vd 2,5"></div>`).join('')}</div>` : ''}
     </div>`;
     return h;
   }
@@ -2163,18 +2172,23 @@ header.top .userchip{flex:none}
   function p3Val(v) {
     return n2(v).replace('.', ',');
   }
-  const keyRowLabel = i => i < 12 ? `I.${i + 1}` : i < 16 ? `II.${i - 11}` : `III.${i - 15}`;
+  // Dòng thứ i của file đáp án → [phần, số câu]; N = số câu từng phần
+  const keyRowAt = (i, N) => i < N.n1 ? [1, i] : i < N.n1 + N.n2 ? [2, i - N.n1] : [3, i - N.n1 - N.n2];
+  const keyRowLabel = (i, N) => { const [p, q] = keyRowAt(i, N); return ['', 'I', 'II', 'III'][p] + '.' + (q + 1); };
   function parseKeyRows(rows) {
     const hi = rows.findIndex(r => r && (String(r[0] ?? '').trim().toLowerCase() === 'câu' ||
       r.slice(1).some(c => cleanMade(c))));
     if (hi < 0) throw new Error('Không thấy hàng mã đề');
     const head = rows[hi], data = rows.slice(hi + 1).filter(r => r?.some(v => String(v ?? '').trim()));
-    if (data.length !== 22) throw new Error(`File có ${data.length} dòng câu hỏi, cần đủ 22 dòng (12 + 4 + 6)`);
+    const NB = nums(B()), nb = NB.n1 + NB.n2 + NB.n3;
+    // chấp nhận file theo số câu đang đặt, hoặc file đủ 22 dòng (12 + 4 + 6) như mẫu cũ
+    const N = data.length === nb ? NB : data.length === 22 ? NMAX : null;
+    if (!N) throw new Error(`File có ${data.length} dòng câu hỏi, cần ${nb} dòng (${NB.n1} + ${NB.n2} + ${NB.n3})${nb !== 22 ? ' hoặc đủ 22 dòng (12 + 4 + 6)' : ''}`);
     const labels = data.map(r => String(r[0] ?? '').trim().toUpperCase());
     const numberOnly = labels.every((v, i) => v === String(i + 1)) ||
-      labels.every((v, i) => v === keyRowLabel(i).split('.')[1]);
-    if (!numberOnly && labels.some((v, i) => v !== keyRowLabel(i))) {
-      throw new Error('Thứ tự câu hỏi không khớp tệp mẫu (I.1 đến III.6)');
+      labels.every((v, i) => v === keyRowLabel(i, N).split('.')[1]);
+    if (!numberOnly && labels.some((v, i) => v !== keyRowLabel(i, N))) {
+      throw new Error(`Thứ tự câu hỏi không khớp tệp mẫu (${keyRowLabel(0, N)} đến ${keyRowLabel(data.length - 1, N)})`);
     }
     const out = {}, numericCodes = new Set();
     for (let ci = 1; ci < Math.max(head.length, ...data.map(r => r.length)); ci++) {
@@ -2185,21 +2199,21 @@ header.top .userchip{flex:none}
       if (numericCodes.has(Number(code))) throw new Error(`Trùng mã đề ${code}`);
       numericCodes.add(Number(code));
       const k = emptyKey();
-      for (let i = 0; i < 22; i++) {
-        const v = String(data[i][ci] ?? '').trim();
+      for (let i = 0; i < data.length; i++) {
+        const v = String(data[i][ci] ?? '').trim(), [part, q] = keyRowAt(i, N);
         try {
-          if (i < 12) {
+          if (part === 1) {
             const a = v.toUpperCase().replace(/[\s,;/]+/g, '');
             if (!/^[ABCD]*$/.test(a) || (v && !a)) throw new Error('chỉ dùng chữ A, B, C, D');
-            k.p1[i] = [...new Set(a)].sort().join('');
-          } else if (i < 16) {
-            k.p2[i - 12] = normP2(v);
+            k.p1[q] = [...new Set(a)].sort().join('');
+          } else if (part === 2) {
+            k.p2[q] = normP2(v);
           } else {
             if (v && (!DECIMAL.test(n2(v)) || !Number.isFinite(+n2(v)))) throw new Error('cần nhập số thập phân');
-            k.p3[i - 16] = p3Val(v);
+            k.p3[q] = p3Val(v);
           }
         } catch (e) {
-          throw new Error(`Đề ${code}, câu ${keyRowLabel(i)}: ${e.message}`);
+          throw new Error(`Đề ${code}, câu ${keyRowLabel(i, N)}: ${e.message}`);
         }
       }
       out[code] = k;
@@ -2219,13 +2233,13 @@ header.top .userchip{flex:none}
   function keyTemplate() {
     const b = B(), codes = Object.keys(b.keys).sort();
     const cs = codes.length ? codes : ['101', '102'];
-    const rows = [['Câu', ...cs]];
-    for (let i = 0; i < 22; i++) {
-      const lab = keyRowLabel(i);
+    const rows = [['Câu', ...cs]], N = nums(b);
+    for (let i = 0; i < N.n1 + N.n2 + N.n3; i++) {
+      const lab = keyRowLabel(i, N), [part, q] = keyRowAt(i, N);
       rows.push([lab, ...cs.map(c => {
         const k = b.keys[c];
-        if (!k) return i < 12 ? 'ABCD'[(i + +c) % 4] : i < 16 ? 'ĐSSĐ' : '2,5';
-        return i < 12 ? k.p1[i] : i < 16 ? k.p2[i - 12].map(v => v || '_').join('') : k.p3[i - 16];
+        if (!k) return part === 1 ? 'ABCD'[(q + +c) % 4] : part === 2 ? 'ĐSSĐ' : '2,5';
+        return part === 1 ? k.p1[q] : part === 2 ? k.p2[q].map(v => v || '_').join('') : k.p3[q];
       })]);
     }
     const wb = XLSX.utils.book_new(), ws = XLSX.utils.aoa_to_sheet(rows);
@@ -2233,7 +2247,7 @@ header.top .userchip{flex:none}
     // ép kiểu chữ để Excel không đổi 2,5 thành ngày tháng
     for (const a in ws) if (a[0] !== '!' && ws[a].t === 'n') { ws[a].t = 's'; ws[a].v = String(ws[a].v); }
     XLSX.utils.book_append_sheet(wb, ws, 'Dap an');
-    download(wb, 'mau_dap_an_12-4-6.xlsx');
+    download(wb, `mau_dap_an_${N.n1}-${N.n2}-${N.n3}.xlsx`);
   }
 
   // ---------------- tab: thí sinh ----------------
@@ -2509,7 +2523,7 @@ header.top .userchip{flex:none}
     const rec = RES.find(r => r.id === id); if (!rec) return;
     const b = B();
     const body = () => {
-      const g = grade(rec, b), kf = keyFor(b, rec.made), k = kf && kf.k;
+      const g = grade(rec, b), kf = keyFor(b, rec.made), k = kf && kf.k, N = nums(b);
       const cls1 = (q, L1) => {
         const on = (rec.p1[q] || '').includes(L1), key = k ? k.p1[q] || '' : '';
         if (on) return key ? (g.c1[q] ? 'okk' : 'bad') : 'on';
@@ -2529,10 +2543,10 @@ header.top .userchip{flex:none}
            ${!resSig(rec) ? '<div class="mute">Kiểm tra và sửa mã đề trước khi chọn.</div>' : ''}` : ''}
         ${returnToSbd ? '<button type="button" class="btn sm" data-act="back-papers">Xem các phiếu cùng SBD</button>' : ''}</div>
         <div class="card"><h3 style="margin-top:0">Sửa bài làm <span class="mute">– chạm ô để đổi, điểm tự tính lại</span></h3>
-        <div class="qgrid">${rec.p1.map((v, q) => `<div class="q"><span class="n">${q + 1}</span>${'ABCD'.split('').map(L1 => `<button class="op ${cls1(q, L1)}" data-r1="${q}" data-v="${L1}">${L1}</button>`).join('')}</div>`).join('')}</div>
-        <h3>Phần II</h3><div class="p2grid">${rec.p2.map((row, q) => `<div class="p2box"><b>Câu ${q + 1}</b>${[0, 1, 2, 3].map(i => `<div class="q" style="margin-top:4px"><span class="n">${'abcd'[i]})</span>
-          <button class="op ${cls2(q, i, 'Đ')}" data-r2="${q}_${i}" data-v="Đ">Đ</button><button class="op ${cls2(q, i, 'S')}" data-r2="${q}_${i}" data-v="S">S</button></div>`).join('')}</div>`).join('')}</div>
-        <h3>Phần III</h3><div class="p3grid">${rec.p3.map((v, q) => `<div><label class="f">Câu ${q + 1} ${g.c3[q] === true ? '✅' : g.c3[q] === false ? '❌ <span class="mute">(đáp án ' + esc(k.p3[q]) + ')</span>' : ''}</label><input type="text" data-r3="${q}" value="${esc(v)}"></div>`).join('')}</div>
+        ${N.n1 ? `<h3>Phần I</h3><div class="qgrid">${rec.p1.slice(0, N.n1).map((v, q) => `<div class="q"><span class="n">${q + 1}</span>${'ABCD'.split('').map(L1 => `<button class="op ${cls1(q, L1)}" data-r1="${q}" data-v="${L1}">${L1}</button>`).join('')}</div>`).join('')}</div>` : ''}
+        ${N.n2 ? `<h3>Phần II</h3><div class="p2grid">${rec.p2.slice(0, N.n2).map((row, q) => `<div class="p2box"><b>Câu ${q + 1}</b>${[0, 1, 2, 3].map(i => `<div class="q" style="margin-top:4px"><span class="n">${'abcd'[i]})</span>
+          <button class="op ${cls2(q, i, 'Đ')}" data-r2="${q}_${i}" data-v="Đ">Đ</button><button class="op ${cls2(q, i, 'S')}" data-r2="${q}_${i}" data-v="S">S</button></div>`).join('')}</div>`).join('')}</div>` : ''}
+        ${N.n3 ? `<h3>Phần III</h3><div class="p3grid">${rec.p3.slice(0, N.n3).map((v, q) => `<div><label class="f">Câu ${q + 1} ${g.c3[q] === true ? '✅' : g.c3[q] === false ? '❌ <span class="mute">(đáp án ' + esc(k.p3[q]) + ')</span>' : ''}</label><input type="text" data-r3="${q}" value="${esc(v)}"></div>`).join('')}</div>` : ''}
         <div class="mute" style="margin-top:8px">Màu: xanh = đúng, đỏ = sai, viền nét đứt = đáp án đúng. ${new Date(rec.time).toLocaleString('vi-VN')}</div>
         <button class="btn danger sm" data-act="delres" data-id="${rec.id}" style="margin-top:10px">Xoá bài này</button></div>
         <div class="card"><h3 style="margin-top:0">Ảnh phiếu</h3><canvas class="sheet" id="detCanvas"></canvas></div>`;
@@ -3176,6 +3190,7 @@ header.top .userchip{flex:none}
       return;
     }
     if (t.id === 'sbdMode') { $('#sbdStartBox').classList.toggle('hidden', t.value !== 'seq'); return; }
+    if (t.dataset.cfg in NMAX) { b.cfg[t.dataset.cfg] = Math.min(NMAX[t.dataset.cfg], Math.max(0, parseInt(t.value, 10) || 0)); save(); render(); return; }
     if (t.dataset.cfg) { b.cfg[t.dataset.cfg] = t.dataset.cfg === 'p2mode' ? t.value : Math.max(0, parseFloat(String(t.value).replace(',', '.')) || 0); save(); render(); return; }
     if (t.dataset.set === 'thr') { S.set.thr = +t.value; save('set'); return; }
     if (t.dataset.sort !== undefined) { resSort = t.value; render(); return; }
@@ -3192,11 +3207,11 @@ header.top .userchip{flex:none}
     }
     if (t.dataset.quick) {
       const k = b.keys[Object.keys(b.keys).sort()[keyIdx]], v = t.value;
-      if (t.dataset.quick === 'p1') { const a = v.toUpperCase().replace(/[^ABCD]/g, '').split(''); a.slice(0, 12).forEach((x, i) => k.p1[i] = x); }
+      if (t.dataset.quick === 'p1') { const a = v.toUpperCase().replace(/[^ABCD]/g, '').split(''); a.slice(0, nums(b).n1).forEach((x, i) => k.p1[i] = x); }
       else {
         try {
           const parts = v.trim().split(/[\s,;]+/).filter(Boolean);
-          if (parts.length > 4) throw new Error('Phần II chỉ có 4 câu');
+          if (parts.length > nums(b).n2) throw new Error(`Phần II chỉ có ${nums(b).n2} câu`);
           parts.map(normP2).forEach((row, i) => { k.p2[i] = row; });
         } catch (e) { toast(e.message); return; }
       }
