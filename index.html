@@ -924,7 +924,9 @@ header.top .userchip{flex:none}
   const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
   // Làm tròn điểm đến 2 chữ số thập phân theo quy định nhập điểm: 0,125 → 0,13; 9,875 → 9,88.
   // Bỏ sai số dấu phẩy động trước (0,1 + 0,2 = 0,30000000000000004), rồi làm tròn theo chữ số thập phân.
-  const round2 = x => { const v = Math.round(Number(x) * 1e6) / 1e6; return Number.isFinite(v) ? Number(Math.round(Number(Math.abs(v) + 'e2')) + 'e-2') * Math.sign(v) || 0 : 0; };
+  const roundN = (x, d) => { const v = Math.round(Number(x) * 1e6) / 1e6; return Number.isFinite(v) ? Number(Math.round(Number(Math.abs(v) + 'e' + d)) + 'e-' + d) * Math.sign(v) || 0 : 0; };
+  const round2 = x => roundN(x, 2);
+  const dpOf = b => b?.cfg?.dp === 1 ? 1 : 2;   // tổng điểm: 2 chữ số (mặc định) hoặc 1 chữ số thập phân
   const fmt = x => round2(x).toString().replace('.', ',');
   const digitsOnly = (value, pattern) => {
     const s = String(value ?? '').trim();
@@ -990,7 +992,7 @@ header.top .userchip{flex:none}
     schedulePush();
     return saved;
   };
-  const APP_BUILD = 'v36';
+  const APP_BUILD = 'v37';
   const B = () => S.batches.find(b => b.id === S.cur);
   // ---- nhắc tải bảng điểm / ảnh phiếu sau mỗi phòng thi (ghi nhận trên từng thiết bị) ----
   const expKey = id => 'tn_exp_' + id, lastKey = id => 'tn_last_' + id;
@@ -1104,15 +1106,15 @@ header.top .userchip{flex:none}
       const ok = numEq(r.p3[q], key);
       g.c3.push(ok); if (ok) { g.p3 += cfg.pts3; g.n3++; }
     }
-    const R = round2;
-    g.tn = R(g.p1 + g.p2 + g.p3); g.total = g.tn;
+    const R = round2, raw = g.p1 + g.p2 + g.p3, dp = dpOf(b);
+    g.tn = R(raw); g.total = roundN(raw, dp);
     g.p1 = R(g.p1); g.p2 = R(g.p2); g.p3 = R(g.p3); g.max = R(g.max);
     g.has = g.c1.some(x => x !== null) || g.c2.some(row => row.some(x => x !== null)) || g.c3.some(x => x !== null);
     if (g.missing.length) g.max = R(keyMax(b));
     if (tlOn(b)) {   // Phần IV tự luận: giáo viên nhập điểm theo số báo danh
       const tl = tlOf(b, r.sbd);
       g.tl = tl ?? null; g.tlMissing = tl == null;
-      g.max = R(g.max + tlMax(b)); g.total = R(g.tn + (tl || 0));
+      g.max = R(g.max + tlMax(b)); g.total = roundN(raw + (tl || 0), dp);
     }
     return g;
   }
@@ -1437,7 +1439,7 @@ header.top .userchip{flex:none}
     if (path[0] === 'set') return 'Cài đặt — ' + ({ thr: 'độ nhạy', school: 'tên trường', autoNext: 'chấm liên tiếp', sound: 'âm báo' }[path[1]] || path[1]);
     const [, id, kind, key] = path;
     const label = { keys: 'Đáp án mã ' + key, students: 'Thí sinh SBD ' + key,
-      cfg: ({ pts1: 'Điểm Phần I', pts2: 'Điểm Phần II', pts3: 'Điểm Phần III', p2mode: 'Cách tính Phần II', tlMax: 'Điểm tối đa tự luận', n1: 'Số câu Phần I', n2: 'Số câu Phần II', n3: 'Số câu Phần III' })[key],
+      cfg: ({ pts1: 'Điểm Phần I', pts2: 'Điểm Phần II', pts3: 'Điểm Phần III', p2mode: 'Cách tính Phần II', tlMax: 'Điểm tối đa tự luận', n1: 'Số câu Phần I', n2: 'Số câu Phần II', n3: 'Số câu Phần III', dp: 'Làm tròn tổng điểm' })[key],
       official: 'Phiếu chính thức của SBD ' + key, tl: 'Điểm tự luận SBD ' + key, name: 'Tên đợt chấm' };
     return (S.batches.find(b => b.id === id)?.name || id) + ' — ' + (label[kind] || kind);
   }
@@ -2171,6 +2173,9 @@ header.top .userchip{flex:none}
       <div><label class="f">Phần III / câu</label><input type="number" step="0.05" min="0" data-cfg="pts3" value="${cfg.pts3}"></div></div>
       <label class="f">Phần IV – tự luận (điểm tối đa, chấm tay)</label><input type="number" step="0.25" min="0" max="10" data-cfg="tlMax" value="${tlMax(b) || ''}" placeholder="0 = không có tự luận" style="max-width:220px">
       <div class="mute" style="margin-top:6px">Tổng tối đa phần trắc nghiệm: <b>${fmt(keyMax(b))}</b> (theo số câu đang đặt)${tlOn(b) ? ` · Tự luận: <b>${fmt(tlMax(b))}</b> · Cả bài: <b>${fmt(keyMax(b) + tlMax(b))}</b>. Nhập điểm tự luận ở tab <b>Thí sinh</b> hoặc khi mở từng bài.` : ''}</div>
+      <label class="f">Làm tròn tổng điểm</label><select data-cfg="dp">
+        <option value="2" ${dpOf(b) === 2 ? 'selected' : ''}>2 chữ số thập phân (ví dụ 9,125 → 9,13)</option>
+        <option value="1" ${dpOf(b) === 1 ? 'selected' : ''}>1 chữ số thập phân (ví dụ 9,25 → 9,3)</option></select>
       <label class="f">Cách tính Phần II</label><select data-cfg="p2mode">
         <option value="qc" ${cfg.p2mode === 'qc' ? 'selected' : ''}>Theo quy chế: đúng 1 ý 10%, 2 ý 25%, 3 ý 50%, 4 ý 100%</option>
         <option value="even" ${cfg.p2mode === 'even' ? 'selected' : ''}>Chia đều: mỗi ý đúng 1/4 điểm câu</option></select>
