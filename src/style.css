@@ -64,6 +64,7 @@ nav.tabs button.on{color:var(--pri)}
 .score-big small{font-size:calc(20px * var(--fz));color:var(--mute);font-weight:600}
 .pill{display:inline-block;background:#eef3ff;color:var(--pri);border-radius:8px;padding:3px 8px;font-size:calc(12.5px * var(--fz));font-weight:700;margin:2px 4px 2px 0}
 .warnbox{background:#fff7e6;border:1px solid #fde1a8;color:#8a5300;border-radius:10px;padding:8px 10px;font-size:calc(13px * var(--fz));margin:8px 0}
+.okbox{background:#ecfdf3;border:1px solid #b7ebc9;color:#14532d;border-radius:10px;padding:8px 10px;font-size:calc(13px * var(--fz))}
 .errbox{background:#fdecec;border:1px solid #f5c2c2;color:#9b1c1c;border-radius:10px;padding:8px 10px;font-size:calc(13px * var(--fz));margin:8px 0}
 canvas.sheet{width:100%;height:auto;border-radius:10px;border:1px solid var(--line);background:#222;display:block}
 .stu{display:flex;gap:8px;align-items:center;padding:7px 0;border-bottom:1px solid var(--line)}

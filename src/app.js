@@ -75,7 +75,7 @@
     schedulePush();
     return saved;
   };
-  const APP_BUILD = 'v43';
+  const APP_BUILD = 'v44';
   const B = () => S.batches.find(b => b.id === S.cur);
   // ---- nhắc tải bảng điểm / ảnh phiếu sau mỗi phòng thi (ghi nhận trên từng thiết bị) ----
   const expKey = id => 'tn_exp_' + id, lastKey = id => 'tn_last_' + id;
@@ -1238,13 +1238,15 @@
     return h;
   }
 
+  // phiếu hoàn toàn không có SBD: không tô ô nào, không viết chữ số nào
+  const noSbd = rec => !/[0-9?]/.test(String(rec.sbd || '')) && !(rec.hw && rec.hw.sbd && rec.hw.sbd.some(Boolean));
   function resultCardHTML(rec, compact) {
     const b = B(), g = grade(rec, b), st = studentOf(b, rec.sbd);
     const sc = g.has ? `<div class="score-big">${fmt(g.total)}<small>/${fmt(g.max)}</small></div>` : `<div class="score-big" style="color:var(--mute);font-size:calc(28px * var(--fz))">Chưa có đáp án</div>`;
     let h = `<div class="row" style="align-items:flex-start;gap:14px">${sc}<div style="flex:1;min-width:170px">
       ${g.has ? `${nums(b).n1 ? `<span class="pill">Phần I: ${fmt(g.p1)}</span>` : ''}${nums(b).n2 ? `<span class="pill">Phần II: ${fmt(g.p2)}</span>` : ''}${nums(b).n3 ? `<span class="pill">Phần III: ${fmt(g.p3)}</span>` : ''}${tlOn(b) ? `<span class="pill">Tự luận: ${g.tl != null ? fmt(g.tl) : '—'}</span>` : ''}
       <div class="mute">${[nums(b).n1 ? `Phần I đúng ${g.n1}/${g.c1.filter(x => x !== null).length}` : '', nums(b).n3 ? `Phần III đúng ${g.n3}/${g.c3.filter(x => x !== null).length}` : ''].filter(Boolean).join(' · ')}</div>` : ''}
-      <div style="margin-top:4px"><b>${st ? esc(st.name) : '<span class="mute">(không có trong danh sách)</span>'}</b> ${st && st.cls ? '· ' + esc(st.cls) : ''}</div>
+      <div style="margin-top:4px"><b>${st ? esc(st.name) : !b.students.length && normSbd(rec.sbd) ? 'SBD ' + esc(rec.sbd) : '<span class="mute">(không có trong danh sách)</span>'}</b> ${st && st.cls ? '· ' + esc(st.cls) : ''}</div>
       </div></div>`;
     if (g.missing.length) h += incompleteNotice(g.code, g.missing);
     if (!keyFor(b, rec.made) && Object.keys(b.keys).length) h += `<div class="warnbox">Mã đề “${esc(rec.made)}” không khớp đề nào đã nhập.</div>`;
@@ -1252,7 +1254,7 @@
     if (pendingReading(rec, issues)) h += `<div class="warnbox"><b>Cần đối chiếu ảnh phiếu. Điểm chỉ là tạm tính.</b><br>${issues.map(esc).join(' · ')}</div>`;
     if (rec.cancelled && rec.cancelled.length && !rec.edited) h += `<div class="mute" style="margin-top:6px;padding:6px 10px;border-left:4px solid #0ea5e9;background:#f0f9ff;border-radius:6px">✂ Học sinh gạch bỏ ô đã tô và chọn ô khác – máy đã bỏ ô bị gạch: ${rec.cancelled.map(esc).join(' · ')}</div>`;
     if (tlOn(b) && g.has) h += `<div class="warnbox" data-tl-notice ${g.tlMissing ? '' : 'hidden'}>Chưa nhập điểm tự luận. Tổng đang hiển thị là điểm tạm tính.</div>`;
-    if (!normSbd(rec.sbd)) h += `<div class="warnbox">Số báo danh có cột chưa tô hoặc tô 2 ô – kiểm tra lại.</div>`;
+    if (!normSbd(rec.sbd)) h += noSbd(rec) ? `<div class="errbox" style="font-size:1.1em"><b>⚠ Phiếu KHÔNG có số báo danh</b> (học sinh không tô, không viết).<br>Để riêng bài này, đối chiếu với phách xem là bài của ai rồi nhập số báo danh vào ô <b>Số báo danh</b> bên dưới.</div>` : `<div class="warnbox">Số báo danh có cột chưa tô hoặc tô 2 ô – kiểm tra lại.</div>`;
     if (!compact && tlOn(b) && normSbd(rec.sbd)) h += `<div style="margin-top:8px"><label class="f">Điểm tự luận (Phần IV, tối đa ${fmt(tlMax(b))})</label><input type="text" inputmode="decimal" class="tlin" data-tl="${esc(rec.sbd)}" value="${tlOf(b, rec.sbd) != null ? fmt(tlOf(b, rec.sbd)) : ''}" placeholder="vd: 0,75" style="max-width:140px"></div>`;
     if (!compact) h += suggestHTML(rec, b);
     if (!compact) h += `<div class="grid2" style="margin-top:8px"><div><label class="f">Số báo danh</label><input type="text" inputmode="numeric" data-edit="sbd" value="${esc(rec.sbd)}"></div>
@@ -1292,6 +1294,7 @@
     if (files.length > 1 || dupN) toast(`Đã chấm ${okN} phiếu` + (dupN ? `, bỏ qua ${dupN} phiếu đã chấm rồi` : '') + (bad ? `, ${bad} ảnh không đọc được` : ''), 4000);
     beep(!!(last && last.ok));
     render();
+    if (lastOk && lastOk.rec && noSbd(lastOk.rec) && files.length === 1) toast('⚠ Phiếu không có số báo danh – để riêng bài này', 5000);
   }
 
   // ---------------- camera ----------------
@@ -1565,7 +1568,7 @@
     if (hasBatchConflict(b)) return 'Cần xử lý xung đột đồng bộ';
     if (group?.needsChoice) return 'Cần xác nhận';
     if (!paper) return 'Chưa chấm';
-    if (!normSbd(paper.sbd)) return 'Cần kiểm tra số báo danh';
+    if (!normSbd(paper.sbd)) return noSbd(paper) ? 'Không có số báo danh – đối chiếu phách' : 'Cần kiểm tra số báo danh';
     if (group?.paper && group.paper.id !== paper.id) return 'Phiếu đối chiếu';
     const g = grade(paper, b);
     if (g.missing.length) return 'Đáp án chưa hoàn tất';
@@ -1578,6 +1581,7 @@
     const b = B(), map = paperGroups(b, RES);
     const done = b.students.filter(s => map.has(normSbd(s.sbd))).length;
     let h = `<div class="card"><h2>Danh sách thí sinh <span class="chip">${b.students.length}</span></h2>
+      <div class="okbox" style="margin:6px 0">Không bắt buộc. Không nhập danh sách thì app vẫn chấm và xuất bảng điểm theo <b>số báo danh</b> học sinh đã tô (xếp tăng dần), chỉ thiếu cột họ tên.</div>
       <div class="mute">File Excel/CSV 3 cột: Số báo danh, Họ và tên, Lớp. Khi chấm, app đối chiếu số báo danh trên phiếu để hiện tên (bỏ qua số 0 đứng đầu: “01” khớp “1”).</div>
       <div class="grid2" style="margin-top:10px"><label class="btn pri">📥 Chọn file Excel / CSV<input type="file" accept=".xlsx,.xls,.csv" class="hidden" data-file="stu"></label><button class="btn" data-act="stutpl">⬇ Tải file mẫu</button></div>
       <details style="margin-top:8px"><summary class="mute" style="cursor:pointer">Hoặc dán danh sách từ Excel</summary><textarea id="stuPaste" placeholder="Dán các dòng: SBD [tab] Họ tên [tab] Lớp"></textarea><button class="btn sm" data-act="stupaste" style="margin-top:6px">Thêm các dòng đã dán</button></details>
