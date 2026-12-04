@@ -60,6 +60,8 @@
   LAYOUT.byId = Object.fromEntries(bubbles.map(b => [b.id, b]));
   LAYOUT.P3_SYM = P3_SYM;
   LAYOUT.structure = { p1: 12, p2: 4, p3: 6 };
+  // ô viết tay số báo danh / mã đề (phía trên cột tô): x đầu, bề rộng ô, y trên, chiều cao
+  LAYOUT.hw = { sbd: SBD_X0, made: MADE_X0, dx: DIG_DX, y: 13.2, h: 5 };
 
   // ================= Vẽ phiếu (SVG) =================
   const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
@@ -282,6 +284,7 @@
       orient: { x: 10, y: 1.5, s: 4 }, whiteRef: [3.5, 16] };
     const bb = [], ad = (id, x, y, r, g, label) => bb.push({ id, x, y, r, g, label });
     const R = 2.2, D = { y0: 23, dy: 5.2, dx: 5.4, sbdX: 11, madeX: 50 };
+    B.hw = { sbd: D.sbdX, made: D.madeX, dx: D.dx, y: 13.6, h: 5.6 };
     for (let c = 0; c < 6; c++) for (let d = 0; d < 10; d++) ad(`sbd_${c}_${d}`, D.sbdX + D.dx / 2 + c * D.dx, D.y0 + d * D.dy, R, `sbd_${c}`, String(d));
     for (let c = 0; c < 3; c++) for (let d = 0; d < 10; d++) ad(`made_${c}_${d}`, D.madeX + D.dx / 2 + c * D.dx, D.y0 + d * D.dy, R, `made_${c}`, String(d));
     const P1 = { x: [74, 110], y0: 27, dy: 8, dx: 5.9, off: 10.5 };

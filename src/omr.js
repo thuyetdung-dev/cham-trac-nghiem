@@ -243,6 +243,146 @@
     return 255;
   }
 
+
+  // ---------- đọc chữ số viết tay ở ô SBD / mã đề (dùng khi phần tô bị lỗi) ----------
+  // Cắt dải ô viết tay theo phép căn phiếu, bỏ đường kẻ khung, tách từng chữ số và chuẩn hoá về 28×28
+  // (giống bộ dữ liệu chữ số viết tay dùng để huấn luyện mạng nhận dạng trong hwnet.js).
+  function hwStrip(G, map, x0, n, dx, y, h) {
+    const S = 8, mx = 1.2, top = y - 2.2, bot = y + h + 1.6;
+    const W = Math.round((n * dx + 2 * mx) * S), H = Math.round((bot - top) * S);
+    const v = new Float32Array(W * H);
+    for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
+      const p = map(x0 - mx + (i + 0.5) / S, top + (j + 0.5) / S);
+      const xx = Math.min(G.w - 1.001, Math.max(0, p[0])), yy = Math.min(G.h - 1.001, Math.max(0, p[1]));
+      const xi = Math.floor(xx), yi = Math.floor(yy), fx = xx - xi, fy = yy - yi, g = G.g, o = yi * G.w + xi;
+      v[j * W + i] = g[o] * (1 - fx) * (1 - fy) + g[o + 1] * fx * (1 - fy) + g[o + G.w] * (1 - fx) * fy + g[o + G.w + 1] * fx * fy;
+    }
+    const sorted = Float32Array.from(v).sort(), paper = Math.max(40, sorted[Math.floor(sorted.length * 0.85)]);
+    const dk = new Float32Array(W * H), bin = new Uint8Array(W * H);
+    for (let i = 0; i < W * H; i++) { dk[i] = Math.max(0, (paper - v[i]) / paper); bin[i] = dk[i] > 0.3 ? 1 : 0; }
+    const clear = i => { bin[i] = 0; dk[i] = 0; };
+    // Tìm vị trí thật của khung ô (phép căn theo ô neo có thể lệch ~1 mm ở mép trên phiếu)
+    // vạch kẻ là hàng/cột tối gần như liền; chọn vạch gần vị trí dự kiến nhất (tránh nhầm dòng chữ in)
+    const lineAt = (prof, exp, rad, thr) => {
+      let best = -1, bd = 1e9;
+      for (let t = Math.max(0, exp - rad); t <= Math.min(prof.length - 1, exp + rad); t++) {
+        if (prof[t] < thr) continue;
+        const pk = (t === 0 || prof[t] >= prof[t - 1]) && (t === prof.length - 1 || prof[t] >= prof[t + 1]);
+        if (pk && Math.abs(t - exp) < bd) { bd = Math.abs(t - exp); best = t; }
+      }
+      return best;
+    };
+    const rowP = new Float32Array(H), x1in = Math.round((mx + n * dx) * S);
+    for (let j = 0; j < H; j++) { let c = 0; for (let i = Math.round(mx * S); i < x1in; i++) c += bin[j * W + i]; rowP[j] = c / (x1in - mx * S); }
+    const tB = lineAt(rowP, Math.round((y - top) * S), Math.round(1.3 * S), 0.6);
+    const by0 = tB >= 0 ? tB : Math.round((y - top) * S);
+    const bB = lineAt(rowP, by0 + Math.round(h * S), Math.round(0.5 * S), 0.6);
+    const by1 = bB >= 0 ? bB : by0 + Math.round(h * S);
+    // bỏ chữ in phía trên ("Số báo danh") và khung cột tô phía dưới
+    for (let j = 0; j < H; j++) if (j < by0 - 0.9 * S || j > by1 + 0.6 * S) for (let i = 0; i < W; i++) clear(j * W + i);
+    const colP = new Float32Array(W);
+    for (let i = 0; i < W; i++) { let c = 0; for (let j = by0 + 2; j < by1 - 1; j++) c += bin[j * W + i]; colP[i] = c / Math.max(1, by1 - by0 - 3); }
+    const sep = [];
+    for (let c = 0; c <= n; c++) {
+      const e = c ? sep[c - 1] + Math.round(dx * S) : Math.round(mx * S), t = lineAt(colP, e, Math.round((c ? 0.5 : 1.0) * S), 0.55);
+      sep.push(t >= 0 ? t : e);
+    }
+    // xoá vạch đứng (lấy cả cột bên cạnh nếu cũng tối gần hết chiều cao) và cạnh trên/dưới
+    for (const ic of sep) for (let i = Math.max(0, ic - 3); i <= Math.min(W - 1, ic + 3); i++) {
+      if (Math.abs(i - ic) <= 1 || colP[i] > 0.5) for (let j = 0; j < H; j++) if (j >= by0 - 0.9 * S) clear(j * W + i);
+    }
+    for (let c = 0; c < n; c++) {
+      const xa = sep[c], xb = sep[c + 1];
+      for (const jc of [by0, by1]) for (let j = Math.max(0, jc - 3); j <= Math.min(H - 1, jc + 3); j++) {
+        let cnt = 0; for (let i = xa; i < xb; i++) cnt += bin[j * W + i];
+        if (Math.abs(j - jc) <= 1 || cnt > 0.5 * (xb - xa)) for (let i = Math.max(0, xa - 2); i < Math.min(W, xb + 2); i++) clear(j * W + i);
+      }
+    }
+    // thành phần liên thông 8 lân cận
+    const lab = new Int32Array(W * H).fill(-1), comps = [];
+    for (let s0 = 0; s0 < W * H; s0++) {
+      if (!bin[s0] || lab[s0] >= 0) continue;
+      const id = comps.length, st = [s0], px = []; lab[s0] = id;
+      let x0c = W, x1c = 0, y0c = H, y1c = 0, sx = 0;
+      while (st.length) {
+        const q = st.pop(), qx = q % W, qy = (q - qx) / W; px.push(q); sx += qx;
+        if (qx < x0c) x0c = qx; if (qx > x1c) x1c = qx; if (qy < y0c) y0c = qy; if (qy > y1c) y1c = qy;
+        for (let dy = -1; dy <= 1; dy++) for (let dxx = -1; dxx <= 1; dxx++) {
+          const nx = qx + dxx, ny = qy + dy; if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue;
+          const t = ny * W + nx; if (bin[t] && lab[t] < 0) { lab[t] = id; st.push(t); }
+        }
+      }
+      comps.push({ px, cx: sx / px.length, x0: x0c, x1: x1c, y0: y0c, y1: y1c });
+    }
+    const cells = [...Array(n)].map(() => []);
+    for (const c of comps) {
+      const w = c.x1 - c.x0 + 1, hh = c.y1 - c.y0 + 1;
+      if (c.px.length < 0.35 * S * S * 0.5) continue;                         // chấm bẩn
+      if (hh < 0.35 * S && w > 0.6 * dx * S) continue;                         // mẩu đường kẻ
+      if (Math.max(w, hh) < 0.9 * S) continue;                                  // quá nhỏ so với chữ số (~4 mm)
+      let k = -1; for (let t = 0; t < n; t++) if (c.cx >= sep[t] && c.cx < sep[t + 1]) k = t;
+      if (k < 0 && c.cx < sep[0] && c.cx > sep[0] - 0.5 * S) k = 0;
+      if (k < 0 && c.cx >= sep[n] && c.cx < sep[n] + 0.5 * S) k = n - 1;
+      if (k >= 0) cells[k].push(c);
+    }
+    // mẩu khung còn sót: nét mảnh nằm sát đường kẻ, chỉ bỏ khi trong ô còn nét khác (chữ số thật)
+    const nearSep = c => sep.some(x => Math.abs(c.cx - x) < 0.55 * S);
+    const nearHor = c => { const cy = (c.y0 + c.y1) / 2; return Math.abs(cy - by0) < 0.55 * S || Math.abs(cy - by1) < 0.55 * S; };
+    for (let k = 0; k < n; k++) {
+      cells[k] = cells[k].filter(c => !(c.y1 - c.y0 + 1 < 0.6 * S && nearHor(c)));
+      if (cells[k].length < 2) continue;
+      const big = Math.max(...cells[k].map(c => c.px.length));
+      const main = cells[k].find(c => c.px.length === big);
+      if (main.y1 - main.y0 > 1.5 * S) cells[k] = cells[k].filter(c => c === main ||
+        !(c.y1 - c.y0 + 1 < 0.7 * S && (c.y1 < main.y0 - 0.4 * S || c.y0 > main.y1 + 0.4 * S)));
+      cells[k] = cells[k].filter(c => {
+        if (c.px.length === big) return true;
+        const w = c.x1 - c.x0 + 1, hh = c.y1 - c.y0 + 1;
+        return !((w < 0.45 * S && nearSep(c)) || (hh < 0.45 * S && nearHor(c)));
+      });
+    }
+    return cells.map(cs => {
+      if (!cs.length) return null;
+      let x0c = W, x1c = 0, y0c = H, y1c = 0, ink = 0;
+      for (const c of cs) { x0c = Math.min(x0c, c.x0); x1c = Math.max(x1c, c.x1); y0c = Math.min(y0c, c.y0); y1c = Math.max(y1c, c.y1); ink += c.px.length; }
+      const bw = x1c - x0c + 1, bh = y1c - y0c + 1;
+      if (bh < 1.5 * S) return null;                                            // không đủ cao để là chữ số
+      const m = new Float32Array(bw * bh);
+      for (const c of cs) for (const q of c.px) { const qx = q % W, qy = (q - qx) / W; m[(qy - y0c) * bw + qx - x0c] = Math.min(1, dk[q] / 0.6); }
+      // thu nhỏ (lấy trung bình vùng) cho cạnh lớn = 20, đặt vào 28×28 theo trọng tâm
+      const sc = 20 / Math.max(bw, bh), tw = Math.max(1, Math.round(bw * sc)), th = Math.max(1, Math.round(bh * sc));
+      const small = new Float32Array(tw * th);
+      for (let j = 0; j < th; j++) for (let i = 0; i < tw; i++) {
+        const sx0 = i / sc, sx1 = (i + 1) / sc, sy0 = j / sc, sy1 = (j + 1) / sc; let a = 0, wsum = 0;
+        for (let yy = Math.floor(sy0); yy < Math.min(bh, Math.ceil(sy1)); yy++) for (let xx = Math.floor(sx0); xx < Math.min(bw, Math.ceil(sx1)); xx++) {
+          const wx = Math.min(xx + 1, sx1) - Math.max(xx, sx0), wy = Math.min(yy + 1, sy1) - Math.max(yy, sy0); const ww = wx * wy;
+          a += m[yy * bw + xx] * ww; wsum += ww;
+        }
+        small[j * tw + i] = wsum ? a / wsum : 0;
+      }
+      let mxs = 0, sxm = 0, sym = 0, tot = 0;
+      for (let j = 0; j < th; j++) for (let i = 0; i < tw; i++) { const a = small[j * tw + i]; sxm += a * i; sym += a * j; tot += a; if (a > mxs) mxs = a; }
+      const ox = Math.round(14 - (tot ? sxm / tot : tw / 2) - 0.5), oy = Math.round(14 - (tot ? sym / tot : th / 2) - 0.5);
+      const out = new Float32Array(784);
+      for (let j = 0; j < th; j++) for (let i = 0; i < tw; i++) {
+        const X = i + ox, Y = j + oy; if (X < 0 || Y < 0 || X > 27 || Y > 27) continue;
+        out[Y * 28 + X] = Math.min(1, small[j * tw + i] / Math.max(0.35, mxs));
+      }
+      return { img: out, ink };
+    });
+  }
+  function readHandwriting(G, map, L) {
+    const hw = L.hw; if (!hw) return null;
+    const net = (typeof module !== 'undefined') ? (() => { try { return require('./hwnet.js'); } catch (e) { return null; } })() : root.HWNET;
+    const conv = cells => cells.map(c => {
+      if (!c) return null;
+      const o = { ink: c.ink }; if (net) o.p = Array.from(net.predict(c.img), x => Math.round(x * 1000) / 1000);
+      Object.defineProperty(o, 'img', { value: c.img, enumerable: false });
+      return o;
+    });
+    return { sbd: conv(hwStrip(G, map, hw.sbd, 6, hw.dx, hw.y, hw.h)), made: conv(hwStrip(G, map, hw.made, 3, hw.dx, hw.y, hw.h)) };
+  }
+
   // ---------- đọc toàn bộ phiếu ----------
   function readSheet(img, opts = {}) {
     const thr = opts.thr ?? 0.22;
@@ -348,11 +488,13 @@
       // bỏ cột trống ở đầu/cuối; cột trống ở giữa giữ '_' để báo sai và giáo viên kiểm tra
       p3.push(s.replace(/^_+|_+$/g, ''));
     }
+    let hw = null;
+    if (opts.hw !== false) { try { hw = readHandwriting(G, map, L); } catch (e) { hw = null; } }
     const warn = [];
     if (!F.orientOk) warn.push('Không thấy ô chỉ hướng – kiểm tra phiếu có bị ngược không');
     if (F.mids < 2) warn.push('Thiếu ô neo giữa mép – độ chính xác có thể giảm');
     return {
-      ok: true, sbd, made, p1, p2, p3, warn,
+      ok: true, sbd, made, p1, p2, p3, warn, hw,
       frame: F, marks, layout: L.name || 'std',
     };
   }

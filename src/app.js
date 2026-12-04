@@ -75,7 +75,7 @@
     schedulePush();
     return saved;
   };
-  const APP_BUILD = 'v38';
+  const APP_BUILD = 'v39';
   const B = () => S.batches.find(b => b.id === S.cur);
   // ---- nhắc tải bảng điểm / ảnh phiếu sau mỗi phòng thi (ghi nhận trên từng thiết bị) ----
   const expKey = id => 'tn_exp_' + id, lastKey = id => 'tn_last_' + id;
@@ -156,6 +156,11 @@
     r.p1.slice(0, N.n1).forEach((v, q) => { if (v.length > 1) issues.push(`Câu I.${q + 1}: tô nhiều ô`); });
     r.p2.slice(0, N.n2).forEach((row, q) => row.forEach((v, i) => { if (v === 'X') issues.push(`Câu II.${q + 1}${'abcd'[i]}: tô cả Đ và S`); }));
     r.p3.slice(0, N.n3).forEach((v, q) => { if (v && !DECIMAL.test(n2(v))) issues.push(`Câu III.${q + 1}: cần kiểm tra số đã tô`); });
+    for (const kind of ['sbd', 'made']) {
+      const f = r.hwFix && r.hwFix[kind];
+      if (f) issues.push(`${hwLabel[kind]} ${r[kind]} lấy theo chữ viết tay (phần tô: ${f.read}) – cần xác nhận`);
+      else if (hwConflict(r, kind)) issues.push(`${hwLabel[kind]} viết tay khác số đã tô`);
+    }
     return issues;
   }
   const reviewSignature = (r, issues) => JSON.stringify([r.sbd, r.made, r.p1, r.p2, r.p3, issues]);
@@ -235,6 +240,7 @@
     if (S.cur !== batchId || view !== 'batch') throw new Error('Đợt chấm đã thay đổi');
     const marks = L.bubbles.map(b => { const m = r.marks[b.id]; return [Math.round(m.x * k2 * 10) / 10, Math.round(m.y * k2 * 10) / 10, Math.round(m.r * k2 * 10) / 10, m.on ? 1 : 0]; });
     const rec = { id: uid(), batchId, time: Date.now(), sbd: r.sbd, made: r.made, p1: r.p1, p2: r.p2, p3: r.p3, warn: r.warn, marks, img: blob, edited: false };
+    if (r.hw) { rec.hw = compactHw(r.hw); try { hwFix(rec, B()); } catch (e) { } }
     const sig = resSig(rec);
     const same = sig && RES.find(x => x.batchId === batchId && resSig(x) === sig);
     if (same) return { ok: true, dup: true, rec: same };
@@ -668,6 +674,8 @@
         const marks = L.bubbles.map(b => { const m = r.marks[b.id]; return [Math.round(m.x * 10) / 10, Math.round(m.y * 10) / 10, Math.round(m.r * 10) / 10, m.on ? 1 : 0]; });
         const before = JSON.stringify([rec.sbd, rec.made, rec.p1, rec.p2, rec.p3]);
         Object.assign(rec, { sbd: r.sbd, made: r.made, p1: r.p1, p2: r.p2, p3: r.p3, warn: r.warn, marks });
+        delete rec.hwFix; delete rec.hw;
+        if (r.hw) { rec.hw = compactHw(r.hw); try { hwFix(rec, B()); } catch (e) { } }
         if (JSON.stringify([rec.sbd, rec.made, rec.p1, rec.p2, rec.p3]) !== before) changed++;
         rec.synced = false; await resPut(rec); syncRec(rec);
       } catch (e) { fail++; }
@@ -1104,10 +1112,81 @@
     }
     return n;
   }
+  // ---------- chữ số viết tay ở ô SBD / mã đề (bộ đọc trả về xác suất 0–9 cho từng ô có chữ) ----------
+  const compactHw = hw => hw ? { sbd: hw.sbd.map(c => c && c.p ? c.p : null), made: hw.made.map(c => c && c.p ? c.p : null) } : null;
+  // điểm (log) của một mã theo cả vết tô lẫn chữ viết tay
+  function hwScore(read, alt, cells, code) {
+    let sc = 0;
+    for (let i = 0; i < read.length; i++) {
+      const ch = read[i], d = +code[i], p = cells && cells[i];
+      const bub = /[0-9]/.test(ch) ? (ch === code[i] ? 0.9 : 0.011) : ch === '?' ? ((alt[i] || []).includes(code[i]) ? 0.45 : 0.01) : 0.1;
+      const hw = p ? 0.9 * p[d] + 0.01 : 0.1;
+      sc += Math.log(bub) + Math.log(hw);
+    }
+    return sc;
+  }
+  // xếp hạng các mã ứng viên; trả về [{code, conf}] (conf = xác suất tương đối giữa các ứng viên)
+  function hwRank(rec, kind, codes) {
+    const read = String(rec[kind] || ''), n = kind === 'sbd' ? 6 : 3;
+    if (read.length !== n || !codes.length) return [];
+    const cells = rec.hw && rec.hw[kind], alt = colDigits(rec, kind, n);
+    const sc = codes.map(c => ({ code: c, s: hwScore(read, alt, cells, String(c).padStart(n, '0')) })).sort((a, c) => c.s - a.s);
+    const m = sc[0].s, z = sc.reduce((t, x) => t + Math.exp(x.s - m), 0);
+    return sc.map(x => ({ code: x.code, conf: Math.exp(x.s - m) / z }));
+  }
+  // khi không có danh sách / chưa nhập mã đề: đọc từng cột lỗi theo chữ viết tay (chỉ khi rất chắc)
+  function hwDigits(rec, kind) {
+    const read = String(rec[kind] || ''), cells = rec.hw && rec.hw[kind]; if (!cells) return null;
+    const alt = colDigits(rec, kind, read.length); let out = '', conf = 1;
+    for (let i = 0; i < read.length; i++) {
+      if (/[0-9]/.test(read[i])) { out += read[i]; continue; }
+      const p = cells[i]; if (!p) return null;
+      let d = 0; for (let k = 1; k < 10; k++) if (p[k] > p[d]) d = k;
+      if (p[d] < (read[i] === '?' && !(alt[i] || []).includes(String(d)) ? 0.98 : 0.9)) return null;
+      out += d; conf *= p[d];
+    }
+    return { code: out, conf };
+  }
+  const hwLabel = { sbd: 'Số báo danh', made: 'Mã đề' };
+  // Phiếu tô trống / tô 2 ô ở SBD hoặc mã đề: lấy theo chữ viết tay (đánh dấu cần xác nhận)
+  function hwFix(rec, b) {
+    if (!rec.hw) return;
+    for (const kind of ['sbd', 'made']) {
+      const read = String(rec[kind] || '');
+      if (!/[_?]/.test(read)) continue;                         // phần tô đọc rõ → giữ nguyên
+      let pick = null;
+      const codes = kind === 'sbd' ? b.students.map(s => String(s.sbd)).filter(c => /^[0-9]{1,6}$/.test(c)) : Object.keys(b.keys).filter(c => /^[0-9]{1,3}$/.test(c));
+      if (codes.length) {
+        const taken = kind === 'sbd' ? paperGroups(b, RES.filter(r => r.id !== rec.id)) : null;
+        const free = taken ? codes.filter(c => !taken.has(normSbd(c))) : codes;
+        const rk = hwRank(rec, kind, free.length ? free : codes);
+        // đủ chắc: hơn hẳn ứng viên thứ hai (vẫn đánh dấu cần xác nhận)
+        if (rk[0] && rk[0].conf >= 0.6 && (!rk[1] || rk[0].conf >= 8 * rk[1].conf)) pick = rk[0];
+      } else pick = hwDigits(rec, kind);
+      if (!pick) continue;
+      rec.hwFix = Object.assign({}, rec.hwFix, { [kind]: { read, conf: Math.round(pick.conf * 100) / 100 } });
+      rec[kind] = String(pick.code);
+    }
+  }
+  // chữ viết tay khác hẳn số đã tô rõ ràng → nhắc giáo viên đối chiếu
+  function hwConflict(rec, kind) {
+    const read = String(rec[kind] || ''), cells = rec.hw && rec.hw[kind];
+    if (!cells || !/^[0-9]+$/.test(read) || (rec.hwFix && rec.hwFix[kind])) return false;
+    for (let i = 0; i < read.length; i++) {
+      const p = cells[i]; if (!p) continue;
+      const mx = Math.max(...p); if (mx >= 0.97 && p[+read[i]] < 0.005) return true;
+    }
+    return false;
+  }
   function madeSuggest(rec, b) {
     if (keyFor(b, rec.made)) return [];
     const read = String(rec.made || ''), codes = Object.keys(b.keys);
-    if (!/[0-9]/.test(read) || !codes.length) return [];
+    if (!codes.length) return [];
+    if (rec.hw && rec.hw.made && rec.hw.made.some(Boolean) && read.length === 3) {
+      const rk = hwRank(rec, 'made', codes).filter(x => x.conf >= 0.05).slice(0, 4);
+      if (rk.length) return rk.map(x => x.code);
+    }
+    if (!/[0-9]/.test(read)) return [];
     const alt = colDigits(rec, 'made', read.length);
     const sc = codes.map(c => ({ c, m: mismatch(read, alt, c.padStart(read.length, '0')) }));
     const best = Math.min(...sc.map(x => x.m));
@@ -1117,16 +1196,21 @@
     const sbd = normSbd(rec.sbd);
     if (sbd && studentOf(b, sbd)) return null;
     const groups = paperGroups(b, RES), read = String(rec.sbd || '');
-    const free = b.students.filter(s => !groups.has(normSbd(s.sbd)));
     if (!b.students.length) return null;
-    let near = [];
+    const free = b.students.filter(s => !groups.has(normSbd(s.sbd)));
+    let near = [], hwTop = [];
+    if (rec.hw && rec.hw.sbd && rec.hw.sbd.some(Boolean) && read.length === 6) {
+      const pool = free.length ? free : b.students;
+      const rk = hwRank(rec, 'sbd', pool.map(s => String(s.sbd)));
+      hwTop = rk.filter(x => x.conf >= 0.05).slice(0, 3).map(x => Object.assign({ conf: x.conf }, pool.find(s => String(s.sbd) === x.code)));
+    }
     if (/[0-9]/.test(read)) {
       const alt = colDigits(rec, 'sbd', read.length);
       const sc = b.students.map(s => ({ s, m: mismatch(read, alt, String(s.sbd).padStart(read.length, '0')) }));
       const best = Math.min(...sc.map(x => x.m));
       if (best <= 1) near = sc.filter(x => x.m === best).map(x => x.s).slice(0, 5);
     }
-    return { near, free };
+    return { near, free, hwTop };
   }
   function suggestHTML(rec, b) {
     let h = '';
@@ -1137,10 +1221,11 @@
       <select data-pick="made" style="width:auto;margin-left:6px"><option value="">— chọn —</option>${ms.map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join('')}</select>
       <div class="mute">Đối chiếu mã đề học sinh viết tay ở đầu phiếu trước khi chọn.</div></div>`;
     const ss = sbdSuggest(rec, b);
-    if (ss && (ss.near.length || ss.free.length)) {
+    if (ss && (ss.near.length || ss.free.length || ss.hwTop.length)) {
       const opt = s => `<option value="${esc(s.sbd)}">${esc(s.sbd)} – ${esc(s.name)}${s.cls ? ' (' + esc(s.cls) + ')' : ''}</option>`;
       h += `<div class="warnbox"><b>Chọn học sinh cho phiếu này:</b>
         <select data-pick="sbd" style="margin-top:6px"><option value="">— chọn theo số báo danh / họ tên —</option>
+        ${ss.hwTop.length ? `<optgroup label="Theo chữ viết tay">${ss.hwTop.map(x => `<option value="${esc(x.sbd)}">${esc(x.sbd)} – ${esc(x.name)} (${Math.round(x.conf * 100)}%)</option>`).join('')}</optgroup>` : ''}
         ${ss.near.length ? `<optgroup label="Gần với số đã tô">${ss.near.map(opt).join('')}</optgroup>` : ''}
         ${ss.free.length ? `<optgroup label="Chưa có bài (${ss.free.length})">${ss.free.map(opt).join('')}</optgroup>` : ''}</select>
         <div class="mute">Xem số báo danh / họ tên học sinh viết tay ở đầu phiếu (phần phách) rồi chọn.</div></div>`;
@@ -1791,8 +1876,8 @@
       mb.addEventListener('change', e => {
         const t = e.target;
         if (t.dataset.r3 !== undefined) { rec.p3[+t.dataset.r3] = t.value.trim().replace(/−/g, '-').replace('.', ','); commit(); paint(); }
-        else if (t.dataset.edit) { rec[t.dataset.edit] = t.value.trim(); commit(); paint(); }
-        else if (t.dataset.pick && t.value) { rec[t.dataset.pick] = t.value; commit(); paint(); }
+        else if (t.dataset.edit) { rec[t.dataset.edit] = t.value.trim(); if (rec.hwFix) delete rec.hwFix[t.dataset.edit]; commit(); paint(); }
+        else if (t.dataset.pick && t.value) { rec[t.dataset.pick] = t.value; if (rec.hwFix) delete rec.hwFix[t.dataset.pick]; commit(); paint(); }
       });
       const obs = new MutationObserver(() => { if (!document.body.contains(mb)) { obs.disconnect(); render(); } });
       obs.observe(document.body, { childList: true });
@@ -2439,8 +2524,8 @@
       }
       save(); render(); return;
     }
-    if (t.dataset.edit && lastResult && lastResult.rec && t.closest('#lastBox')) { const r = lastResult.rec; r[t.dataset.edit] = t.value.trim(); commitResult(r); render(); }
-    if (t.dataset.pick && t.value && lastResult && lastResult.rec && t.closest('#lastBox')) { const r = lastResult.rec; r[t.dataset.pick] = t.value; commitResult(r); render(); }
+    if (t.dataset.edit && lastResult && lastResult.rec && t.closest('#lastBox')) { const r = lastResult.rec; r[t.dataset.edit] = t.value.trim(); if (r.hwFix) delete r.hwFix[t.dataset.edit]; commitResult(r); render(); }
+    if (t.dataset.pick && t.value && lastResult && lastResult.rec && t.closest('#lastBox')) { const r = lastResult.rec; r[t.dataset.pick] = t.value; if (r.hwFix) delete r.hwFix[t.dataset.pick]; commitResult(r); render(); }
   });
   document.addEventListener('input', e => {
     const t = e.target;
