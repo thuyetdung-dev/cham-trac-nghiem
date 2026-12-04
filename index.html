@@ -1134,6 +1134,7 @@ header.top .userchip{flex:none}
           if (!used.has(i) && !used.has(j) && opp(arms[i], arms[j])) { used.add(i); used.add(j); n++; }
         return n; };
       const sh = armsAt([1.25]), lg = armsAt([1.3, 1.45]);
+      if (pairs(lg) >= 1) return true;                         // nét gạch dài thò ra hai phía (tô đậm lem ra vành thì vành 1,25R kín mực)
       if (pairs(sh) >= 2) return true;                         // dấu X: 4 nhánh thành 2 cặp đối nhau
       // nét gạch chéo (/): 2 nhánh đối nhau, ít nhất một nhánh thò ra xa
       const near = (a, c) => { const d = Math.abs(a - c) % 360; return Math.min(d, 360 - d) <= 15; };
@@ -1142,12 +1143,20 @@ header.top .userchip{flex:none}
       return false;
     };
     const cancelled = [];
+    // độ đậm tô tiêu biểu của chính phiếu này (trung vị các ô đã tô)
+    const onS = L.bubbles.map(b => marks[b.id]).filter(m => m.on).map(m => m.s).sort((a, c) => a - c);
+    const fillRef = onS.length >= 5 ? onS[Math.floor(onS.length / 2)] : 0;
 
     // chọn trong một tập ô: trả về chỉ số ô được tô (bỏ vết tẩy mờ, bỏ ô bị gạch)
     const pick = (ids, label) => {
       const ss = ids.map(id => marks[id].s);
       let on = ids.map((id, i) => i).filter(i => ss[i] > thr).sort((a, b) => ss[b] - ss[a]);
       if (on.length > 1 && ss[on[0]] >= 2.2 * ss[on[1]]) { for (const i of on.slice(1)) marks[ids[i]].on = false; return [on[0]]; }
+      // tô bút chì nhạt hơn ngưỡng: nhận ô nổi bật hẳn trong câu và đậm cỡ các ô khác học sinh này đã tô
+      if (!on.length && fillRef) {
+        const o = ids.map((id, i) => i).sort((a, b) => ss[b] - ss[a]), t = o[0], t2 = ss[o[1]] ?? 0;
+        if (ss[t] >= Math.max(0.6 * fillRef, 0.6 * thr) && ss[t] >= 2.5 * Math.max(t2, 0.03)) { marks[ids[t]].on = true; return [t]; }
+      }
       if (on.length > 1 && opts.cross !== false) {
         const inkD = Math.max(...on.map(i => marks[ids[i]].d));
         const x = on.filter(i => isCrossed(ids[i], inkD));
@@ -1285,7 +1294,7 @@ header.top .userchip{flex:none}
     schedulePush();
     return saved;
   };
-  const APP_BUILD = 'v41';
+  const APP_BUILD = 'v42';
   const B = () => S.batches.find(b => b.id === S.cur);
   // ---- nhắc tải bảng điểm / ảnh phiếu sau mỗi phòng thi (ghi nhận trên từng thiết bị) ----
   const expKey = id => 'tn_exp_' + id, lastKey = id => 'tn_last_' + id;
