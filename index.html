@@ -1089,30 +1089,93 @@ header.top .userchip{flex:none}
     for (const g in groups) { const a = groups[g].slice().sort((x, y) => x - y); base[g] = Math.min(a[Math.floor(a.length * 0.4)], a[Math.floor(a.length * 0.25)], gBase + 0.08); }
     for (const b of L.bubbles) { const m = marks[b.id]; m.s = m.d - base[b.g]; m.on = m.s > thr; }
 
-    // chọn trong một tập ô: trả về chỉ số ô được tô (bỏ vết tẩy mờ)
-    const pick = (ids) => {
+    // ---- ô bị gạch bỏ: học sinh tô (hoặc lỡ tô) rồi gạch chéo / gạch X để chọn ô khác ----
+    // Nét gạch luôn chạy xuyên qua ô và thò ra ngoài vành ở HAI phía đối diện, còn tô lem chỉ phình ra một phía.
+    // Dò mực ở vành ngoài ô (1,3R và 1,45R) theo 72 hướng; bỏ các điểm rơi vào ô bên cạnh.
+    const PI = {}; P.forEach(q => { PI[q.b.id] = q; });
+    const isCrossed = (id, inkD) => {
+      const q = PI[id], b = q.b;
+      const nbs = L.bubbles.filter(o => o !== b && Math.hypot(o.x - b.x, o.y - b.y) < 4.5 * b.r);
+      const T = Math.max(0.12, 0.3 * inkD), sr = Math.max(0.7, 0.09 * b.r * q.s);
+      const dark = (th, rho) => {
+        const lx = b.x + rho * b.r * Math.cos(th), ly = b.y + rho * b.r * Math.sin(th);
+        if (nbs.some(o => Math.hypot(lx - o.x, ly - o.y) < 1.3 * o.r)) return null;   // vùng ô bên cạnh – không xét
+        const p = map(lx, ly);
+        return Math.max(0, (q.paper - meanAt(G, p[0] + q.ox, p[1] + q.oy, sr)) / q.paper);
+      };
+      const N = 72;
+      // hướng k có nét mực thò ra ngoài vành ở mọi bán kính trong rhos
+      const armsAt = rhos => {
+        const arm = [];
+        for (let k = 0; k < N; k++) {
+          let ok = true, valid = 0;
+          for (const rho of rhos) {
+            let v = null;
+            for (const dt of [-1, 0, 1]) { const x = dark((k + dt * 0.6) * 2 * Math.PI / N, rho); if (x !== null) v = Math.max(v ?? 0, x); }
+            if (v === null) continue;
+            valid++; if (v < T) ok = false;
+          }
+          arm.push(ok && valid === rhos.length);
+        }
+        const cov = arm.filter(Boolean).length;
+        if (!cov || cov > N * 0.4) return [];                  // không có nét thò ra, hoặc mực lem quanh cả ô
+        // gom các hướng có mực thành từng nhánh; nhánh rộng (> 50°) là vết tô lem, không phải nét gạch
+        const runs = [], st = arm.findIndex(v => !v);
+        for (let i = 1, run = null; i <= N; i++) {
+          const k = (st + i) % N;
+          if (arm[k]) { if (!run) run = { a: k, n: 0 }; run.n++; }
+          if ((!arm[k] || i === N) && run) { runs.push(run); run = null; }
+        }
+        return runs.filter(a => a.n * 360 / N <= 50).map(a => ((a.a + (a.n - 1) / 2) * 360 / N) % 360);
+      };
+      const opp = (a, c) => { const d = Math.abs(a - c) % 360; return Math.min(d, 360 - d) >= 145; };
+      const pairs = arms => { let n = 0; const used = new Set();
+        for (let i = 0; i < arms.length; i++) for (let j = i + 1; j < arms.length; j++)
+          if (!used.has(i) && !used.has(j) && opp(arms[i], arms[j])) { used.add(i); used.add(j); n++; }
+        return n; };
+      const sh = armsAt([1.25]), lg = armsAt([1.3, 1.45]);
+      if (pairs(sh) >= 2) return true;                         // dấu X: 4 nhánh thành 2 cặp đối nhau
+      // nét gạch chéo (/): 2 nhánh đối nhau, ít nhất một nhánh thò ra xa
+      const near = (a, c) => { const d = Math.abs(a - c) % 360; return Math.min(d, 360 - d) <= 15; };
+      for (let i = 0; i < sh.length; i++) for (let j = i + 1; j < sh.length; j++)
+        if (opp(sh[i], sh[j]) && lg.some(a => near(a, sh[i]) || near(a, sh[j]))) return true;
+      return false;
+    };
+    const cancelled = [];
+
+    // chọn trong một tập ô: trả về chỉ số ô được tô (bỏ vết tẩy mờ, bỏ ô bị gạch)
+    const pick = (ids, label) => {
       const ss = ids.map(id => marks[id].s);
-      const on = ids.map((id, i) => i).filter(i => ss[i] > thr).sort((a, b) => ss[b] - ss[a]);
+      let on = ids.map((id, i) => i).filter(i => ss[i] > thr).sort((a, b) => ss[b] - ss[a]);
       if (on.length > 1 && ss[on[0]] >= 2.2 * ss[on[1]]) { for (const i of on.slice(1)) marks[ids[i]].on = false; return [on[0]]; }
+      if (on.length > 1 && opts.cross !== false) {
+        const inkD = Math.max(...on.map(i => marks[ids[i]].d));
+        const x = on.filter(i => isCrossed(ids[i], inkD));
+        if (x.length && x.length < on.length) {
+          for (const i of x) { marks[ids[i]].on = false; marks[ids[i]].x = 1; }
+          on = on.filter(i => !x.includes(i));
+          if (label) cancelled.push(label(x));
+        }
+      }
       return on.sort((a, b) => a - b);
     };
     const digits = (pre, ncol) => {
       let s = '';
       for (let c = 0; c < ncol; c++) {
         const ids = [...Array(10).keys()].map(d => `${pre}_${c}_${d}`);
-        const on = pick(ids);
+        const on = pick(ids, x => `${pre === 'sbd' ? 'SBD' : 'Mã đề'} cột ${c + 1}: gạch bỏ ${x.join(', ')}`);
         s += on.length === 1 ? String(on[0]) : on.length === 0 ? '_' : '?';
       }
       return s;
     };
     const sbd = digits('sbd', 6), made = digits('made', 3);
     const p1 = [];
-    for (let q = 0; q < 12; q++) p1.push(pick([0, 1, 2, 3].map(j => `p1_${q}_${j}`)).map(j => 'ABCD'[j]).join(''));
+    for (let q = 0; q < 12; q++) p1.push(pick([0, 1, 2, 3].map(j => `p1_${q}_${j}`), x => `Câu I.${q + 1}: gạch bỏ ${x.map(j => 'ABCD'[j]).join(', ')}`).map(j => 'ABCD'[j]).join(''));
     const p2 = [];
     for (let q = 0; q < 4; q++) {
       const row = [];
       for (let i = 0; i < 4; i++) {
-        const on = pick([`p2_${q}_${i}_T`, `p2_${q}_${i}_F`]);
+        const on = pick([`p2_${q}_${i}_T`, `p2_${q}_${i}_F`], x => `Câu II.${q + 1}${'abcd'[i]}: gạch bỏ ${x.map(j => j ? 'S' : 'Đ').join(', ')}`);
         row.push(on.length === 1 ? (on[0] === 0 ? 'Đ' : 'S') : on.length === 0 ? '' : 'X');
       }
       p2.push(row);
@@ -1123,7 +1186,7 @@ header.top .userchip{flex:none}
       for (let j = 0; j < 4; j++) {
         const ids = [], syms = [];
         for (let k = 0; k < 12; k++) { const id = `p3_${q}_${j}_${k}`; if (L.byId[id]) { ids.push(id); syms.push(L.P3_SYM[k]); } }
-        const on = pick(ids);
+        const on = pick(ids, x => `Câu III.${q + 1} cột ${j + 1}: gạch bỏ ${x.map(i => syms[i]).join(', ')}`);
         if (on.length === 1) s += syms[on[0]] === '−' ? '-' : syms[on[0]];
         else s += on.length > 1 ? '?' : '_';
       }
@@ -1136,7 +1199,7 @@ header.top .userchip{flex:none}
     if (!F.orientOk) warn.push('Không thấy ô chỉ hướng – kiểm tra phiếu có bị ngược không');
     if (F.mids < 2) warn.push('Thiếu ô neo giữa mép – độ chính xác có thể giảm');
     return {
-      ok: true, sbd, made, p1, p2, p3, warn, hw,
+      ok: true, sbd, made, p1, p2, p3, warn, hw, cancelled,
       frame: F, marks, layout: L.name || 'std',
     };
   }
@@ -1222,7 +1285,7 @@ header.top .userchip{flex:none}
     schedulePush();
     return saved;
   };
-  const APP_BUILD = 'v40';
+  const APP_BUILD = 'v41';
   const B = () => S.batches.find(b => b.id === S.cur);
   // ---- nhắc tải bảng điểm / ảnh phiếu sau mỗi phòng thi (ghi nhận trên từng thiết bị) ----
   const expKey = id => 'tn_exp_' + id, lastKey = id => 'tn_last_' + id;
@@ -1386,7 +1449,7 @@ header.top .userchip{flex:none}
     if (!blob) throw new Error('Không tạo được ảnh phiếu');
     if (S.cur !== batchId || view !== 'batch') throw new Error('Đợt chấm đã thay đổi');
     const marks = L.bubbles.map(b => { const m = r.marks[b.id]; return [Math.round(m.x * k2 * 10) / 10, Math.round(m.y * k2 * 10) / 10, Math.round(m.r * k2 * 10) / 10, m.on ? 1 : 0]; });
-    const rec = { id: uid(), batchId, time: Date.now(), sbd: r.sbd, made: r.made, p1: r.p1, p2: r.p2, p3: r.p3, warn: r.warn, marks, img: blob, edited: false };
+    const rec = { id: uid(), batchId, time: Date.now(), sbd: r.sbd, made: r.made, p1: r.p1, p2: r.p2, p3: r.p3, warn: r.warn, cancelled: r.cancelled || [], marks, img: blob, edited: false };
     if (r.hw) { rec.hw = compactHw(r.hw); try { hwFix(rec, B()); } catch (e) { } }
     const sig = resSig(rec);
     const same = sig && RES.find(x => x.batchId === batchId && resSig(x) === sig);
@@ -1820,7 +1883,7 @@ header.top .userchip{flex:none}
         if (!r.ok) { fail++; continue; }
         const marks = L.bubbles.map(b => { const m = r.marks[b.id]; return [Math.round(m.x * 10) / 10, Math.round(m.y * 10) / 10, Math.round(m.r * 10) / 10, m.on ? 1 : 0]; });
         const before = JSON.stringify([rec.sbd, rec.made, rec.p1, rec.p2, rec.p3]);
-        Object.assign(rec, { sbd: r.sbd, made: r.made, p1: r.p1, p2: r.p2, p3: r.p3, warn: r.warn, marks });
+        Object.assign(rec, { sbd: r.sbd, made: r.made, p1: r.p1, p2: r.p2, p3: r.p3, warn: r.warn, cancelled: r.cancelled || [], marks });
         delete rec.hwFix; delete rec.hw;
         if (r.hw) { rec.hw = compactHw(r.hw); try { hwFix(rec, B()); } catch (e) { } }
         if (JSON.stringify([rec.sbd, rec.made, rec.p1, rec.p2, rec.p3]) !== before) changed++;
@@ -2397,6 +2460,7 @@ header.top .userchip{flex:none}
     if (!keyFor(b, rec.made) && Object.keys(b.keys).length) h += `<div class="warnbox">Mã đề “${esc(rec.made)}” không khớp đề nào đã nhập.</div>`;
     const issues = readingIssues(rec, b);
     if (pendingReading(rec, issues)) h += `<div class="warnbox"><b>Cần đối chiếu ảnh phiếu. Điểm chỉ là tạm tính.</b><br>${issues.map(esc).join(' · ')}</div>`;
+    if (rec.cancelled && rec.cancelled.length && !rec.edited) h += `<div class="mute" style="margin-top:6px;padding:6px 10px;border-left:4px solid #0ea5e9;background:#f0f9ff;border-radius:6px">✂ Học sinh gạch bỏ ô đã tô và chọn ô khác – máy đã bỏ ô bị gạch: ${rec.cancelled.map(esc).join(' · ')}</div>`;
     if (tlOn(b) && g.has) h += `<div class="warnbox" data-tl-notice ${g.tlMissing ? '' : 'hidden'}>Chưa nhập điểm tự luận. Tổng đang hiển thị là điểm tạm tính.</div>`;
     if (!normSbd(rec.sbd)) h += `<div class="warnbox">Số báo danh có cột chưa tô hoặc tô 2 ô – kiểm tra lại.</div>`;
     if (!compact && tlOn(b) && normSbd(rec.sbd)) h += `<div style="margin-top:8px"><label class="f">Điểm tự luận (Phần IV, tối đa ${fmt(tlMax(b))})</label><input type="text" inputmode="decimal" class="tlin" data-tl="${esc(rec.sbd)}" value="${tlOf(b, rec.sbd) != null ? fmt(tlOf(b, rec.sbd)) : ''}" placeholder="vd: 0,75" style="max-width:140px"></div>`;

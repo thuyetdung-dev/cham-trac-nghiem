@@ -75,7 +75,7 @@
     schedulePush();
     return saved;
   };
-  const APP_BUILD = 'v40';
+  const APP_BUILD = 'v41';
   const B = () => S.batches.find(b => b.id === S.cur);
   // ---- nhắc tải bảng điểm / ảnh phiếu sau mỗi phòng thi (ghi nhận trên từng thiết bị) ----
   const expKey = id => 'tn_exp_' + id, lastKey = id => 'tn_last_' + id;
@@ -239,7 +239,7 @@
     if (!blob) throw new Error('Không tạo được ảnh phiếu');
     if (S.cur !== batchId || view !== 'batch') throw new Error('Đợt chấm đã thay đổi');
     const marks = L.bubbles.map(b => { const m = r.marks[b.id]; return [Math.round(m.x * k2 * 10) / 10, Math.round(m.y * k2 * 10) / 10, Math.round(m.r * k2 * 10) / 10, m.on ? 1 : 0]; });
-    const rec = { id: uid(), batchId, time: Date.now(), sbd: r.sbd, made: r.made, p1: r.p1, p2: r.p2, p3: r.p3, warn: r.warn, marks, img: blob, edited: false };
+    const rec = { id: uid(), batchId, time: Date.now(), sbd: r.sbd, made: r.made, p1: r.p1, p2: r.p2, p3: r.p3, warn: r.warn, cancelled: r.cancelled || [], marks, img: blob, edited: false };
     if (r.hw) { rec.hw = compactHw(r.hw); try { hwFix(rec, B()); } catch (e) { } }
     const sig = resSig(rec);
     const same = sig && RES.find(x => x.batchId === batchId && resSig(x) === sig);
@@ -673,7 +673,7 @@
         if (!r.ok) { fail++; continue; }
         const marks = L.bubbles.map(b => { const m = r.marks[b.id]; return [Math.round(m.x * 10) / 10, Math.round(m.y * 10) / 10, Math.round(m.r * 10) / 10, m.on ? 1 : 0]; });
         const before = JSON.stringify([rec.sbd, rec.made, rec.p1, rec.p2, rec.p3]);
-        Object.assign(rec, { sbd: r.sbd, made: r.made, p1: r.p1, p2: r.p2, p3: r.p3, warn: r.warn, marks });
+        Object.assign(rec, { sbd: r.sbd, made: r.made, p1: r.p1, p2: r.p2, p3: r.p3, warn: r.warn, cancelled: r.cancelled || [], marks });
         delete rec.hwFix; delete rec.hw;
         if (r.hw) { rec.hw = compactHw(r.hw); try { hwFix(rec, B()); } catch (e) { } }
         if (JSON.stringify([rec.sbd, rec.made, rec.p1, rec.p2, rec.p3]) !== before) changed++;
@@ -1250,6 +1250,7 @@
     if (!keyFor(b, rec.made) && Object.keys(b.keys).length) h += `<div class="warnbox">Mã đề “${esc(rec.made)}” không khớp đề nào đã nhập.</div>`;
     const issues = readingIssues(rec, b);
     if (pendingReading(rec, issues)) h += `<div class="warnbox"><b>Cần đối chiếu ảnh phiếu. Điểm chỉ là tạm tính.</b><br>${issues.map(esc).join(' · ')}</div>`;
+    if (rec.cancelled && rec.cancelled.length && !rec.edited) h += `<div class="mute" style="margin-top:6px;padding:6px 10px;border-left:4px solid #0ea5e9;background:#f0f9ff;border-radius:6px">✂ Học sinh gạch bỏ ô đã tô và chọn ô khác – máy đã bỏ ô bị gạch: ${rec.cancelled.map(esc).join(' · ')}</div>`;
     if (tlOn(b) && g.has) h += `<div class="warnbox" data-tl-notice ${g.tlMissing ? '' : 'hidden'}>Chưa nhập điểm tự luận. Tổng đang hiển thị là điểm tạm tính.</div>`;
     if (!normSbd(rec.sbd)) h += `<div class="warnbox">Số báo danh có cột chưa tô hoặc tô 2 ô – kiểm tra lại.</div>`;
     if (!compact && tlOn(b) && normSbd(rec.sbd)) h += `<div style="margin-top:8px"><label class="f">Điểm tự luận (Phần IV, tối đa ${fmt(tlMax(b))})</label><input type="text" inputmode="decimal" class="tlin" data-tl="${esc(rec.sbd)}" value="${tlOf(b, rec.sbd) != null ? fmt(tlOf(b, rec.sbd)) : ''}" placeholder="vd: 0,75" style="max-width:140px"></div>`;
