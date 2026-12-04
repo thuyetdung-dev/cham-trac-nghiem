@@ -457,9 +457,16 @@
       if (b.r * q.s < 6.8) return false;
       const nbs = L.bubbles.filter(o => o !== b && Math.hypot(o.x - b.x, o.y - b.y) < 4.5 * b.r);
       const T = Math.max(0.12, 0.3 * inkD), sr = Math.max(0.7, 0.09 * b.r * q.s);
+      // đặt tâm vòng dò vào đúng tâm vết tô (lưới có thể lệch ~1/3 ô – mực của chính ô đó lọt vào vành, tưởng là nét gạch)
+      let cx = b.x, cy = b.y, best = -1;
+      for (let i = -5; i <= 5; i++) for (let j = -5; j <= 5; j++) {
+        const lx = b.x + i * 0.1 * b.r, ly = b.y + j * 0.1 * b.r, p = map(lx, ly);
+        const v = q.paper - meanAt(G, p[0] + q.ox, p[1] + q.oy, 0.75 * b.r * q.s);
+        if (v > best) { best = v; cx = lx; cy = ly; }
+      }
       const dark = (th, rho) => {
-        const lx = b.x + rho * b.r * Math.cos(th), ly = b.y + rho * b.r * Math.sin(th);
-        if (nbs.some(o => Math.hypot(lx - o.x, ly - o.y) < 1.3 * o.r)) return null;   // vùng ô bên cạnh – không xét
+        const lx = cx + rho * b.r * Math.cos(th), ly = cy + rho * b.r * Math.sin(th);
+        if (nbs.some(o => Math.hypot(lx - o.x, ly - o.y) < (marks[o.id].s > thr ? 1.8 : 1.3) * o.r)) return null;   // vùng ô bên cạnh (ô đã tô thì mực lem rộng hơn) – không xét
         const p = map(lx, ly);
         return Math.max(0, (q.paper - meanAt(G, p[0] + q.ox, p[1] + q.oy, sr)) / q.paper);
       };
@@ -488,7 +495,7 @@
         }
         return runs.filter(a => a.n * 360 / N <= 50).map(a => ((a.a + (a.n - 1) / 2) * 360 / N) % 360);
       };
-      const opp = (a, c) => { const d = Math.abs(a - c) % 360; return Math.min(d, 360 - d) >= 145; };
+      const opp = (a, c) => { const d = Math.abs(a - c) % 360; return Math.min(d, 360 - d) >= 155; };
       const pairs = arms => { let n = 0; const used = new Set();
         for (let i = 0; i < arms.length; i++) for (let j = i + 1; j < arms.length; j++)
           if (!used.has(i) && !used.has(j) && opp(arms[i], arms[j])) { used.add(i); used.add(j); n++; }
@@ -517,7 +524,8 @@
         const o = ids.map((id, i) => i).sort((a, b) => ss[b] - ss[a]), t = o[0], t2 = ss[o[1]] ?? 0;
         if (ss[t] >= Math.max(0.6 * fillRef, 0.6 * thr) && ss[t] >= 2.5 * Math.max(t2, 0.03)) { marks[ids[t]].on = true; return [t]; }
       }
-      if (on.length > 1 && opts.cross !== false) {
+      // SBD / mã đề: khung in sát ô ở hàng 0 và 9 dễ bị nhận nhầm là nét gạch – không dò, để chữ viết tay và giáo viên xử lý
+      if (on.length > 1 && opts.cross !== false && !/^(sbd|made)_/.test(ids[0])) {
         const inkD = Math.max(...on.map(i => marks[ids[i]].d));
         const x = on.filter(i => isCrossed(ids[i], inkD));
         if (x.length && x.length < on.length) {
