@@ -21,7 +21,7 @@
     return { g, w, h, k };
   }
 
-  function binarize(G) {
+  function binarize(G, f = 0.7) {
     const { g, w, h } = G;
     const I = new Float64Array((w + 1) * (h + 1));
     for (let y = 0; y < h; y++) {
@@ -39,8 +39,18 @@
         const x0 = Math.max(0, x - R), x1 = Math.min(w, x + R + 1);
         const sum = I[y1 * (w + 1) + x1] - I[y0 * (w + 1) + x1] - I[y1 * (w + 1) + x0] + I[y0 * (w + 1) + x0];
         const mean = sum / ((x1 - x0) * (y1 - y0));
-        out[y * w + x] = g[y * w + x] < mean * 0.7 ? 1 : 0;
+        out[y * w + x] = g[y * w + x] < mean * f ? 1 : 0;
       }
+    }
+    return out;
+  }
+
+  // Co ảnh nhị phân 1 điểm ảnh (3x3): bỏ nét kẻ mảnh dính vào ô neo, ô neo đặc vẫn còn
+  function erode(bin, w, h) {
+    const out = new Uint8Array(w * h);
+    for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) {
+      const i = y * w + x;
+      out[i] = bin[i] & bin[i - 1] & bin[i + 1] & bin[i - w] & bin[i + w] & bin[i - w - 1] & bin[i - w + 1] & bin[i + w - 1] & bin[i + w + 1];
     }
     return out;
   }
@@ -114,10 +124,15 @@
   function findSheet(img, opts = {}) {
     const G = grayOf(img, opts.detectSide || 1200);
     const { w, h, k } = G;
-    const bin = binarize(G);
     const long = Math.max(w, h);
-    const comps = components(bin, w, h);
     const cand = [];
+    // Hai lượt ngưỡng: lượt 2 (ngưỡng gắt hơn) tách được ô neo nằm sát mép giấy / chạm bóng tối,
+    // mặt bàn gỗ; lượt 3 co ảnh để tách ô neo bị đường kẻ khung chạm vào (trước đây mất 1 ô neo góc
+    // → chọn nhầm 4 ô đã tô làm 4 góc và đọc ra SBD / mã đề / đáp án sai hoàn toàn).
+    for (const pass of [0, 1, 2]) {
+    let bin = binarize(G, pass === 1 ? 0.5 : 0.7);
+    if (pass === 2) bin = erode(bin, w, h);
+    const comps = components(bin, w, h);
     for (const c of comps) {
       const bw = c.x1 - c.x0 + 1, bh = c.y1 - c.y0 + 1;
       const asp = bw / bh, fill = c.n / (bw * bh);
@@ -129,8 +144,11 @@
       const tr = vxx + vyy, det = vxx * vyy - vxy * vxy, disc = Math.sqrt(Math.max(0, tr * tr / 4 - det));
       const l1 = tr / 2 + disc, l2 = Math.max(1e-6, tr / 2 - disc);
       const compact = c.n / Math.sqrt(l1 * l2);
-      if (l1 / l2 > 1.8 || compact < 10.5 || compact > 13.5) continue;
-      cand.push({ x: c.sx / c.n, y: c.sy / c.n, a: c.n, side: Math.sqrt(c.n) });
+      // ô neo ở mép dưới có thể bị 'dẹt' do giấy cong / chụp nghiêng (tỉ lệ cạnh tới ~1,6)
+      if (l1 / l2 > 2.8 || compact < 10.5 || compact > 13.5) continue;
+      const p = { x: c.sx / c.n, y: c.sy / c.n, a: c.n, side: Math.sqrt(c.n) };
+      if (!cand.some(o => Math.hypot(o.x - p.x, o.y - p.y) < Math.max(o.side, p.side) * 0.7)) cand.push(p);
+    }
     }
     if (cand.length < 4) return { ok: false, reason: 'Không thấy đủ 4 ô vuông đen ở góc phiếu', nCand: cand.length };
     cand.sort((a, b) => b.a - a.a);
@@ -171,7 +189,12 @@
         for (const key of ['ml', 'mr']) {
           const pr = apply(H, M[key][0], M[key][1]);
           let bestc = null, bd = 4 * pxmm;
-          for (const cc of cand) { const dd = Math.hypot(cc.x - pr[0], cc.y - pr[1]); if (dd < bd && cc.side > expSide * 0.45 && cc.side < expSide * 1.9) { bd = dd; bestc = cc; } }
+          for (const cc of cand) {
+            // ô neo giữa phải là ô khác 4 góc và khác ô neo giữa bên kia (trước đây có thể dùng lại 1 góc)
+            if (P.includes(cc) || cc === mid.mlC) continue;
+            const dd = Math.hypot(cc.x - pr[0], cc.y - pr[1]); if (dd < bd && cc.side > expSide * 0.45 && cc.side < expSide * 1.9) { bd = dd; bestc = cc; }
+          }
+          if (key === 'ml') mid.mlC = bestc;
           if (bestc) { mids++; mid[key] = [bestc.x, bestc.y]; } else mid[key] = pr;
         }
         // ô chỉ hướng
@@ -180,7 +203,9 @@
         const orientOk = vo < vw * 0.6;
         if (mids < 2 || !orientOk) continue;
         if (wd < long * 0.25) continue;
-        const score = mids * 10 + (orientOk ? 25 : 0) + (q.reduce((s, p) => s + p.a, 0) / (top[0].a * 4)) * 5 + 6 * (1 - Math.min(1, Math.abs(Math.log(ratio / ratio0))));
+        // phiếu thật chiếm phần lớn ảnh: ưu tiên tứ giác lớn, tránh chọn nhầm 4 ô đã tô ở giữa phiếu
+        const areaFrac = Math.min(1, (wd * ht) / (w * h));
+        const score = mids * 10 + (orientOk ? 25 : 0) + (q.reduce((s, p) => s + p.a, 0) / (top[0].a * 4)) * 5 + 6 * (1 - Math.min(1, Math.abs(Math.log(ratio / ratio0)))) + 20 * areaFrac;
         if (!best || score > best.score) best = { score, pts, mid, mids, orientOk, pxmm };
       }
     }

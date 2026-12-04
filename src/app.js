@@ -75,7 +75,7 @@
     schedulePush();
     return saved;
   };
-  const APP_BUILD = 'v37';
+  const APP_BUILD = 'v38';
   const B = () => S.batches.find(b => b.id === S.cur);
   // ---- nhắc tải bảng điểm / ảnh phiếu sau mỗi phòng thi (ghi nhận trên từng thiết bị) ----
   const expKey = id => 'tn_exp_' + id, lastKey = id => 'tn_last_' + id;
@@ -1083,6 +1083,71 @@
     return h;
   }
 
+
+  // ---------- gợi ý sửa SBD / mã đề khi phiếu tô thiếu, tô 2 ô hoặc tô mã đề không có ----------
+  // Các chữ số đang được tô ở từng cột (lấy từ vết tô đã lưu – dùng được cả cho phiếu chấm trước đây)
+  const BIDX = Object.fromEntries(L.bubbles.map((bb, i) => [bb.id, i]));
+  function colDigits(rec, pre, ncol) {
+    return [...Array(ncol).keys()].map(c => [...Array(10).keys()].filter(d => {
+      const m = rec.marks?.[BIDX[`${pre}_${c}_${d}`]]; return m && m[3] === 1;
+    }).map(String));
+  }
+  // so khớp chuỗi đã đọc (chữ số / '?' / '_') với một mã; trả về số vị trí lệch
+  function mismatch(read, alt, code) {
+    if (read.length !== code.length) return 99;
+    let n = 0;
+    for (let i = 0; i < read.length; i++) {
+      const ch = read[i], d = code[i];
+      if (/[0-9]/.test(ch)) { if (ch !== d) n++; }
+      else if (ch === '?') { if (!(alt[i] || []).includes(d)) n++; }
+      else n += 0.5;   // cột bỏ trống: chưa biết
+    }
+    return n;
+  }
+  function madeSuggest(rec, b) {
+    if (keyFor(b, rec.made)) return [];
+    const read = String(rec.made || ''), codes = Object.keys(b.keys);
+    if (!/[0-9]/.test(read) || !codes.length) return [];
+    const alt = colDigits(rec, 'made', read.length);
+    const sc = codes.map(c => ({ c, m: mismatch(read, alt, c.padStart(read.length, '0')) }));
+    const best = Math.min(...sc.map(x => x.m));
+    return best <= 1 ? sc.filter(x => x.m === best).map(x => x.c).slice(0, 4) : [];
+  }
+  function sbdSuggest(rec, b) {
+    const sbd = normSbd(rec.sbd);
+    if (sbd && studentOf(b, sbd)) return null;
+    const groups = paperGroups(b, RES), read = String(rec.sbd || '');
+    const free = b.students.filter(s => !groups.has(normSbd(s.sbd)));
+    if (!b.students.length) return null;
+    let near = [];
+    if (/[0-9]/.test(read)) {
+      const alt = colDigits(rec, 'sbd', read.length);
+      const sc = b.students.map(s => ({ s, m: mismatch(read, alt, String(s.sbd).padStart(read.length, '0')) }));
+      const best = Math.min(...sc.map(x => x.m));
+      if (best <= 1) near = sc.filter(x => x.m === best).map(x => x.s).slice(0, 5);
+    }
+    return { near, free };
+  }
+  function suggestHTML(rec, b) {
+    let h = '';
+    if (!/[0-9]/.test(String(rec.made || '')) && Object.keys(b.keys).length) h += `<div class="warnbox">Học sinh <b>không tô mã đề</b>. Xem mã đề viết tay ở đầu phiếu rồi gõ vào ô <b>Mã đề</b> bên dưới.</div>`;
+    const ms = madeSuggest(rec, b);
+    const clean = /^[0-9]+$/.test(String(rec.made || ''));
+    if (ms.length) h += `<div class="warnbox">${clean ? `Nếu đề <b>${esc(rec.made)}</b> có thật thì vào tab <b>Đáp án</b> thêm mã đề này. Nếu học sinh <b>tô nhầm</b>, mã đề gần nhất là:` : `<b>Gợi ý mã đề:</b> phiếu đọc được “${esc(rec.made)}” (có cột tô 2 ô), khớp với mã đề đã nhập:`}
+      <select data-pick="made" style="width:auto;margin-left:6px"><option value="">— chọn —</option>${ms.map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join('')}</select>
+      <div class="mute">Đối chiếu mã đề học sinh viết tay ở đầu phiếu trước khi chọn.</div></div>`;
+    const ss = sbdSuggest(rec, b);
+    if (ss && (ss.near.length || ss.free.length)) {
+      const opt = s => `<option value="${esc(s.sbd)}">${esc(s.sbd)} – ${esc(s.name)}${s.cls ? ' (' + esc(s.cls) + ')' : ''}</option>`;
+      h += `<div class="warnbox"><b>Chọn học sinh cho phiếu này:</b>
+        <select data-pick="sbd" style="margin-top:6px"><option value="">— chọn theo số báo danh / họ tên —</option>
+        ${ss.near.length ? `<optgroup label="Gần với số đã tô">${ss.near.map(opt).join('')}</optgroup>` : ''}
+        ${ss.free.length ? `<optgroup label="Chưa có bài (${ss.free.length})">${ss.free.map(opt).join('')}</optgroup>` : ''}</select>
+        <div class="mute">Xem số báo danh / họ tên học sinh viết tay ở đầu phiếu (phần phách) rồi chọn.</div></div>`;
+    }
+    return h;
+  }
+
   function resultCardHTML(rec, compact) {
     const b = B(), g = grade(rec, b), st = studentOf(b, rec.sbd);
     const sc = g.has ? `<div class="score-big">${fmt(g.total)}<small>/${fmt(g.max)}</small></div>` : `<div class="score-big" style="color:var(--mute);font-size:calc(28px * var(--fz))">Chưa có đáp án</div>`;
@@ -1098,6 +1163,7 @@
     if (tlOn(b) && g.has) h += `<div class="warnbox" data-tl-notice ${g.tlMissing ? '' : 'hidden'}>Chưa nhập điểm tự luận. Tổng đang hiển thị là điểm tạm tính.</div>`;
     if (!normSbd(rec.sbd)) h += `<div class="warnbox">Số báo danh có cột chưa tô hoặc tô 2 ô – kiểm tra lại.</div>`;
     if (!compact && tlOn(b) && normSbd(rec.sbd)) h += `<div style="margin-top:8px"><label class="f">Điểm tự luận (Phần IV, tối đa ${fmt(tlMax(b))})</label><input type="text" inputmode="decimal" class="tlin" data-tl="${esc(rec.sbd)}" value="${tlOf(b, rec.sbd) != null ? fmt(tlOf(b, rec.sbd)) : ''}" placeholder="vd: 0,75" style="max-width:140px"></div>`;
+    if (!compact) h += suggestHTML(rec, b);
     if (!compact) h += `<div class="grid2" style="margin-top:8px"><div><label class="f">Số báo danh</label><input type="text" inputmode="numeric" data-edit="sbd" value="${esc(rec.sbd)}"></div>
       <div><label class="f">Mã đề</label><input type="text" inputmode="numeric" data-edit="made" value="${esc(rec.made)}"></div></div>`;
     return h;
@@ -1726,6 +1792,7 @@
         const t = e.target;
         if (t.dataset.r3 !== undefined) { rec.p3[+t.dataset.r3] = t.value.trim().replace(/−/g, '-').replace('.', ','); commit(); paint(); }
         else if (t.dataset.edit) { rec[t.dataset.edit] = t.value.trim(); commit(); paint(); }
+        else if (t.dataset.pick && t.value) { rec[t.dataset.pick] = t.value; commit(); paint(); }
       });
       const obs = new MutationObserver(() => { if (!document.body.contains(mb)) { obs.disconnect(); render(); } });
       obs.observe(document.body, { childList: true });
@@ -2372,7 +2439,8 @@
       }
       save(); render(); return;
     }
-    if (t.dataset.edit && lastResult && lastResult.rec) { const r = lastResult.rec; r[t.dataset.edit] = t.value.trim(); commitResult(r); render(); }
+    if (t.dataset.edit && lastResult && lastResult.rec && t.closest('#lastBox')) { const r = lastResult.rec; r[t.dataset.edit] = t.value.trim(); commitResult(r); render(); }
+    if (t.dataset.pick && t.value && lastResult && lastResult.rec && t.closest('#lastBox')) { const r = lastResult.rec; r[t.dataset.pick] = t.value; commitResult(r); render(); }
   });
   document.addEventListener('input', e => {
     const t = e.target;
