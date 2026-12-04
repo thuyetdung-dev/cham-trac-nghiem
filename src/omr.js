@@ -529,7 +529,7 @@
         const inkD = Math.max(...on.map(i => marks[ids[i]].d));
         const x = on.filter(i => isCrossed(ids[i], inkD));
         if (x.length && x.length < on.length) {
-          for (const i of x) { marks[ids[i]].on = false; marks[ids[i]].x = 1; }
+          for (const i of x) { marks[ids[i]].on = false; marks[ids[i]].crossed = true; }
           on = on.filter(i => !x.includes(i));
           if (label) cancelled.push(label(x));
         }

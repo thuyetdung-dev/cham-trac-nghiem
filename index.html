@@ -1172,7 +1172,7 @@ header.top .userchip{flex:none}
         const inkD = Math.max(...on.map(i => marks[ids[i]].d));
         const x = on.filter(i => isCrossed(ids[i], inkD));
         if (x.length && x.length < on.length) {
-          for (const i of x) { marks[ids[i]].on = false; marks[ids[i]].x = 1; }
+          for (const i of x) { marks[ids[i]].on = false; marks[ids[i]].crossed = true; }
           on = on.filter(i => !x.includes(i));
           if (label) cancelled.push(label(x));
         }
@@ -1305,7 +1305,7 @@ header.top .userchip{flex:none}
     schedulePush();
     return saved;
   };
-  const APP_BUILD = 'v45';
+  const APP_BUILD = 'v46';
   const B = () => S.batches.find(b => b.id === S.cur);
   // ---- nhắc tải bảng điểm / ảnh phiếu sau mỗi phòng thi (ghi nhận trên từng thiết bị) ----
   const expKey = id => 'tn_exp_' + id, lastKey = id => 'tn_last_' + id;
