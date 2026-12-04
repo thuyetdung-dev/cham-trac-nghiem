@@ -1222,7 +1222,7 @@ header.top .userchip{flex:none}
     schedulePush();
     return saved;
   };
-  const APP_BUILD = 'v39';
+  const APP_BUILD = 'v40';
   const B = () => S.batches.find(b => b.id === S.cur);
   // ---- nhắc tải bảng điểm / ảnh phiếu sau mỗi phòng thi (ghi nhận trên từng thiết bị) ----
   const expKey = id => 'tn_exp_' + id, lastKey = id => 'tn_last_' + id;
@@ -1758,7 +1758,7 @@ header.top .userchip{flex:none}
         if (!url && draft.img) {
           const b64 = await blobToB64(draft.img);
           if (!sameAccount() || deleting.has(rec.id)) return;
-          const uploaded = await api('upload', 'POST', { id: draft.id, b64 });
+          const uploaded = await api('upload', 'POST', { id: draft.id, batch: draft.batchId, b64 });
           url = uploaded.url;
           if (!sameAccount()) return;
         }
@@ -1864,7 +1864,10 @@ header.top .userchip{flex:none}
     }
   }
   async function loadResults(bid) {
-    RES = (await resOfBatch(bid)) || [];
+    const mine = (await resOfBatch(bid)) || [];
+    // mở đợt khác trong lúc đang đọc dữ liệu → bỏ, tránh hiện nhầm bài / ảnh của đợt trước dưới tên đợt mới
+    if (S.cur !== bid) return;
+    RES = mine.filter(r => r.batchId === bid);
     RES.sort((a, c) => c.time - a.time);
     if (RES[0]) noteGraded(bid, RES[0].time);
     if (!cloudOn()) return;
@@ -1879,6 +1882,7 @@ header.top .userchip{flex:none}
       for (const [id, x] of srv) {
         if (deleting.has(id) || pendingIds.has(id) || pending.some(d => d.all)) continue;
         const l = loc.get(id);
+        if (x.batchId !== bid) continue;
         if (!l) { const n = Object.assign({}, x, { synced: true }); await resPut(n); RES.push(n); }
         else if (l.synced && JSON.stringify([l.sbd, l.made, l.p1, l.p2, l.p3, l.reviewedReading]) !== JSON.stringify([x.sbd, x.made, x.p1, x.p2, x.p3, x.reviewedReading])) { Object.assign(l, x, { img: l.img, synced: true }); await resPut(l); }
       }
@@ -2184,6 +2188,7 @@ header.top .userchip{flex:none}
   }
 
   function render() {
+    if (RES.some(r => r.batchId !== S.cur)) RES = RES.filter(r => r.batchId === S.cur);   // mỗi đợt chỉ hiện bài / ảnh của chính nó
     header();
     const main = $('#main'), nav = $('#nav'), fab = $('#fab');
     if (view === 'login') { nav.classList.add('hidden'); fab.classList.add('hidden'); main.innerHTML = loginHTML(); return; }
@@ -2873,7 +2878,8 @@ header.top .userchip{flex:none}
     const b = B();
     if (!RES.length) return `<div class="card"><h2>Ảnh phiếu đã chấm</h2><div class="mute">Đợt này chưa có bài nào.</div></div>`;
     const a = RES.slice().sort((x, y) => (+normSbd(x.sbd) || 1e12) - (+normSbd(y.sbd) || 1e12));
-    return `<div class="card"><div class="row" style="align-items:center"><h2 style="margin:0;flex:1">Ảnh phiếu đã chấm (${a.length})</h2><button class="btn sm pri" data-act="zipmarked">⬇ Tải tất cả ảnh đã chấm</button></div>
+    return `<div class="card"><div class="row" style="align-items:center"><h2 style="margin:0;flex:1">Ảnh phiếu đã chấm (${a.length})</h2><button class="btn sm pri" data-act="zipmarked">⬇ Tải tất cả ảnh đã chấm</button><button class="btn sm" data-act="movepapers">↪ Chuyển phiếu sang đợt khác</button></div>
+      <div class="mute">Ảnh phiếu lưu riêng theo từng đợt chấm. Phiếu chấm nhầm đợt thì bấm <b>Chuyển phiếu sang đợt khác</b>.</div>
       <div class="mute">Xếp theo số báo danh. Vòng <b style="color:#16a34a">xanh</b>: tô đúng · <b style="color:#dc2626">đỏ</b>: tô sai · <b style="color:#16a34a">xanh nét đứt</b>: đáp án đúng mà học sinh không tô. Chạm vào ảnh để xem lớn và sửa.</div>
       <div class="thumbs">${a.map(r => {
         const g = grade(r, b), s = studentOf(b, r.sbd);
@@ -3408,6 +3414,55 @@ header.top .userchip{flex:none}
     } catch (e) { toast('Không tạo được ZIP: ' + e.message, 5000); }
     finally { zippingMarked = false; }
   }
+
+  // ---- chuyển phiếu đã chấm sang đợt khác (chấm nhầm đợt) – ảnh phiếu chuyển theo ----
+  async function moveRec(rec, toId) {
+    const from = rec.batchId;
+    if (from === toId) return;
+    if (!rec.img && rec.imgUrl) rec.img = await remoteImg(rec.imgUrl);      // giữ ảnh trên máy trước khi xoá khỏi đợt cũ
+    const oldUrl = rec.imgUrl;
+    rec.batchId = toId; rec.synced = false; delete rec.imgUrl;
+    await resPut(rec);
+    if (cloudOn() || oldUrl) { await cloudDel(from, [rec.id]); syncRec(rec); }   // máy chủ xoá ảnh cũ, tải lại vào thư mục đợt mới
+    noteGraded(toId, rec.time);
+  }
+  function openMovePapers() {
+    const b = B(), others = S.batches.filter(x => x.id !== b.id);
+    if (!RES.length) return toast('Đợt này chưa có bài nào');
+    if (!others.length) return toast('Chưa có đợt chấm nào khác. Tạo đợt mới (dấu +) rồi chuyển.');
+    const a = RES.slice().sort(bySbd);
+    modal('Chuyển phiếu sang đợt khác', `<div class="card">
+      <label class="f">Chuyển sang đợt</label>
+      <select id="mvTo">${others.map(x => `<option value="${esc(x.id)}">${esc(x.name)}</option>`).join('')}</select>
+      <div class="row" style="margin-top:10px;align-items:center"><label class="toggle"><input type="checkbox" id="mvAll"> Chọn tất cả (${a.length})</label>
+      <span class="mute" id="mvCnt">Đã chọn 0 phiếu</span></div>
+      <div style="max-height:50vh;overflow:auto;margin-top:8px">${a.map(r => {
+        const st = studentOf(b, r.sbd);
+        return `<label class="toggle" style="display:flex;margin:4px 0"><input type="checkbox" class="mvR" value="${esc(r.id)}"> SBD ${esc(r.sbd)}${st ? ' – ' + esc(st.name) : ''} · Mã đề ${esc(r.made)}</label>`;
+      }).join('')}</div>
+      <div class="mute" style="margin-top:8px">Bài làm, điểm và ảnh phiếu được chuyển sang đợt đã chọn (không xoá). Đáp án và danh sách thí sinh dùng theo đợt mới.</div>
+      <button class="btn pri full" id="mvGo" style="margin-top:10px">↪ Chuyển các phiếu đã chọn</button></div>`, (mb, close) => {
+      const boxes = () => [...mb.querySelectorAll('.mvR')];
+      const count = () => { mb.querySelector('#mvCnt').textContent = `Đã chọn ${boxes().filter(x => x.checked).length} phiếu`; };
+      mb.querySelector('#mvAll').onchange = e => { boxes().forEach(x => { x.checked = e.target.checked; }); count(); };
+      mb.addEventListener('change', e => { if (e.target.classList.contains('mvR')) count(); });
+      mb.querySelector('#mvGo').onclick = async () => {
+        const ids = boxes().filter(x => x.checked).map(x => x.value), to = mb.querySelector('#mvTo').value;
+        const tb = S.batches.find(x => x.id === to);
+        if (!ids.length) return toast('Chưa chọn phiếu nào');
+        if (!confirm(`Chuyển ${ids.length} phiếu từ “${b.name}” sang “${tb.name}”?`)) return;
+        const btn = mb.querySelector('#mvGo'); btn.disabled = true;
+        let ok = 0, fail = 0;
+        for (const id of ids) {
+          const rec = RES.find(r => r.id === id); if (!rec) continue;
+          btn.textContent = `Đang chuyển ${ok + fail + 1}/${ids.length}…`;
+          try { await moveRec(rec, to); ok++; RES = RES.filter(r => r.id !== id); } catch (e) { fail++; }
+        }
+        close(); render();
+        toast(`Đã chuyển ${ok} phiếu sang “${tb.name}”` + (fail ? `, ${fail} phiếu chưa chuyển được (kiểm tra mạng rồi thử lại)` : ''), 6000);
+      };
+    });
+  }
   const bySbd = (x, y) => Number(normSbd(x.sbd) || Infinity) - Number(normSbd(y.sbd) || Infinity);
   function exportRes() {
     if (!window.XLSX) return toast('Chưa tải được thư viện Excel');
@@ -3516,7 +3571,7 @@ header.top .userchip{flex:none}
       k.p2[q][i] = k.p2[q][i] === v ? '' : v; save(); render(); return;
     }
     const act = t.dataset.act, id = t.dataset.id;
-    if (act === 'open') { reviewOnly = false; S.cur = id; view = 'batch'; tab = 'cham'; lastResult = null; await pullState(true); if (!B()) { view = 'home'; render(); return; } await loadResults(id); render(); }
+    if (act === 'open') { reviewOnly = false; S.cur = id; RES = []; view = 'batch'; tab = 'cham'; lastResult = null; await pullState(true); if (!B()) { view = 'home'; render(); return; } await loadResults(id); render(); }
     else if (act === 'home') { view = 'home'; lastResult = null; render(); pullState(); }
     else if (act === 'rename') { const x = S.batches.find(z => z.id === id); const n = prompt('Tên đợt chấm', x.name); if (n && n.trim()) { x.name = n.trim(); x.upd = Date.now(); save(); render(); } }
     else if (act === 'delbatch') {
@@ -3561,6 +3616,7 @@ header.top .userchip{flex:none}
     else if (act === 'zipimg') zipImages();
     else if (act === 'xferout') openTransferOut(id);
     else if (act === 'zipmarked') zipMarked();
+    else if (act === 'movepapers') openMovePapers();
     else if (act === 'printscores') printScores();
     else if (act === 'exportlist') exportList();
     else if (act === 'keytab') { keyIdx = +t.dataset.i; render(); }

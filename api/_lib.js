@@ -79,7 +79,7 @@ const memBlob = globalThis.__memBlob || (globalThis.__memBlob = new Map());
 const hasBlob = () => !!(process.env.BLOB_READ_WRITE_TOKEN || process.env.BLOB_STORE_ID);
 export function ownsBlob(value, uid) {
   if (typeof value !== 'string') return false;
-  const path = new RegExp('^/phieu/' + uid + '/[a-z0-9_-]+\\.jpg$', 'i');
+  const path = new RegExp('^/phieu/' + uid + '/(?:[a-z0-9]+/)?[a-z0-9_-]+\\.jpg$', 'i');
   try {
     if (MOCK) {
       const url = new URL(value, 'http://localhost');
