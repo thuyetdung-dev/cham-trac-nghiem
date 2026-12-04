@@ -453,6 +453,8 @@
     const PI = {}; P.forEach(q => { PI[q.b.id] = q; });
     const isCrossed = (id, inkD) => {
       const q = PI[id], b = q.b;
+      // ảnh quá nhỏ (ô < 7 điểm ảnh): vành ngoài ô dính vào khung in / vết lem – không đủ chi tiết để thấy nét gạch
+      if (b.r * q.s < 6.8) return false;
       const nbs = L.bubbles.filter(o => o !== b && Math.hypot(o.x - b.x, o.y - b.y) < 4.5 * b.r);
       const T = Math.max(0.12, 0.3 * inkD), sr = Math.max(0.7, 0.09 * b.r * q.s);
       const dark = (th, rho) => {
