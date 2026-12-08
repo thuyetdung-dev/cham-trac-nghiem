@@ -16,6 +16,7 @@ Việc nhận diện phiếu chạy ngay trên điện thoại hoặc máy tính
 | `Phieu_TN_kho_lon_12-4-6_co_phach.pdf` | **Khổ lớn** (ô tô to hơn ~35%, kín trang A4) có đầu phách – nên dùng khi photo |
 | `Phieu_TN_kho_lon_12-4-4_tu_luan_co_phach.pdf` | Khổ lớn 12 · 4 · 4 + tự luận 2 câu |
 | `Phieu_TN_12-4-6_co_phach.pdf` | Phiếu in sẵn **có đầu phách** (2 trang): trang 1 là phách + phần tô trắc nghiệm; trang 2 là phiếu tự luận riêng, có phách riêng (in mặt sau hoặc tờ rời đều được) |
+| `Phieu_TN_12-4-6_ma_de_4_so_co_phach.pdf` | Như mẫu trên nhưng **mã đề 4 chữ số** (có thêm ô vuông nhỏ cạnh ô chỉ hướng để app tự nhận ra mẫu 4 số) |
 | `Phieu_TN_12-4-6_co_tu_luan.pdf` | Phiếu in sẵn: 1 phiếu/A4, nửa dưới kẻ dòng cho phần tự luận |
 | `Phieu_TN_12-4-6_2phieu_A4.pdf` | Phiếu in sẵn: 2 phiếu/A4, cắt đôi (chỉ trắc nghiệm) |
 | `Phieu_TLTN_BGD_40-8-6_ma_de_4_so.pdf` | **Phiếu trả lời trắc nghiệm của Bộ GD&ĐT**: 40 · 8 · 6, SBD 8 số, mã đề 4 số |
@@ -76,7 +77,7 @@ App cài được như một phần mềm: có biểu tượng **Chấm TN** tr�
 
 - Tô kín ô bằng bút chì, hoặc bút mực xanh/đen. **Không tô bằng bút đỏ**, vì app không nhận màu đỏ.
 - Số báo danh: tô đủ 6 cột. Số ngắn thì tô thêm các số 0 phía trước, ví dụ 000012.
-- Mã đề: tô đủ 3 chữ số.
+- Mã đề: tô đủ 3 chữ số (mẫu mã đề 4 số: tô đủ 4 chữ số, ví dụ 0101).
 - Phần III:
   - dấu "−" chỉ có ở cột đầu;
   - dấu phẩy ở cột 2 hoặc 3;

@@ -273,6 +273,19 @@ header.top .userchip{flex:none}
 
   LAYOUT.bubbles = bubbles;
   LAYOUT.byId = Object.fromEntries(bubbles.map(b => [b.id, b]));
+
+  // ---- Biến thể mã đề 4 chữ số (cùng ô neo, Phần I–III giữ nguyên; chỉ SBD + mã đề đổi chỗ)
+  const D4 = { sx: 8, mx: 37.6, dx: 4.5 };
+  const VAR4 = [19, 3.5];                       // tâm ô nhận dạng mẫu 4 chữ số
+  LAYOUT.whiteAt = [VAR4];
+  const bubbles4 = [];
+  for (let c = 0; c < 6; c++) for (let d = 0; d < 10; d++)
+    bubbles4.push({ id: `sbd_${c}_${d}`, x: D4.sx + D4.dx / 2 + c * D4.dx, y: DIG_Y0 + d * DIG_DY, r: R1, g: `sbd_${c}`, label: String(d) });
+  for (let c = 0; c < 4; c++) for (let d = 0; d < 10; d++)
+    bubbles4.push({ id: `made_${c}_${d}`, x: D4.mx + D4.dx / 2 + c * D4.dx, y: DIG_Y0 + d * DIG_DY, r: R1, g: `made_${c}`, label: String(d) });
+  for (const b of bubbles) if (!/^(sbd|made)_/.test(b.id)) bubbles4.push(b);
+  const GEO3 = { sx: SBD_X0, mx: MADE_X0, dx: DIG_DX, nm: 3, bubbles };
+  const GEO4 = { sx: D4.sx, mx: D4.mx, dx: D4.dx, nm: 4, bubbles: bubbles4 };
   LAYOUT.P3_SYM = P3_SYM;
   LAYOUT.structure = { p1: 12, p2: 4, p3: 6 };
   // ô viết tay số báo danh / mã đề (phía trên cột tô): x đầu, bề rộng ô, y trên, chiều cao
@@ -291,17 +304,21 @@ header.top .userchip{flex:none}
     const M = LAYOUT.markers;
     for (const k in M) rect(M[k][0] - MK / 2, M[k][1] - MK / 2, MK, MK, 'fill="#000"');
     rect(LAYOUT.orient.x, LAYOUT.orient.y, LAYOUT.orient.s, LAYOUT.orient.s, 'fill="#000"');
+    // ô nhận dạng mẫu mã đề 4 chữ số (mẫu 3 chữ số để trắng chỗ này)
+    if (opts.d4) rect(VAR4[0] - 2, VAR4[1] - 2, 4, 4, 'fill="#000"');
     T(ZW / 2 + 3, 5.2, 3.6, `${school} — ${title}`, 'text-anchor="middle" font-weight="700"');
 
     // khung các khối
     const box = (x, y, w, h) => rect(x, y, w, h, `fill="none" stroke="${PINK}" stroke-width="0.3" rx="1"`);
     // SBD + mã đề
-    T(SBD_X0 + 13.8, 11.2, 2.6, 'Số báo danh', 'text-anchor="middle" font-weight="700"');
-    T(MADE_X0 + 6.9, 11.2, 2.6, 'Mã đề', 'text-anchor="middle" font-weight="700"');
-    for (let c = 0; c < 6; c++) rect(SBD_X0 + c * DIG_DX, 13.2, DIG_DX, 5, `fill="none" stroke="${PINK}" stroke-width="0.25"`);
-    for (let c = 0; c < 3; c++) rect(MADE_X0 + c * DIG_DX, 13.2, DIG_DX, 5, `fill="none" stroke="${PINK}" stroke-width="0.25"`);
-    box(SBD_X0 - 0.8, 19.6, 6 * DIG_DX + 1.6, 45.2);
-    box(MADE_X0 - 0.8, 19.6, 3 * DIG_DX + 1.6, 45.2);
+    // opts.d4: mẫu mã đề 4 chữ số (cột SBD và mã đề hẹp hơn một chút, dời sang trái)
+    const G = opts.d4 ? GEO4 : GEO3;
+    T(G.sx + 3 * G.dx, 11.2, 2.6, 'Số báo danh', 'text-anchor="middle" font-weight="700"');
+    T(G.mx + G.nm * G.dx / 2, 11.2, 2.6, 'Mã đề', 'text-anchor="middle" font-weight="700"');
+    for (let c = 0; c < 6; c++) rect(G.sx + c * G.dx, 13.2, G.dx, 5, `fill="none" stroke="${PINK}" stroke-width="0.25"`);
+    for (let c = 0; c < G.nm; c++) rect(G.mx + c * G.dx, 13.2, G.dx, 5, `fill="none" stroke="${PINK}" stroke-width="0.25"`);
+    box(G.sx - 0.8, 19.6, 6 * G.dx + 1.6, 45.2);
+    box(G.mx - 0.8, 19.6, G.nm * G.dx + 1.6, 45.2);
 
     // Phần I
     T(P1_X0, 11.2, 2.9, 'PHẦN I', 'font-weight="700"');
@@ -377,7 +394,7 @@ header.top .userchip{flex:none}
       T(bx + 2 + n * cw + cw / 2, ty + 3.6, 2.2, 'Tổng', 'text-anchor="middle" font-weight="700"');
     }
     // các ô tròn
-    for (const b of bubbles) {
+    for (const b of G.bubbles) {
       if (b.id.startsWith('p3_') && +b.id.split('_')[1] >= P3N) continue;
       o.push(`<circle cx="${b.x}" cy="${b.y}" r="${b.r}" fill="none" stroke="${PINK}" stroke-width="0.28"/>`);
       const fs = b.r * 1.05;
@@ -595,7 +612,13 @@ header.top .userchip{flex:none}
     return B;
   })();
   LAYOUT.bgd = BGD;
-  LAYOUT.byName = { std: LAYOUT, big: BIG, bgd: BGD };
+  // Phiếu 12 · 4 · 6 in từ app, mã đề 4 chữ số
+  const STD4 = { name: 'std4', ZW, ZH, MK, markers: LAYOUT.markers, orient: LAYOUT.orient, whiteRef: LAYOUT.whiteRef, groups: [], P3_SYM,
+    bubbles: bubbles4, byId: Object.fromEntries(bubbles4.map(b => [b.id, b])),
+    structure: { p1: 12, p2: 4, p3: 6, sbd: 6, made: 4 }, darkAt: [VAR4],
+    hw: { sbd: D4.sx, made: D4.mx, dx: D4.dx, y: 13.2, h: 5 } };
+  LAYOUT.std4 = STD4;
+  LAYOUT.byName = { std: LAYOUT, big: BIG, bgd: BGD, std4: STD4 };
 
   LAYOUT.zoneSVG = zoneSVG;
   LAYOUT.pageSVG = pageSVG;
@@ -665,7 +688,7 @@ header.top .userchip{flex:none}
 /* ===== Bộ đọc phiếu trắc nghiệm (OMR) – chạy hoàn toàn trên máy, không gửi ảnh đi đâu ===== */
 (function (root) {
   const LDEF = (typeof module !== 'undefined') ? require('./layout.js') : root.LAYOUT;
-  const LAYOUTS = [LDEF, LDEF.big].filter(Boolean);
+  const LAYOUTS = [LDEF, LDEF.big, LDEF.std4].filter(Boolean);
 
   // ---------- tiện ích ảnh ----------
   // Lấy kênh đỏ: nét in màu hồng/đỏ gần như biến mất, nét bút chì / mực xanh / đen vẫn đậm.
@@ -866,6 +889,9 @@ header.top .userchip{flex:none}
         const vo = meanAt(G, po[0], po[1], 1.1 * pxmm), vw = meanAt(G, pw[0], pw[1], 1.1 * pxmm);
         const orientOk = vo < vw * 0.6;
         if (mids < 2 || !orientOk) continue;
+        // phân biệt các mẫu cùng vị trí ô neo (mã đề 3 / 4 chữ số) bằng ô nhận dạng
+        const at = q => { const pp = apply(H, q[0], q[1]); return meanAt(G, pp[0], pp[1], 0.8 * pxmm); };
+        if ((L.darkAt || []).some(q => at(q) > vw * 0.6) || (L.whiteAt || []).some(q => at(q) < vw * 0.75)) continue;
         if (wd < long * 0.25) continue;
         // phiếu thật chiếm phần lớn ảnh: ưu tiên tứ giác lớn, tránh chọn nhầm 4 ô đã tô ở giữa phiếu
         const areaFrac = Math.min(1, (wd * ht) / (w * h));
@@ -1280,7 +1306,9 @@ header.top .userchip{flex:none}
   const isStt = b => sheetOf(b) === 'bgdp';
   const SHEET_NAME = { pdl: 'Phiếu in từ app (12 · 4 · 6)', bgd: 'Phiếu của Bộ GD&ĐT (40 · 8 · 6, SBD 8 số, mã đề 4 số)', bgdp: 'Phiếu có phách 2 mặt (40 · 8 · 6, mã đề 4 số, không có SBD)' };
   const nmaxOf = b => isBgd(b) ? { n1: 40, n2: 8, n3: 6 } : { n1: 12, n2: 4, n3: 6 };
-  const layOfRec = rec => rec && rec.lay === 'bgd' ? L.bgd : L;
+  const layOfRec = rec => (rec && L.byName[rec.lay]) || L;
+  // bố cục để lưu vết tô: mẫu khổ lớn dùng chung mã ô và thứ tự với mẫu thường nên lưu như mẫu thường
+  const layOfRead = r => r.layout === 'bgd' || r.layout === 'std4' ? L.byName[r.layout] : L;
   const readOpts = b => isBgd(b) ? { layouts: [L.bgd] } : {};
   const idLabel = b => isStt(b) ? 'STT' : 'SBD';
   const idName = b => isStt(b) ? 'Số thứ tự' : 'Số báo danh';
@@ -1344,7 +1372,7 @@ header.top .userchip{flex:none}
     schedulePush();
     return saved;
   };
-  const APP_BUILD = 'v47';
+  const APP_BUILD = 'v48';
   const B = () => S.batches.find(b => b.id === S.cur);
   // ---- nhắc tải bảng điểm / ảnh phiếu sau mỗi phòng thi (ghi nhận trên từng thiết bị) ----
   const expKey = id => 'tn_exp_' + id, lastKey = id => 'tn_last_' + id;
@@ -1520,10 +1548,10 @@ header.top .userchip{flex:none}
     const blob = await new Promise(ok => c2.toBlob(ok, 'image/jpeg', 0.72));
     if (!blob) throw new Error('Không tạo được ảnh phiếu');
     if (S.cur !== batchId || view !== 'batch') throw new Error('Đợt chấm đã thay đổi');
-    const lay = r.layout === 'bgd' ? L.bgd : L;
+    const lay = layOfRead(r);
     const marks = lay.bubbles.map(b => { const m = r.marks[b.id]; return [Math.round(m.x * k2 * 10) / 10, Math.round(m.y * k2 * 10) / 10, Math.round(m.r * k2 * 10) / 10, m.on ? 1 : 0]; });
     const rec = { id: uid(), batchId, time: Date.now(), sbd: r.sbd, made: r.made, p1: r.p1, p2: r.p2, p3: r.p3, warn: r.warn, cancelled: r.cancelled || [], marks, img: blob, edited: false };
-    if (lay === L.bgd) rec.lay = 'bgd';
+    if (lay !== L) rec.lay = lay.name;
     if (r.hw) { rec.hw = compactHw(r.hw); try { hwFix(rec, B()); } catch (e) { } }
     const sig = resSig(rec, bb);
     const same = sig && RES.find(x => x.batchId === batchId && resSig(x, bb) === sig);
@@ -1957,8 +1985,8 @@ header.top .userchip{flex:none}
         const bb = B(), r = OMR.readSheet(c.getContext('2d').getImageData(0, 0, c.width, c.height), Object.assign({ thr: S.set.thr }, readOpts(bb)));
         if (!r.ok) { fail++; continue; }
         if (isStt(bb)) { r.sbd = rec.sbd; if (r.hw) r.hw.sbd = r.hw.sbd.map(() => null); }
-        const lay = r.layout === 'bgd' ? L.bgd : L;
-        if (lay === L.bgd) rec.lay = 'bgd'; else delete rec.lay;
+        const lay = layOfRead(r);
+        if (lay !== L) rec.lay = lay.name; else delete rec.lay;
         const marks = lay.bubbles.map(b => { const m = r.marks[b.id]; return [Math.round(m.x * 10) / 10, Math.round(m.y * 10) / 10, Math.round(m.r * 10) / 10, m.on ? 1 : 0]; });
         const before = JSON.stringify([rec.sbd, rec.made, rec.p1, rec.p2, rec.p3]);
         Object.assign(rec, { sbd: r.sbd, made: r.made, p1: r.p1, p2: r.p2, p3: r.p3, warn: r.warn, cancelled: r.cancelled || [], marks });
@@ -2726,7 +2754,7 @@ header.top .userchip{flex:none}
     const code = codes[keyIdx], k = b.keys[code];
     h += `<div id="keyNotices">${keyNotices(b)}</div>`;
     h += `<div class="card"><h2>Đáp án từng đề</h2><div class="made-tabs">${codes.map((c, i) => `<button class="${i === keyIdx ? 'on' : ''}" data-act="keytab" data-i="${i}">Đề ${esc(c)}</button>`).join('')}</div>
-      <div class="row"><div style="flex:1"><label class="f">Mã đề (1–${isBgd(b) ? 4 : 3} chữ số)</label><input type="text" inputmode="numeric" maxlength="4" data-kcode value="${esc(code)}"></div>
+      <div class="row"><div style="flex:1"><label class="f">Mã đề (1–4 chữ số)</label><input type="text" inputmode="numeric" maxlength="4" data-kcode value="${esc(code)}"></div>
       <button class="btn sm danger" data-act="delkey" style="margin-top:22px">Xoá đề này</button></div>
       ${N.n1 ? `<h3>Phần I <span class="mute">– chạm để chọn; chọn nhiều ô nếu câu có nhiều đáp án đúng; chọn cả 4 ô = câu lỗi, ai cũng được điểm</span></h3>
       <input type="text" placeholder="Dán nhanh, ví dụ: ABCDDCBAABCD" data-quick="p1" style="margin-bottom:8px">
@@ -3486,6 +3514,7 @@ header.top .userchip{flex:none}
     ['Phieu_TN_kho_lon_12-4-6_co_phach.pdf', 'Khổ lớn 12·4·6 – ô tô to, kín trang A4 (khuyên dùng)', 'Trang 1: phiếu trắc nghiệm có đầu phách · Trang 2: giấy tự luận'],
     ['Phieu_TN_kho_lon_12-4-4_tu_luan_co_phach.pdf', 'Khổ lớn 12·4·4 + tự luận 2 câu', 'Có dòng ghi chú cơ cấu điểm · Trang 2: phần tự luận có đầu phách'],
     ['Phieu_TN_12-4-6_co_phach.pdf', 'Mẫu thường 12·4·6 có đầu phách', 'Ô tô nhỏ hơn, còn chỗ trống phía dưới'],
+    ['Phieu_TN_12-4-6_ma_de_4_so_co_phach.pdf', 'Mẫu thường 12·4·6 có đầu phách – MÃ ĐỀ 4 CHỮ SỐ', 'Dùng khi đề có mã 4 số (ví dụ 0101). App tự nhận ra mẫu 3 số hay 4 số'],
     ['Phieu_TN_12-4-4_tu_luan_2cau_co_phach.pdf', 'Mẫu thường 12·4·4 + tự luận 2 câu', 'Có đầu phách, trang tự luận riêng'],
     ['Phieu_TN_12-4-6_2phieu_A4.pdf', 'Mẫu tiết kiệm: 2 phiếu trên 1 tờ A4', 'Không có đầu phách – dùng cho kiểm tra thường xuyên, cắt đôi tờ giấy'],
     ['Phieu_TLTN_BGD_40-8-6_ma_de_4_so.pdf', 'Phiếu của Bộ GD&ĐT 40·8·6 (SBD 8 số, mã đề 4 số)', 'Đợt chấm chọn loại phiếu “Phiếu của Bộ GD&ĐT” ở tab Đáp án'],
@@ -3696,6 +3725,7 @@ header.top .userchip{flex:none}
       <label class="toggle"><input type="radio" name="prMode" value="phachL" checked> <b>Khổ lớn – ô tô to, kín trang A4</b>, có đầu phách (12 · 4 · 6) – <i>nên dùng khi photo</i></label>
       <label class="toggle" style="margin-top:6px"><input type="radio" name="prMode" value="phachL4"> <b>Khổ lớn 12 · 4 · 4 + tự luận 2 câu</b>, có đầu phách</label>
       <label class="toggle" style="margin-top:6px"><input type="radio" name="prMode" value="phach"> 1 phiếu/A4 có đầu phách (cỡ thường)</label>
+      <label class="toggle" style="margin-top:6px"><input type="radio" name="prMode" value="phachD"> 1 phiếu/A4 có đầu phách (cỡ thường) – <b>mã đề 4 chữ số</b></label>
       <label class="toggle" style="margin-top:6px;margin-left:26px"><input type="checkbox" id="prBack" checked> Kèm trang tự luận riêng (có phách riêng; in mặt sau hoặc tờ rời đều được)</label>
       <label class="toggle" style="margin-top:6px"><input type="radio" name="prMode" value="phach4"> <b>Mẫu 12 · 4 · 4 + tự luận 2 câu</b>, có đầu phách (Phần 1: 3,0đ · Phần 2: 4,0đ · Phần 3: 4 câu 2,0đ · Phần 4: 2 câu 1,0đ)</label>
       <label class="toggle" style="margin-top:6px"><input type="radio" name="prMode" value="single"> 1 phiếu/A4, không phách, nửa dưới kẻ dòng tự luận</label>
@@ -3703,7 +3733,7 @@ header.top .userchip{flex:none}
       <div class="mute" style="margin-top:8px">Bấm nút dưới → chọn máy in, hoặc chọn “Lưu dưới dạng PDF” rồi photo. In màu hay đen trắng, phóng to/thu nhỏ đều được – chỉ cần không cắt mất 6 ô vuông đen.</div>
       <button class="btn pri full" id="prGo" style="margin-top:10px">🖨 In / Lưu PDF</button>
       <h3>Xem trước</h3><div id="prPrev" style="background:#fff;border:1px solid var(--line);border-radius:10px;overflow:hidden"></div></div>`, (mb) => {
-      const pages = (school) => { const mode = mb.querySelector('input[name=prMode]:checked').value; const ph = /^phach/.test(mode), back = ph && mb.querySelector('#prBack').checked; mb.querySelector('#prBack').disabled = !ph; return [mode].concat(back ? [/4$/.test(mode) ? 'back4' : 'back'] : []).map(m => L.pageSVG(m, { school })); };
+      const pages = (school) => { const mode = mb.querySelector('input[name=prMode]:checked').value; const ph = /^phach/.test(mode), back = ph && mb.querySelector('#prBack').checked; mb.querySelector('#prBack').disabled = !ph; const d4 = mode === 'phachD'; return [d4 ? 'phach' : mode].concat(back ? [/4$/.test(mode) ? 'back4' : 'back'] : []).map(m => L.pageSVG(m, { school, d4 })); };
       const prev = () => { mb.querySelector('#prPrev').innerHTML = pages(mb.querySelector('#prSchool').value).map(s => s.replace('width="210mm" height="297mm"', 'width="100%"')).join('<div style="border-top:2px dashed var(--line)"></div>'); };
       prev();
       mb.addEventListener('input', prev); mb.addEventListener('change', prev);

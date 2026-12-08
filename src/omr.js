@@ -1,7 +1,7 @@
 /* ===== Bộ đọc phiếu trắc nghiệm (OMR) – chạy hoàn toàn trên máy, không gửi ảnh đi đâu ===== */
 (function (root) {
   const LDEF = (typeof module !== 'undefined') ? require('./layout.js') : root.LAYOUT;
-  const LAYOUTS = [LDEF, LDEF.big].filter(Boolean);
+  const LAYOUTS = [LDEF, LDEF.big, LDEF.std4].filter(Boolean);
 
   // ---------- tiện ích ảnh ----------
   // Lấy kênh đỏ: nét in màu hồng/đỏ gần như biến mất, nét bút chì / mực xanh / đen vẫn đậm.
@@ -202,6 +202,9 @@
         const vo = meanAt(G, po[0], po[1], 1.1 * pxmm), vw = meanAt(G, pw[0], pw[1], 1.1 * pxmm);
         const orientOk = vo < vw * 0.6;
         if (mids < 2 || !orientOk) continue;
+        // phân biệt các mẫu cùng vị trí ô neo (mã đề 3 / 4 chữ số) bằng ô nhận dạng
+        const at = q => { const pp = apply(H, q[0], q[1]); return meanAt(G, pp[0], pp[1], 0.8 * pxmm); };
+        if ((L.darkAt || []).some(q => at(q) > vw * 0.6) || (L.whiteAt || []).some(q => at(q) < vw * 0.75)) continue;
         if (wd < long * 0.25) continue;
         // phiếu thật chiếm phần lớn ảnh: ưu tiên tứ giác lớn, tránh chọn nhầm 4 ô đã tô ở giữa phiếu
         const areaFrac = Math.min(1, (wd * ht) / (w * h));

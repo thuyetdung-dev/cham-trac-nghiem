@@ -58,6 +58,19 @@
 
   LAYOUT.bubbles = bubbles;
   LAYOUT.byId = Object.fromEntries(bubbles.map(b => [b.id, b]));
+
+  // ---- Biến thể mã đề 4 chữ số (cùng ô neo, Phần I–III giữ nguyên; chỉ SBD + mã đề đổi chỗ)
+  const D4 = { sx: 8, mx: 37.6, dx: 4.5 };
+  const VAR4 = [19, 3.5];                       // tâm ô nhận dạng mẫu 4 chữ số
+  LAYOUT.whiteAt = [VAR4];
+  const bubbles4 = [];
+  for (let c = 0; c < 6; c++) for (let d = 0; d < 10; d++)
+    bubbles4.push({ id: `sbd_${c}_${d}`, x: D4.sx + D4.dx / 2 + c * D4.dx, y: DIG_Y0 + d * DIG_DY, r: R1, g: `sbd_${c}`, label: String(d) });
+  for (let c = 0; c < 4; c++) for (let d = 0; d < 10; d++)
+    bubbles4.push({ id: `made_${c}_${d}`, x: D4.mx + D4.dx / 2 + c * D4.dx, y: DIG_Y0 + d * DIG_DY, r: R1, g: `made_${c}`, label: String(d) });
+  for (const b of bubbles) if (!/^(sbd|made)_/.test(b.id)) bubbles4.push(b);
+  const GEO3 = { sx: SBD_X0, mx: MADE_X0, dx: DIG_DX, nm: 3, bubbles };
+  const GEO4 = { sx: D4.sx, mx: D4.mx, dx: D4.dx, nm: 4, bubbles: bubbles4 };
   LAYOUT.P3_SYM = P3_SYM;
   LAYOUT.structure = { p1: 12, p2: 4, p3: 6 };
   // ô viết tay số báo danh / mã đề (phía trên cột tô): x đầu, bề rộng ô, y trên, chiều cao
@@ -76,17 +89,21 @@
     const M = LAYOUT.markers;
     for (const k in M) rect(M[k][0] - MK / 2, M[k][1] - MK / 2, MK, MK, 'fill="#000"');
     rect(LAYOUT.orient.x, LAYOUT.orient.y, LAYOUT.orient.s, LAYOUT.orient.s, 'fill="#000"');
+    // ô nhận dạng mẫu mã đề 4 chữ số (mẫu 3 chữ số để trắng chỗ này)
+    if (opts.d4) rect(VAR4[0] - 2, VAR4[1] - 2, 4, 4, 'fill="#000"');
     T(ZW / 2 + 3, 5.2, 3.6, `${school} — ${title}`, 'text-anchor="middle" font-weight="700"');
 
     // khung các khối
     const box = (x, y, w, h) => rect(x, y, w, h, `fill="none" stroke="${PINK}" stroke-width="0.3" rx="1"`);
     // SBD + mã đề
-    T(SBD_X0 + 13.8, 11.2, 2.6, 'Số báo danh', 'text-anchor="middle" font-weight="700"');
-    T(MADE_X0 + 6.9, 11.2, 2.6, 'Mã đề', 'text-anchor="middle" font-weight="700"');
-    for (let c = 0; c < 6; c++) rect(SBD_X0 + c * DIG_DX, 13.2, DIG_DX, 5, `fill="none" stroke="${PINK}" stroke-width="0.25"`);
-    for (let c = 0; c < 3; c++) rect(MADE_X0 + c * DIG_DX, 13.2, DIG_DX, 5, `fill="none" stroke="${PINK}" stroke-width="0.25"`);
-    box(SBD_X0 - 0.8, 19.6, 6 * DIG_DX + 1.6, 45.2);
-    box(MADE_X0 - 0.8, 19.6, 3 * DIG_DX + 1.6, 45.2);
+    // opts.d4: mẫu mã đề 4 chữ số (cột SBD và mã đề hẹp hơn một chút, dời sang trái)
+    const G = opts.d4 ? GEO4 : GEO3;
+    T(G.sx + 3 * G.dx, 11.2, 2.6, 'Số báo danh', 'text-anchor="middle" font-weight="700"');
+    T(G.mx + G.nm * G.dx / 2, 11.2, 2.6, 'Mã đề', 'text-anchor="middle" font-weight="700"');
+    for (let c = 0; c < 6; c++) rect(G.sx + c * G.dx, 13.2, G.dx, 5, `fill="none" stroke="${PINK}" stroke-width="0.25"`);
+    for (let c = 0; c < G.nm; c++) rect(G.mx + c * G.dx, 13.2, G.dx, 5, `fill="none" stroke="${PINK}" stroke-width="0.25"`);
+    box(G.sx - 0.8, 19.6, 6 * G.dx + 1.6, 45.2);
+    box(G.mx - 0.8, 19.6, G.nm * G.dx + 1.6, 45.2);
 
     // Phần I
     T(P1_X0, 11.2, 2.9, 'PHẦN I', 'font-weight="700"');
@@ -162,7 +179,7 @@
       T(bx + 2 + n * cw + cw / 2, ty + 3.6, 2.2, 'Tổng', 'text-anchor="middle" font-weight="700"');
     }
     // các ô tròn
-    for (const b of bubbles) {
+    for (const b of G.bubbles) {
       if (b.id.startsWith('p3_') && +b.id.split('_')[1] >= P3N) continue;
       o.push(`<circle cx="${b.x}" cy="${b.y}" r="${b.r}" fill="none" stroke="${PINK}" stroke-width="0.28"/>`);
       const fs = b.r * 1.05;
@@ -380,7 +397,13 @@
     return B;
   })();
   LAYOUT.bgd = BGD;
-  LAYOUT.byName = { std: LAYOUT, big: BIG, bgd: BGD };
+  // Phiếu 12 · 4 · 6 in từ app, mã đề 4 chữ số
+  const STD4 = { name: 'std4', ZW, ZH, MK, markers: LAYOUT.markers, orient: LAYOUT.orient, whiteRef: LAYOUT.whiteRef, groups: [], P3_SYM,
+    bubbles: bubbles4, byId: Object.fromEntries(bubbles4.map(b => [b.id, b])),
+    structure: { p1: 12, p2: 4, p3: 6, sbd: 6, made: 4 }, darkAt: [VAR4],
+    hw: { sbd: D4.sx, made: D4.mx, dx: D4.dx, y: 13.2, h: 5 } };
+  LAYOUT.std4 = STD4;
+  LAYOUT.byName = { std: LAYOUT, big: BIG, bgd: BGD, std4: STD4 };
 
   LAYOUT.zoneSVG = zoneSVG;
   LAYOUT.pageSVG = pageSVG;

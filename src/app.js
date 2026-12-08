@@ -27,7 +27,9 @@
   const isStt = b => sheetOf(b) === 'bgdp';
   const SHEET_NAME = { pdl: 'Phiếu in từ app (12 · 4 · 6)', bgd: 'Phiếu của Bộ GD&ĐT (40 · 8 · 6, SBD 8 số, mã đề 4 số)', bgdp: 'Phiếu có phách 2 mặt (40 · 8 · 6, mã đề 4 số, không có SBD)' };
   const nmaxOf = b => isBgd(b) ? { n1: 40, n2: 8, n3: 6 } : { n1: 12, n2: 4, n3: 6 };
-  const layOfRec = rec => rec && rec.lay === 'bgd' ? L.bgd : L;
+  const layOfRec = rec => (rec && L.byName[rec.lay]) || L;
+  // bố cục để lưu vết tô: mẫu khổ lớn dùng chung mã ô và thứ tự với mẫu thường nên lưu như mẫu thường
+  const layOfRead = r => r.layout === 'bgd' || r.layout === 'std4' ? L.byName[r.layout] : L;
   const readOpts = b => isBgd(b) ? { layouts: [L.bgd] } : {};
   const idLabel = b => isStt(b) ? 'STT' : 'SBD';
   const idName = b => isStt(b) ? 'Số thứ tự' : 'Số báo danh';
@@ -91,7 +93,7 @@
     schedulePush();
     return saved;
   };
-  const APP_BUILD = 'v47';
+  const APP_BUILD = 'v48';
   const B = () => S.batches.find(b => b.id === S.cur);
   // ---- nhắc tải bảng điểm / ảnh phiếu sau mỗi phòng thi (ghi nhận trên từng thiết bị) ----
   const expKey = id => 'tn_exp_' + id, lastKey = id => 'tn_last_' + id;
@@ -267,10 +269,10 @@
     const blob = await new Promise(ok => c2.toBlob(ok, 'image/jpeg', 0.72));
     if (!blob) throw new Error('Không tạo được ảnh phiếu');
     if (S.cur !== batchId || view !== 'batch') throw new Error('Đợt chấm đã thay đổi');
-    const lay = r.layout === 'bgd' ? L.bgd : L;
+    const lay = layOfRead(r);
     const marks = lay.bubbles.map(b => { const m = r.marks[b.id]; return [Math.round(m.x * k2 * 10) / 10, Math.round(m.y * k2 * 10) / 10, Math.round(m.r * k2 * 10) / 10, m.on ? 1 : 0]; });
     const rec = { id: uid(), batchId, time: Date.now(), sbd: r.sbd, made: r.made, p1: r.p1, p2: r.p2, p3: r.p3, warn: r.warn, cancelled: r.cancelled || [], marks, img: blob, edited: false };
-    if (lay === L.bgd) rec.lay = 'bgd';
+    if (lay !== L) rec.lay = lay.name;
     if (r.hw) { rec.hw = compactHw(r.hw); try { hwFix(rec, B()); } catch (e) { } }
     const sig = resSig(rec, bb);
     const same = sig && RES.find(x => x.batchId === batchId && resSig(x, bb) === sig);
@@ -704,8 +706,8 @@
         const bb = B(), r = OMR.readSheet(c.getContext('2d').getImageData(0, 0, c.width, c.height), Object.assign({ thr: S.set.thr }, readOpts(bb)));
         if (!r.ok) { fail++; continue; }
         if (isStt(bb)) { r.sbd = rec.sbd; if (r.hw) r.hw.sbd = r.hw.sbd.map(() => null); }
-        const lay = r.layout === 'bgd' ? L.bgd : L;
-        if (lay === L.bgd) rec.lay = 'bgd'; else delete rec.lay;
+        const lay = layOfRead(r);
+        if (lay !== L) rec.lay = lay.name; else delete rec.lay;
         const marks = lay.bubbles.map(b => { const m = r.marks[b.id]; return [Math.round(m.x * 10) / 10, Math.round(m.y * 10) / 10, Math.round(m.r * 10) / 10, m.on ? 1 : 0]; });
         const before = JSON.stringify([rec.sbd, rec.made, rec.p1, rec.p2, rec.p3]);
         Object.assign(rec, { sbd: r.sbd, made: r.made, p1: r.p1, p2: r.p2, p3: r.p3, warn: r.warn, cancelled: r.cancelled || [], marks });
@@ -1473,7 +1475,7 @@
     const code = codes[keyIdx], k = b.keys[code];
     h += `<div id="keyNotices">${keyNotices(b)}</div>`;
     h += `<div class="card"><h2>Đáp án từng đề</h2><div class="made-tabs">${codes.map((c, i) => `<button class="${i === keyIdx ? 'on' : ''}" data-act="keytab" data-i="${i}">Đề ${esc(c)}</button>`).join('')}</div>
-      <div class="row"><div style="flex:1"><label class="f">Mã đề (1–${isBgd(b) ? 4 : 3} chữ số)</label><input type="text" inputmode="numeric" maxlength="4" data-kcode value="${esc(code)}"></div>
+      <div class="row"><div style="flex:1"><label class="f">Mã đề (1–4 chữ số)</label><input type="text" inputmode="numeric" maxlength="4" data-kcode value="${esc(code)}"></div>
       <button class="btn sm danger" data-act="delkey" style="margin-top:22px">Xoá đề này</button></div>
       ${N.n1 ? `<h3>Phần I <span class="mute">– chạm để chọn; chọn nhiều ô nếu câu có nhiều đáp án đúng; chọn cả 4 ô = câu lỗi, ai cũng được điểm</span></h3>
       <input type="text" placeholder="Dán nhanh, ví dụ: ABCDDCBAABCD" data-quick="p1" style="margin-bottom:8px">
@@ -2233,6 +2235,7 @@
     ['Phieu_TN_kho_lon_12-4-6_co_phach.pdf', 'Khổ lớn 12·4·6 – ô tô to, kín trang A4 (khuyên dùng)', 'Trang 1: phiếu trắc nghiệm có đầu phách · Trang 2: giấy tự luận'],
     ['Phieu_TN_kho_lon_12-4-4_tu_luan_co_phach.pdf', 'Khổ lớn 12·4·4 + tự luận 2 câu', 'Có dòng ghi chú cơ cấu điểm · Trang 2: phần tự luận có đầu phách'],
     ['Phieu_TN_12-4-6_co_phach.pdf', 'Mẫu thường 12·4·6 có đầu phách', 'Ô tô nhỏ hơn, còn chỗ trống phía dưới'],
+    ['Phieu_TN_12-4-6_ma_de_4_so_co_phach.pdf', 'Mẫu thường 12·4·6 có đầu phách – MÃ ĐỀ 4 CHỮ SỐ', 'Dùng khi đề có mã 4 số (ví dụ 0101). App tự nhận ra mẫu 3 số hay 4 số'],
     ['Phieu_TN_12-4-4_tu_luan_2cau_co_phach.pdf', 'Mẫu thường 12·4·4 + tự luận 2 câu', 'Có đầu phách, trang tự luận riêng'],
     ['Phieu_TN_12-4-6_2phieu_A4.pdf', 'Mẫu tiết kiệm: 2 phiếu trên 1 tờ A4', 'Không có đầu phách – dùng cho kiểm tra thường xuyên, cắt đôi tờ giấy'],
     ['Phieu_TLTN_BGD_40-8-6_ma_de_4_so.pdf', 'Phiếu của Bộ GD&ĐT 40·8·6 (SBD 8 số, mã đề 4 số)', 'Đợt chấm chọn loại phiếu “Phiếu của Bộ GD&ĐT” ở tab Đáp án'],
@@ -2443,6 +2446,7 @@
       <label class="toggle"><input type="radio" name="prMode" value="phachL" checked> <b>Khổ lớn – ô tô to, kín trang A4</b>, có đầu phách (12 · 4 · 6) – <i>nên dùng khi photo</i></label>
       <label class="toggle" style="margin-top:6px"><input type="radio" name="prMode" value="phachL4"> <b>Khổ lớn 12 · 4 · 4 + tự luận 2 câu</b>, có đầu phách</label>
       <label class="toggle" style="margin-top:6px"><input type="radio" name="prMode" value="phach"> 1 phiếu/A4 có đầu phách (cỡ thường)</label>
+      <label class="toggle" style="margin-top:6px"><input type="radio" name="prMode" value="phachD"> 1 phiếu/A4 có đầu phách (cỡ thường) – <b>mã đề 4 chữ số</b></label>
       <label class="toggle" style="margin-top:6px;margin-left:26px"><input type="checkbox" id="prBack" checked> Kèm trang tự luận riêng (có phách riêng; in mặt sau hoặc tờ rời đều được)</label>
       <label class="toggle" style="margin-top:6px"><input type="radio" name="prMode" value="phach4"> <b>Mẫu 12 · 4 · 4 + tự luận 2 câu</b>, có đầu phách (Phần 1: 3,0đ · Phần 2: 4,0đ · Phần 3: 4 câu 2,0đ · Phần 4: 2 câu 1,0đ)</label>
       <label class="toggle" style="margin-top:6px"><input type="radio" name="prMode" value="single"> 1 phiếu/A4, không phách, nửa dưới kẻ dòng tự luận</label>
@@ -2450,7 +2454,7 @@
       <div class="mute" style="margin-top:8px">Bấm nút dưới → chọn máy in, hoặc chọn “Lưu dưới dạng PDF” rồi photo. In màu hay đen trắng, phóng to/thu nhỏ đều được – chỉ cần không cắt mất 6 ô vuông đen.</div>
       <button class="btn pri full" id="prGo" style="margin-top:10px">🖨 In / Lưu PDF</button>
       <h3>Xem trước</h3><div id="prPrev" style="background:#fff;border:1px solid var(--line);border-radius:10px;overflow:hidden"></div></div>`, (mb) => {
-      const pages = (school) => { const mode = mb.querySelector('input[name=prMode]:checked').value; const ph = /^phach/.test(mode), back = ph && mb.querySelector('#prBack').checked; mb.querySelector('#prBack').disabled = !ph; return [mode].concat(back ? [/4$/.test(mode) ? 'back4' : 'back'] : []).map(m => L.pageSVG(m, { school })); };
+      const pages = (school) => { const mode = mb.querySelector('input[name=prMode]:checked').value; const ph = /^phach/.test(mode), back = ph && mb.querySelector('#prBack').checked; mb.querySelector('#prBack').disabled = !ph; const d4 = mode === 'phachD'; return [d4 ? 'phach' : mode].concat(back ? [/4$/.test(mode) ? 'back4' : 'back'] : []).map(m => L.pageSVG(m, { school, d4 })); };
       const prev = () => { mb.querySelector('#prPrev').innerHTML = pages(mb.querySelector('#prSchool').value).map(s => s.replace('width="210mm" height="297mm"', 'width="100%"')).join('<div style="border-top:2px dashed var(--line)"></div>'); };
       prev();
       mb.addEventListener('input', prev); mb.addEventListener('change', prev);
