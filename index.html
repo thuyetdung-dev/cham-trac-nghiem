@@ -283,7 +283,11 @@ header.top .userchip{flex:none}
     bubbles4.push({ id: `sbd_${c}_${d}`, x: D4.sx + D4.dx / 2 + c * D4.dx, y: DIG_Y0 + d * DIG_DY, r: R1, g: `sbd_${c}`, label: String(d) });
   for (let c = 0; c < 4; c++) for (let d = 0; d < 10; d++)
     bubbles4.push({ id: `made_${c}_${d}`, x: D4.mx + D4.dx / 2 + c * D4.dx, y: DIG_Y0 + d * DIG_DY, r: R1, g: `made_${c}`, label: String(d) });
-  for (const b of bubbles) if (!/^(sbd|made)_/.test(b.id)) bubbles4.push(b);
+  for (const b of bubbles) if (!/^(sbd|made)_/.test(b.id)) bubbles4.push(Object.assign({}, b));
+  // Mẫu 4 chữ số dàn kín trang A4: giãn theo chiều dọc (ngang giữ nguyên), ô tô to hơn một chút.
+  // Y(y): toạ độ dọc sau khi giãn; ô neo vẫn vuông 7 mm, tâm ô neo hàng trên giữ nguyên.
+  const ZH4 = 224, SY4 = (ZH4 - MK - 0) / (ZH - MK), Y4 = y => MK / 2 + (y - MK / 2) * SY4;
+  for (const b of bubbles4) { b.y = Math.round(Y4(b.y) * 1000) / 1000; b.r = b.r + 0.12; }
   const GEO3 = { sx: SBD_X0, mx: MADE_X0, dx: DIG_DX, nm: 3, bubbles };
   const GEO4 = { sx: D4.sx, mx: D4.mx, dx: D4.dx, nm: 4, bubbles: bubbles4 };
   LAYOUT.P3_SYM = P3_SYM;
@@ -301,12 +305,13 @@ header.top .userchip{flex:none}
     const o = [];
     const T = (x, y, s, t, extra = '') => o.push(`<text x="${x}" y="${y}" font-size="${s}" ${extra}>${t}</text>`);
     const rect = (x, y, w, h, extra = '') => o.push(`<rect x="${x}" y="${y}" width="${w}" height="${h}" ${extra}/>`);
-    const M = LAYOUT.markers;
+    const M = opts.d4 ? STD4.markers : LAYOUT.markers;
     for (const k in M) rect(M[k][0] - MK / 2, M[k][1] - MK / 2, MK, MK, 'fill="#000"');
     rect(LAYOUT.orient.x, LAYOUT.orient.y, LAYOUT.orient.s, LAYOUT.orient.s, 'fill="#000"');
     // ô nhận dạng mẫu mã đề 4 chữ số (mẫu 3 chữ số để trắng chỗ này)
     if (opts.d4) rect(VAR4[0] - 2, VAR4[1] - 2, 4, 4, 'fill="#000"');
-    T(ZW / 2 + 3, 5.2, 3.6, `${school} — ${title}`, 'text-anchor="middle" font-weight="700"');
+    const n0 = o.length;            // từ đây trở đi là phần được giãn dọc (mẫu 4 chữ số)
+    T(opts.d4 ? 92 : ZW / 2 + 3, 5.2, 3.6, `${school} — ${title}`, 'text-anchor="middle" font-weight="700"');
 
     // khung các khối
     const box = (x, y, w, h) => rect(x, y, w, h, `fill="none" stroke="${PINK}" stroke-width="0.3" rx="1"`);
@@ -346,9 +351,10 @@ header.top .userchip{flex:none}
       const TX = 112, TY = 41.5, TW = 69, TH = 23, RH = 11;
       rect(TX, TY, TW, TH, `fill="none" stroke="${PINK}" stroke-width="0.35"`);
       line(TX, TY + RH, TX + TW, TY + RH);
-      const c1 = [0, 17, 34, 51, 69], h1 = ['Số phách', 'Điểm TN', 'Điểm TL', 'Tổng điểm'];
-      for (let i = 1; i < 4; i++) line(TX + c1[i], TY, TX + c1[i], TY + RH);
-      for (let i = 0; i < 4; i++) T(TX + (c1[i] + c1[i + 1]) / 2, TY + 3, 2.2, h1[i], 'text-anchor="middle" font-weight="700"');
+      // mẫu 4 chữ số: ô Số phách chuyển lên cạnh tiêu đề, bảng điểm còn 3 cột
+      const c1 = opts.d4 ? [0, 23, 46, 69] : [0, 17, 34, 51, 69], h1 = opts.d4 ? ['Điểm TN', 'Điểm TL', 'Tổng điểm'] : ['Số phách', 'Điểm TN', 'Điểm TL', 'Tổng điểm'];
+      for (let i = 1; i < h1.length; i++) line(TX + c1[i], TY, TX + c1[i], TY + RH);
+      for (let i = 0; i < h1.length; i++) T(TX + (c1[i] + c1[i + 1]) / 2, TY + 3, 2.2, h1[i], 'text-anchor="middle" font-weight="700"');
       line(TX + TW / 2, TY + RH, TX + TW / 2, TY + TH);
       T(TX + TW / 4, TY + RH + 3, 2.2, 'Giám khảo 1', 'text-anchor="middle" font-weight="700"');
       T(TX + TW * 3 / 4, TY + RH + 3, 2.2, 'Giám khảo 2', 'text-anchor="middle" font-weight="700"');
@@ -392,6 +398,15 @@ header.top .userchip{flex:none}
       for (let i = 1; i <= n; i++) line(bx + 2 + i * cw, ty, bx + 2 + i * cw, ty + 16);
       for (let i = 0; i < n; i++) T(bx + 2 + i * cw + cw / 2, ty + 3.6, 2.2, `Câu ${i + 1}`, 'text-anchor="middle" font-weight="700"');
       T(bx + 2 + n * cw + cw / 2, ty + 3.6, 2.2, 'Tổng', 'text-anchor="middle" font-weight="700"');
+    }
+    if (opts.d4) {
+      // giãn dọc phần nội dung (chữ, khung, đường kẻ); ô tròn vẽ theo toạ độ đã giãn ở dưới
+      const yk = { y: 1, y1: 1, y2: 1, cy: 1 };
+      for (let i = n0; i < o.length; i++) o[i] = o[i].replace(/\b(y|y1|y2|cy|height)="(-?[0-9.]+)"/g, (m, a, v) =>
+        `${a}="${Math.round((a in yk ? Y4(+v) : +v * SY4) * 1000) / 1000}"`);
+      // ô Số phách cạnh tiêu đề (phần chấm, giám khảo ghi sau khi rọc phách)
+      rect(146, 0.6, 33, 12.2, 'fill="none" stroke="#000" stroke-width="0.4"');
+      T(162.5, 3.9, 2.5, 'SỐ PHÁCH', 'text-anchor="middle" font-weight="700"');
     }
     // các ô tròn
     for (const b of G.bubbles) {
@@ -449,8 +464,14 @@ header.top .userchip{flex:none}
     let body = '';
     if (mode === 'phach') {
       // Trang 1: đầu phách + phần trắc nghiệm (tự luận làm ở trang riêng)
-      body = phachSVG(ox, opts) + g(66, Object.assign({}, opts, { phach: true, title: opts.title || 'PHIẾU LÀM BÀI' }));
-      body += `<text x="${W / 2}" y="214" font-size="2.8" text-anchor="middle" fill="#555" font-style="italic">Phần IV (Tự luận) làm ở trang riêng.</text>`;
+      if (opts.d4) {
+        // mẫu mã đề 4 chữ số: phần tô dàn kín trang A4
+        body = phachSVG(ox, opts) + g(64, Object.assign({}, opts, { phach: true, title: opts.title || 'PHIẾU LÀM BÀI' }));
+        body += `<text x="${W / 2}" y="${64 + 224 + 5}" font-size="2.6" text-anchor="middle" fill="#555" font-style="italic">Phần IV (Tự luận) làm ở trang riêng.</text>`;
+      } else {
+        body = phachSVG(ox, opts) + g(66, Object.assign({}, opts, { phach: true, title: opts.title || 'PHIẾU LÀM BÀI' }));
+        body += `<text x="${W / 2}" y="214" font-size="2.8" text-anchor="middle" fill="#555" font-style="italic">Phần IV (Tự luận) làm ở trang riêng.</text>`;
+      }
     } else if (mode === 'phachL' || mode === 'phachL4') {
       // Mẫu khổ lớn: đầu phách + vùng tô phóng to, chiếm hết phần còn lại của trang A4
       const four = mode === 'phachL4';
@@ -592,6 +613,7 @@ header.top .userchip{flex:none}
     return B;
   })();
   LAYOUT.big = BIG;
+  BIG.whiteAt = [VAR4];
   LAYOUT.name = 'std';
   LAYOUT.structure = BIG.structure = { p1: 12, p2: 4, p3: 6, sbd: 6, made: 3 };
 
@@ -613,10 +635,12 @@ header.top .userchip{flex:none}
   })();
   LAYOUT.bgd = BGD;
   // Phiếu 12 · 4 · 6 in từ app, mã đề 4 chữ số
-  const STD4 = { name: 'std4', ZW, ZH, MK, markers: LAYOUT.markers, orient: LAYOUT.orient, whiteRef: LAYOUT.whiteRef, groups: [], P3_SYM,
+  const M3 = LAYOUT.markers, M4 = {};
+  for (const k in M3) M4[k] = [M3[k][0], Y4(M3[k][1])];
+  const STD4 = { name: 'std4', ZW, ZH: ZH4, MK, markers: M4, orient: LAYOUT.orient, whiteRef: [3.5, Y4(16)], groups: [], P3_SYM,
     bubbles: bubbles4, byId: Object.fromEntries(bubbles4.map(b => [b.id, b])),
     structure: { p1: 12, p2: 4, p3: 6, sbd: 6, made: 4 }, darkAt: [VAR4],
-    hw: { sbd: D4.sx, made: D4.mx, dx: D4.dx, y: 13.2, h: 5 } };
+    hw: { sbd: D4.sx, made: D4.mx, dx: D4.dx, y: Y4(13.2), h: 5 * SY4 } };
   LAYOUT.std4 = STD4;
   LAYOUT.byName = { std: LAYOUT, big: BIG, bgd: BGD, std4: STD4 };
 
@@ -1372,7 +1396,7 @@ header.top .userchip{flex:none}
     schedulePush();
     return saved;
   };
-  const APP_BUILD = 'v48';
+  const APP_BUILD = 'v49';
   const B = () => S.batches.find(b => b.id === S.cur);
   // ---- nhắc tải bảng điểm / ảnh phiếu sau mỗi phòng thi (ghi nhận trên từng thiết bị) ----
   const expKey = id => 'tn_exp_' + id, lastKey = id => 'tn_last_' + id;

@@ -93,7 +93,7 @@
     schedulePush();
     return saved;
   };
-  const APP_BUILD = 'v48';
+  const APP_BUILD = 'v49';
   const B = () => S.batches.find(b => b.id === S.cur);
   // ---- nhắc tải bảng điểm / ảnh phiếu sau mỗi phòng thi (ghi nhận trên từng thiết bị) ----
   const expKey = id => 'tn_exp_' + id, lastKey = id => 'tn_last_' + id;
