@@ -15,8 +15,24 @@
     const s = String(value ?? '').trim();
     return pattern.test(s) ? s : '';
   };
-  const normSbd = s => digitsOnly(s, /^[0-9]{1,6}$/).replace(/^0+(?=[0-9])/, '');
-  const cleanMade = s => digitsOnly(s, /^[0-9]{1,3}$/);
+  const normSbd = s => digitsOnly(s, /^[0-9]{1,8}$/).replace(/^0+(?=[0-9])/, '');
+  const cleanMade = s => digitsOnly(s, /^[0-9]{1,4}$/);
+  // ---------------- loại phiếu của đợt chấm ----------------
+  // 'pdl'  : phiếu in từ app (12 · 4 · 6, SBD 6 số, mã đề 3 số)
+  // 'bgd'  : Phiếu trả lời trắc nghiệm của Bộ GD&ĐT (40 · 8 · 6, SBD 8 số, mã đề 4 số)
+  // 'bgdp' : mẫu có phách 2 mặt (bố cục như phiếu Bộ, không có ô tô SBD) – mỗi đợt là một phòng thi
+  //          (một số phách), bài phân biệt bằng số thứ tự app tự đánh theo thứ tự chấm
+  const sheetOf = b => ['bgd', 'bgdp'].includes(b?.cfg?.sheet) ? b.cfg.sheet : 'pdl';
+  const isBgd = b => sheetOf(b) !== 'pdl';
+  const isStt = b => sheetOf(b) === 'bgdp';
+  const SHEET_NAME = { pdl: 'Phiếu in từ app (12 · 4 · 6)', bgd: 'Phiếu của Bộ GD&ĐT (40 · 8 · 6, SBD 8 số, mã đề 4 số)', bgdp: 'Phiếu có phách 2 mặt (40 · 8 · 6, mã đề 4 số, không có SBD)' };
+  const nmaxOf = b => isBgd(b) ? { n1: 40, n2: 8, n3: 6 } : { n1: 12, n2: 4, n3: 6 };
+  const layOfRec = rec => rec && rec.lay === 'bgd' ? L.bgd : L;
+  const readOpts = b => isBgd(b) ? { layouts: [L.bgd] } : {};
+  const idLabel = b => isStt(b) ? 'STT' : 'SBD';
+  const idName = b => isStt(b) ? 'Số thứ tự' : 'Số báo danh';
+  const BIDXS = new Map();
+  const bidx = lay => { if (!BIDXS.has(lay)) BIDXS.set(lay, Object.fromEntries(lay.bubbles.map((bb, i) => [bb.id, i]))); return BIDXS.get(lay); };
 
   // ---------------- lưu trữ (IndexedDB) ----------------
   let db;
@@ -75,7 +91,7 @@
     schedulePush();
     return saved;
   };
-  const APP_BUILD = 'v46';
+  const APP_BUILD = 'v47';
   const B = () => S.batches.find(b => b.id === S.cur);
   // ---- nhắc tải bảng điểm / ảnh phiếu sau mỗi phòng thi (ghi nhận trên từng thiết bị) ----
   const expKey = id => 'tn_exp_' + id, lastKey = id => 'tn_last_' + id;
@@ -93,9 +109,18 @@
       <div class="row" style="margin-top:8px"><button class="btn sm pri" data-act="exportres">⬇ Bảng điểm Excel</button><button class="btn sm pri" data-act="printscores">📄 Bảng điểm PDF</button><button class="btn sm" data-act="zipmarked">🗂 Ảnh đã chấm</button></div></div>`;
   }
 
-  const emptyKey = () => ({ p1: Array(12).fill(''), p2: [0, 1, 2, 3].map(() => ['', '', '', '']), p3: Array(6).fill('') });
+  const emptyKey = (b = B()) => { const M = nmaxOf(b); return { p1: Array(M.n1).fill(''), p2: [...Array(M.n2)].map(() => ['', '', '', '']), p3: Array(M.n3).fill('') }; };
+  // đáp án cũ (12 · 4 · 6) mở rộng đủ số câu của phiếu Bộ
+  function padKey(b, k) {
+    if (!k) return k;
+    const M = nmaxOf(b);
+    while (k.p1.length < M.n1) k.p1.push('');
+    while (k.p2.length < M.n2) k.p2.push(['', '', '', '']);
+    while (k.p3.length < M.n3) k.p3.push('');
+    return k;
+  }
   function newBatch(name) {
-    const b = { id: uid(), name: name || ('Đợt ' + (S.batches.length + 1)), created: Date.now(), upd: Date.now(), keys: {}, students: [], cfg: { ...NMAX, pts1: 0.25, pts2: 1, pts3: 0.5, p2mode: 'qc' } };
+    const b = { id: uid(), name: name || ('Đợt ' + (S.batches.length + 1)), created: Date.now(), upd: Date.now(), keys: {}, students: [], cfg: { n1: 12, n2: 4, n3: 6, pts1: 0.25, pts2: 1, pts3: 0.5, p2mode: 'qc' } };
     S.batches.unshift(b); save(); return b;
   }
 
@@ -119,7 +144,7 @@
   const tlOf = (b, sbd) => { const v = b.tl?.[normSbd(sbd)]; return typeof v === 'number' && isFinite(v) ? v : undefined; };
   // Số câu dùng của từng phần (phiếu in có tối đa 12 · 4 · 6 câu; câu ngoài số này bỏ qua, không tính điểm)
   const NMAX = { n1: 12, n2: 4, n3: 6 };
-  const nPart = (b, p) => { const v = b?.cfg?.[p]; return Number.isInteger(v) ? Math.min(NMAX[p], Math.max(0, v)) : NMAX[p]; };
+  const nPart = (b, p) => { const M = nmaxOf(b), v = b?.cfg?.[p]; return Number.isInteger(v) ? Math.min(M[p], Math.max(0, v)) : NMAX[p]; };
   const nums = b => ({ n1: nPart(b, 'n1'), n2: nPart(b, 'n2'), n3: nPart(b, 'n3') });
   const keyMax = b => {
     const N = nums(b);
@@ -170,15 +195,15 @@
     const cfg = b.cfg, kf = keyFor(b, r.made), N = nums(b);
     const g = { has: !!kf, code: kf?.code, missing: missingKey(b, kf?.k), p1: 0, p2: 0, p3: 0, total: 0, max: 0, c1: [], c2: [], c3: [], n1: 0, n3: 0 };
     if (!kf) return g;
-    const k = kf.k;
-    for (let q = 0; q < 12; q++) {
+    const k = kf.k, NM = nmaxOf(b);
+    for (let q = 0; q < NM.n1; q++) {
       const key = q < N.n1 ? k.p1[q] || '' : '', ans = r.p1[q] || '';
       if (!key) { g.c1.push(null); continue; }
       g.max += cfg.pts1;
       const ok = key.length === 4 || (ans.length === 1 && key.includes(ans));
       g.c1.push(ok); if (ok) { g.p1 += cfg.pts1; g.n1++; }
     }
-    for (let q = 0; q < 4; q++) {
+    for (let q = 0; q < NM.n2; q++) {
       const kr = q < N.n2 ? k.p2[q] || [] : [], ar = r.p2[q] || [];
       if (!kr.some(Boolean)) { g.c2.push([null, null, null, null]); continue; }
       g.max += cfg.pts2;
@@ -187,7 +212,7 @@
       g.p2 += cfg.p2mode === 'even' ? cfg.pts2 * cnt / 4 : cfg.pts2 * P2QC[cnt];
       g.c2.push(cs);
     }
-    for (let q = 0; q < 6; q++) {
+    for (let q = 0; q < NM.n3; q++) {
       const key = q < N.n3 ? k.p3[q] ?? '' : '';
       if (!String(key).trim()) { g.c3.push(null); continue; }
       g.max += cfg.pts3;
@@ -224,26 +249,33 @@
     c.getContext('2d').drawImage(src, 0, 0, c.width, c.height);
     return c;
   }
-  const resSig = x => {
-    const sbd = normSbd(x.sbd), made = cleanMade(x.made);
+  const resSig = (x, b = B()) => {
+    const sbd = isStt(b) ? '#' : normSbd(x.sbd), made = cleanMade(x.made);
     return sbd && made ? JSON.stringify([sbd, Number(made), x.p1, x.p2, x.p3]) : null;
   };
+  // số thứ tự tiếp theo trong phòng (mẫu có phách, không có SBD)
+  const nextStt = batchId => String(1 + RES.filter(x => x.batchId === batchId).reduce((m, x) => Math.max(m, +normSbd(x.sbd) || 0), 0)).padStart(2, '0');
   async function gradeSource(src, w, h, batchId) {
     if (S.cur !== batchId || view !== 'batch') throw new Error('Đợt chấm đã thay đổi');
     const c = toCanvas(src, w, h, 2400);
     const img = c.getContext('2d').getImageData(0, 0, c.width, c.height);
-    const r = OMR.readSheet(img, { thr: S.set.thr });
-    if (!r.ok) return r;
+    const bb = B(), stt = isStt(bb);
+    const r = OMR.readSheet(img, Object.assign({ thr: S.set.thr }, readOpts(bb)));
+    if (!r.ok) return isBgd(bb) ? Object.assign(r, { reason: r.reason + ' (đợt này dùng phiếu của Bộ – kiểm tra đúng loại phiếu ở tab Đáp án)' }) : r;
+    if (stt) { r.sbd = ''; if (r.hw) r.hw.sbd = r.hw.sbd.map(() => null); }
     const c2 = toCanvas(c, c.width, c.height, 1400), k2 = c2.width / c.width;
     const blob = await new Promise(ok => c2.toBlob(ok, 'image/jpeg', 0.72));
     if (!blob) throw new Error('Không tạo được ảnh phiếu');
     if (S.cur !== batchId || view !== 'batch') throw new Error('Đợt chấm đã thay đổi');
-    const marks = L.bubbles.map(b => { const m = r.marks[b.id]; return [Math.round(m.x * k2 * 10) / 10, Math.round(m.y * k2 * 10) / 10, Math.round(m.r * k2 * 10) / 10, m.on ? 1 : 0]; });
+    const lay = r.layout === 'bgd' ? L.bgd : L;
+    const marks = lay.bubbles.map(b => { const m = r.marks[b.id]; return [Math.round(m.x * k2 * 10) / 10, Math.round(m.y * k2 * 10) / 10, Math.round(m.r * k2 * 10) / 10, m.on ? 1 : 0]; });
     const rec = { id: uid(), batchId, time: Date.now(), sbd: r.sbd, made: r.made, p1: r.p1, p2: r.p2, p3: r.p3, warn: r.warn, cancelled: r.cancelled || [], marks, img: blob, edited: false };
+    if (lay === L.bgd) rec.lay = 'bgd';
     if (r.hw) { rec.hw = compactHw(r.hw); try { hwFix(rec, B()); } catch (e) { } }
-    const sig = resSig(rec);
-    const same = sig && RES.find(x => x.batchId === batchId && resSig(x) === sig);
+    const sig = resSig(rec, bb);
+    const same = sig && RES.find(x => x.batchId === batchId && resSig(x, bb) === sig);
     if (same) return { ok: true, dup: true, rec: same };
+    if (stt) rec.sbd = nextStt(batchId);
     rec.synced = false;
     await resPut(rec);
     noteGraded(batchId, rec.time);
@@ -286,9 +318,9 @@
       ctx.beginPath(); ctx.setLineDash(dash ? [lw * 1.6, lw * 1.4] : []);
       ctx.strokeStyle = color; ctx.lineWidth = lw; ctx.arc(m[0], m[1], m[2] * 1.25, 0, 7); ctx.stroke();
     };
-    L.bubbles.forEach((bb, i) => {
+    layOfRec(rec).bubbles.forEach((bb, i) => {
       const m = rec.marks[i], id = bb.id, p = id.split('_'), on = m[3] === 1;
-      if (p[0] === 'sbd' || p[0] === 'made') { if (on) circ(m, '#2563eb'); return; }
+      if (p[0] === 'sbd' || p[0] === 'made') { if (on && !(p[0] === 'sbd' && isStt(b))) circ(m, '#2563eb'); return; }
       if (+p[1] >= N[{ p1: 'n1', p2: 'n2', p3: 'n3' }[p[0]]]) return;   // câu không dùng
       if (!kf) { if (on) circ(m, '#7c3aed'); return; }
       const k = kf.k;
@@ -669,9 +701,12 @@
         if (!blob) { fail++; continue; }
         const bmp = await createImageBitmap(blob), c = document.createElement('canvas');
         c.width = bmp.width; c.height = bmp.height; c.getContext('2d').drawImage(bmp, 0, 0); bmp.close();
-        const r = OMR.readSheet(c.getContext('2d').getImageData(0, 0, c.width, c.height), { thr: S.set.thr });
+        const bb = B(), r = OMR.readSheet(c.getContext('2d').getImageData(0, 0, c.width, c.height), Object.assign({ thr: S.set.thr }, readOpts(bb)));
         if (!r.ok) { fail++; continue; }
-        const marks = L.bubbles.map(b => { const m = r.marks[b.id]; return [Math.round(m.x * 10) / 10, Math.round(m.y * 10) / 10, Math.round(m.r * 10) / 10, m.on ? 1 : 0]; });
+        if (isStt(bb)) { r.sbd = rec.sbd; if (r.hw) r.hw.sbd = r.hw.sbd.map(() => null); }
+        const lay = r.layout === 'bgd' ? L.bgd : L;
+        if (lay === L.bgd) rec.lay = 'bgd'; else delete rec.lay;
+        const marks = lay.bubbles.map(b => { const m = r.marks[b.id]; return [Math.round(m.x * 10) / 10, Math.round(m.y * 10) / 10, Math.round(m.r * 10) / 10, m.on ? 1 : 0]; });
         const before = JSON.stringify([rec.sbd, rec.made, rec.p1, rec.p2, rec.p3]);
         Object.assign(rec, { sbd: r.sbd, made: r.made, p1: r.p1, p2: r.p2, p3: r.p3, warn: r.warn, cancelled: r.cancelled || [], marks });
         delete rec.hwFix; delete rec.hw;
@@ -1072,7 +1107,7 @@
     }
     h += `<div class="card"><h2>🔁 Chuyển đợt chấm giữa các máy</h2><div class="mute">Không cần tài khoản. Trên máy này bấm <b>📤 Chuyển sang máy khác</b> ở đợt cần chuyển → gửi tệp qua Zalo/email. Trên máy kia bấm nút dưới đây và chọn tệp vừa nhận.</div>
       <label class="btn pri full" style="margin-top:10px">📥 Nhận đợt chấm từ tệp<input type="file" accept=".json,application/json,.chamtn" class="hidden" data-imp="batch"></label></div>`;
-    h += `<div class="card"><div class="row" style="align-items:center;justify-content:space-between"><h2 style="margin:0">Phiếu trả lời</h2><button class="btn sm pri" data-act="sheets">📄 Tải tất cả mẫu phiếu chấm</button></div><div class="mute" style="margin-top:6px">App chỉ chấm được phiếu in từ chính app (12 câu Phần I · 4 câu Phần II · 6 câu Phần III).</div>
+    h += `<div class="card"><div class="row" style="align-items:center;justify-content:space-between"><h2 style="margin:0">Phiếu trả lời</h2><button class="btn sm pri" data-act="sheets">📄 Tải tất cả mẫu phiếu chấm</button></div><div class="mute" style="margin-top:6px">App chấm được phiếu in từ chính app (12 · 4 · 6) và phiếu trả lời trắc nghiệm của Bộ GD&ĐT (40 · 8 · 6, mã đề 4 số, có cả mẫu có phách 2 mặt). Chọn loại phiếu ở tab Đáp án của mỗi đợt.</div>
       <div style="margin-top:10px"><button class="btn pri full" data-act="print">🖨 In / lưu PDF phiếu trả lời</button></div></div>
       ${installHTML()}
       <div class="card mute" style="font-size:calc(12.5px * var(--fz))">${cloudOn() ? 'Đợt chấm, đáp án, ảnh phiếu và điểm được lưu trong tài khoản – mở trên máy khác (đăng nhập cùng email) sẽ thấy như nhau. Ảnh được nhận diện ngay trên máy, sau đó mới gửi lên.' : 'Ảnh và điểm chỉ lưu trong trình duyệt của máy này, không gửi lên mạng. Đừng xoá dữ liệu duyệt web; nhớ xuất Excel sau mỗi đợt chấm.'}</div>`;
@@ -1099,8 +1134,8 @@
 
   // ---------- gợi ý sửa SBD / mã đề khi phiếu tô thiếu, tô 2 ô hoặc tô mã đề không có ----------
   // Các chữ số đang được tô ở từng cột (lấy từ vết tô đã lưu – dùng được cả cho phiếu chấm trước đây)
-  const BIDX = Object.fromEntries(L.bubbles.map((bb, i) => [bb.id, i]));
   function colDigits(rec, pre, ncol) {
+    const BIDX = bidx(layOfRec(rec));
     return [...Array(ncol).keys()].map(c => [...Array(10).keys()].filter(d => {
       const m = rec.marks?.[BIDX[`${pre}_${c}_${d}`]]; return m && m[3] === 1;
     }).map(String));
@@ -1132,7 +1167,7 @@
   }
   // xếp hạng các mã ứng viên; trả về [{code, conf}] (conf = xác suất tương đối giữa các ứng viên)
   function hwRank(rec, kind, codes) {
-    const read = String(rec[kind] || ''), n = kind === 'sbd' ? 6 : 3;
+    const read = String(rec[kind] || ''), n = layOfRec(rec).structure[kind];
     if (read.length !== n || !codes.length) return [];
     const cells = rec.hw && rec.hw[kind], alt = colDigits(rec, kind, n);
     const sc = codes.map(c => ({ code: c, s: hwScore(read, alt, cells, String(c).padStart(n, '0')) })).sort((a, c) => c.s - a.s);
@@ -1160,7 +1195,8 @@
       const read = String(rec[kind] || '');
       if (!/[_?]/.test(read)) continue;                         // phần tô đọc rõ → giữ nguyên
       let pick = null;
-      const codes = kind === 'sbd' ? b.students.map(s => String(s.sbd)).filter(c => /^[0-9]{1,6}$/.test(c)) : Object.keys(b.keys).filter(c => /^[0-9]{1,3}$/.test(c));
+      if (kind === 'sbd' && isStt(b)) continue;
+      const codes = kind === 'sbd' ? b.students.map(s => String(s.sbd)).filter(c => /^[0-9]{1,8}$/.test(c)) : Object.keys(b.keys).filter(c => /^[0-9]{1,4}$/.test(c));
       if (codes.length) {
         const taken = kind === 'sbd' ? paperGroups(b, RES.filter(r => r.id !== rec.id)) : null;
         const free = taken ? codes.filter(c => !taken.has(normSbd(c))) : codes;
@@ -1187,7 +1223,7 @@
     if (keyFor(b, rec.made)) return [];
     const read = String(rec.made || ''), codes = Object.keys(b.keys);
     if (!codes.length) return [];
-    if (rec.hw && rec.hw.made && rec.hw.made.some(Boolean) && read.length === 3) {
+    if (rec.hw && rec.hw.made && rec.hw.made.some(Boolean) && read.length === layOfRec(rec).structure.made) {
       const rk = hwRank(rec, 'made', codes).filter(x => x.conf >= 0.05).slice(0, 4);
       if (rk.length) return rk.map(x => x.code);
     }
@@ -1204,7 +1240,7 @@
     if (!b.students.length) return null;
     const free = b.students.filter(s => !groups.has(normSbd(s.sbd)));
     let near = [], hwTop = [];
-    if (rec.hw && rec.hw.sbd && rec.hw.sbd.some(Boolean) && read.length === 6) {
+    if (rec.hw && rec.hw.sbd && rec.hw.sbd.some(Boolean) && read.length === layOfRec(rec).structure.sbd) {
       const pool = free.length ? free : b.students;
       const rk = hwRank(rec, 'sbd', pool.map(s => String(s.sbd)));
       hwTop = rk.filter(x => x.conf >= 0.05).slice(0, 3).map(x => Object.assign({ conf: x.conf }, pool.find(s => String(s.sbd) === x.code)));
@@ -1246,7 +1282,7 @@
     let h = `<div class="row" style="align-items:flex-start;gap:14px">${sc}<div style="flex:1;min-width:170px">
       ${g.has ? `${nums(b).n1 ? `<span class="pill">Phần I: ${fmt(g.p1)}</span>` : ''}${nums(b).n2 ? `<span class="pill">Phần II: ${fmt(g.p2)}</span>` : ''}${nums(b).n3 ? `<span class="pill">Phần III: ${fmt(g.p3)}</span>` : ''}${tlOn(b) ? `<span class="pill">Tự luận: ${g.tl != null ? fmt(g.tl) : '—'}</span>` : ''}
       <div class="mute">${[nums(b).n1 ? `Phần I đúng ${g.n1}/${g.c1.filter(x => x !== null).length}` : '', nums(b).n3 ? `Phần III đúng ${g.n3}/${g.c3.filter(x => x !== null).length}` : ''].filter(Boolean).join(' · ')}</div>` : ''}
-      <div style="margin-top:4px"><b>${st ? esc(st.name) : !b.students.length && normSbd(rec.sbd) ? 'SBD ' + esc(rec.sbd) : '<span class="mute">(không có trong danh sách)</span>'}</b> ${st && st.cls ? '· ' + esc(st.cls) : ''}</div>
+      <div style="margin-top:4px"><b>${st ? esc(st.name) : !b.students.length && normSbd(rec.sbd) ? idLabel(b) + ' ' + esc(rec.sbd) : '<span class="mute">(không có trong danh sách)</span>'}</b> ${st && st.cls ? '· ' + esc(st.cls) : ''}</div>
       </div></div>`;
     if (g.missing.length) h += incompleteNotice(g.code, g.missing);
     if (!keyFor(b, rec.made) && Object.keys(b.keys).length) h += `<div class="warnbox">Mã đề “${esc(rec.made)}” không khớp đề nào đã nhập.</div>`;
@@ -1254,10 +1290,11 @@
     if (pendingReading(rec, issues)) h += `<div class="warnbox"><b>Cần đối chiếu ảnh phiếu. Điểm chỉ là tạm tính.</b><br>${issues.map(esc).join(' · ')}</div>`;
     if (rec.cancelled && rec.cancelled.length && !rec.edited) h += `<div class="mute" style="margin-top:6px;padding:6px 10px;border-left:4px solid #0ea5e9;background:#f0f9ff;border-radius:6px">✂ Học sinh gạch bỏ ô đã tô và chọn ô khác – máy đã bỏ ô bị gạch: ${rec.cancelled.map(esc).join(' · ')}</div>`;
     if (tlOn(b) && g.has) h += `<div class="warnbox" data-tl-notice ${g.tlMissing ? '' : 'hidden'}>Chưa nhập điểm tự luận. Tổng đang hiển thị là điểm tạm tính.</div>`;
-    if (!normSbd(rec.sbd)) h += noSbd(rec) ? `<div class="errbox" style="font-size:1.1em"><b>⚠ Phiếu KHÔNG có số báo danh</b> (học sinh không tô, không viết).<br>Để riêng bài này, đối chiếu với phách xem là bài của ai rồi nhập số báo danh vào ô <b>Số báo danh</b> bên dưới.</div>` : `<div class="warnbox">Số báo danh có cột chưa tô hoặc tô 2 ô – kiểm tra lại.</div>`;
+    if (!normSbd(rec.sbd) && isStt(b)) h += `<div class="warnbox">Bài chưa có số thứ tự – nhập STT của bài trong phòng vào ô <b>Số thứ tự</b> bên dưới.</div>`;
+    else if (!normSbd(rec.sbd)) h += noSbd(rec) ? `<div class="errbox" style="font-size:1.1em"><b>⚠ Phiếu KHÔNG có số báo danh</b> (học sinh không tô, không viết).<br>Để riêng bài này, đối chiếu với phách xem là bài của ai rồi nhập số báo danh vào ô <b>Số báo danh</b> bên dưới.</div>` : `<div class="warnbox">Số báo danh có cột chưa tô hoặc tô 2 ô – kiểm tra lại.</div>`;
     if (!compact && tlOn(b) && normSbd(rec.sbd)) h += `<div style="margin-top:8px"><label class="f">Điểm tự luận (Phần IV, tối đa ${fmt(tlMax(b))})</label><input type="text" inputmode="decimal" class="tlin" data-tl="${esc(rec.sbd)}" value="${tlOf(b, rec.sbd) != null ? fmt(tlOf(b, rec.sbd)) : ''}" placeholder="vd: 0,75" style="max-width:140px"></div>`;
     if (!compact) h += suggestHTML(rec, b);
-    if (!compact) h += `<div class="grid2" style="margin-top:8px"><div><label class="f">Số báo danh</label><input type="text" inputmode="numeric" data-edit="sbd" value="${esc(rec.sbd)}"></div>
+    if (!compact) h += `<div class="grid2" style="margin-top:8px"><div><label class="f">${idName(b)}</label><input type="text" inputmode="numeric" data-edit="sbd" value="${esc(rec.sbd)}"></div>
       <div><label class="f">Mã đề</label><input type="text" inputmode="numeric" data-edit="made" value="${esc(rec.made)}"></div></div>`;
     return h;
   }
@@ -1352,7 +1389,7 @@
     if (ov.width !== Math.round(rect.width)) { ov.width = Math.round(rect.width); ov.height = Math.round(rect.height); }
     const ctx = ov.getContext('2d'); ctx.clearRect(0, 0, ov.width, ov.height);
     const small = toCanvas(v, v.videoWidth, v.videoHeight, 720);
-    const F = OMR.findSheet(small.getContext('2d').getImageData(0, 0, small.width, small.height), { detectSide: 720 });
+    const F = OMR.findSheet(small.getContext('2d').getImageData(0, 0, small.width, small.height), Object.assign({ detectSide: 720 }, readOpts(B())));
     const fr = fitRect(small.width, small.height, ov.width, ov.height);
     const prog = $('#camProg');
     if (!F.ok) {
@@ -1400,15 +1437,23 @@
   function keyHTML() {
     const b = B(), codes = Object.keys(b.keys).sort();
     if (keyIdx >= codes.length) keyIdx = Math.max(0, codes.length - 1);
-    const cfg = b.cfg, N = nums(b);
-    let h = `<div class="card"><h2>Nhập đáp án</h2>
+    const cfg = b.cfg, N = nums(b), NM = nmaxOf(b);
+    Object.values(b.keys).forEach(k => padKey(b, k));
+    const used = RES.some(r => r.batchId === b.id);
+    let h = `<div class="card"><h2>Loại phiếu</h2>
+      <select data-sheet ${used ? 'disabled' : ''}>${['pdl', 'bgd', 'bgdp'].map(v => `<option value="${v}" ${sheetOf(b) === v ? 'selected' : ''}>${esc(SHEET_NAME[v])}</option>`).join('')}</select>
+      <div class="mute" style="margin-top:6px">${used ? 'Đợt đã có bài chấm nên không đổi loại phiếu được. Muốn chấm loại phiếu khác thì tạo đợt mới.' :
+        isStt(b) ? 'Mẫu có phách không có ô tô số báo danh: mỗi đợt chấm là <b>một phòng thi (một số phách)</b>. Xếp bài theo số thứ tự rồi chấm lần lượt – app tự đánh STT 01, 02, 03… theo thứ tự chấm; sửa được STT khi mở từng bài.' :
+        isBgd(b) ? 'Phiếu của Bộ có số báo danh 8 chữ số và mã đề 4 chữ số. Số báo danh trong danh sách thí sinh (ví dụ 121101) vẫn khớp với số tô có các số 0 ở đầu (00121101).' :
+        'Phiếu in từ app hoặc tải ở mục “Tải tất cả mẫu phiếu chấm”.'}</div></div>
+      <div class="card"><h2>Nhập đáp án</h2>
       <div class="mute">File Excel: hàng đầu là các mã đề, cột đầu là số câu (${N.n1 + N.n2 + N.n3} dòng: ${N.n1} câu Phần I → ${N.n2} câu Phần II → ${N.n3} câu Phần III, theo số câu đặt ở mục “Số câu mỗi phần”). Phần I ghi A–D; Phần II ghi 4 chữ Đ/S, ví dụ ĐSSĐ; Phần III ghi số, ví dụ -1,5.</div>
       <div class="grid2" style="margin-top:10px"><label class="btn pri">📥 Nhập từ file Excel<input type="file" accept=".xlsx,.xls,.csv" class="hidden" data-file="key"></label>
       <button class="btn" data-act="keytpl">⬇ Tải file mẫu</button></div>
       <div class="row" style="margin-top:8px"><button class="btn sm" data-act="addkey">+ Thêm mã đề</button>${codes.length ? `<button class="btn sm danger" data-act="clearkeys">Xoá tất cả mã đề</button>` : ''}</div></div>`;
-    const nSel = (p, label) => `<div><label class="f">${label}</label><select data-cfg="${p}">${Array.from({ length: NMAX[p] + 1 }, (_, i) => `<option value="${i}" ${i === N[p] ? 'selected' : ''}>${i} câu${i === NMAX[p] ? ' (đủ phiếu)' : ''}</option>`).join('')}</select></div>`;
+    const nSel = (p, label) => `<div><label class="f">${label}</label><select data-cfg="${p}">${Array.from({ length: NM[p] + 1 }, (_, i) => `<option value="${i}" ${i === N[p] ? 'selected' : ''}>${i} câu${i === NM[p] ? ' (đủ phiếu)' : ''}</option>`).join('')}</select></div>`;
     h += `<div class="card"><h2>Số câu mỗi phần</h2>
-      <div class="mute">Phiếu in có tối đa 12 · 4 · 6 câu. Đề ít câu hơn thì chọn số câu ở đây; học sinh để trống các câu thừa trên phiếu, máy không chấm các câu đó.</div>
+      <div class="mute">Phiếu ${isBgd(b) ? 'của Bộ' : 'in'} có tối đa ${NM.n1} · ${NM.n2} · ${NM.n3} câu. Đề ít câu hơn thì chọn số câu ở đây; học sinh để trống các câu thừa trên phiếu, máy không chấm các câu đó.</div>
       <div class="grid3">${nSel('n1', 'Phần I')}${nSel('n2', 'Phần II')}${nSel('n3', 'Phần III')}</div></div>`;
     h += `<div class="card"><h2>Điểm từng phần</h2><div class="grid3">
       <div><label class="f">Phần I / câu</label><input type="number" step="0.05" min="0" data-cfg="pts1" value="${cfg.pts1}"></div>
@@ -1428,7 +1473,7 @@
     const code = codes[keyIdx], k = b.keys[code];
     h += `<div id="keyNotices">${keyNotices(b)}</div>`;
     h += `<div class="card"><h2>Đáp án từng đề</h2><div class="made-tabs">${codes.map((c, i) => `<button class="${i === keyIdx ? 'on' : ''}" data-act="keytab" data-i="${i}">Đề ${esc(c)}</button>`).join('')}</div>
-      <div class="row"><div style="flex:1"><label class="f">Mã đề (1–3 chữ số)</label><input type="text" inputmode="numeric" maxlength="3" data-kcode value="${esc(code)}"></div>
+      <div class="row"><div style="flex:1"><label class="f">Mã đề (1–${isBgd(b) ? 4 : 3} chữ số)</label><input type="text" inputmode="numeric" maxlength="4" data-kcode value="${esc(code)}"></div>
       <button class="btn sm danger" data-act="delkey" style="margin-top:22px">Xoá đề này</button></div>
       ${N.n1 ? `<h3>Phần I <span class="mute">– chạm để chọn; chọn nhiều ô nếu câu có nhiều đáp án đúng; chọn cả 4 ô = câu lỗi, ai cũng được điểm</span></h3>
       <input type="text" placeholder="Dán nhanh, ví dụ: ABCDDCBAABCD" data-quick="p1" style="margin-bottom:8px">
@@ -1459,8 +1504,9 @@
     const head = rows[hi], data = rows.slice(hi + 1).filter(r => r?.some(v => String(v ?? '').trim()));
     const NB = nums(B()), nb = NB.n1 + NB.n2 + NB.n3;
     // chấp nhận file theo số câu đang đặt, hoặc file đủ 22 dòng (12 + 4 + 6) như mẫu cũ
-    const N = data.length === nb ? NB : data.length === 22 ? NMAX : null;
-    if (!N) throw new Error(`File có ${data.length} dòng câu hỏi, cần ${nb} dòng (${NB.n1} + ${NB.n2} + ${NB.n3})${nb !== 22 ? ' hoặc đủ 22 dòng (12 + 4 + 6)' : ''}`);
+    const NM = nmaxOf(B()), nm = NM.n1 + NM.n2 + NM.n3;
+    const N = data.length === nb ? NB : data.length === nm ? NM : null;
+    if (!N) throw new Error(`File có ${data.length} dòng câu hỏi, cần ${nb} dòng (${NB.n1} + ${NB.n2} + ${NB.n3})${nb !== nm ? ` hoặc đủ ${nm} dòng (${NM.n1} + ${NM.n2} + ${NM.n3})` : ''}`);
     const labels = data.map(r => String(r[0] ?? '').trim().toUpperCase());
     const numberOnly = labels.every((v, i) => v === String(i + 1)) ||
       labels.every((v, i) => v === keyRowLabel(i, N).split('.')[1]);
@@ -1472,7 +1518,7 @@
       const rawCode = String(head[ci] ?? '').trim();
       if (!rawCode && !data.some(r => String(r[ci] ?? '').trim())) continue;
       const code = cleanMade(rawCode);
-      if (!code) throw new Error(`Cột ${ci + 1}: mã đề phải có từ 1 đến 3 chữ số`);
+      if (!code) throw new Error(`Cột ${ci + 1}: mã đề phải có từ 1 đến 4 chữ số`);
       if (numericCodes.has(Number(code))) throw new Error(`Trùng mã đề ${code}`);
       numericCodes.add(Number(code));
       const k = emptyKey();
@@ -1509,7 +1555,8 @@
   }
   function keyTemplate() {
     const b = B(), codes = Object.keys(b.keys).sort();
-    const cs = codes.length ? codes : ['101', '102'];
+    const cs = codes.length ? codes : isBgd(b) ? ['0101', '0102', '0103', '0104'] : ['101', '102'];
+    Object.values(b.keys).forEach(k => padKey(b, k));
     const rows = [['Câu', ...cs]], N = nums(b);
     for (let i = 0; i < N.n1 + N.n2 + N.n3; i++) {
       const lab = keyRowLabel(i, N), [part, q] = keyRowAt(i, N);
@@ -1738,10 +1785,10 @@
     const a = RES.slice().sort((x, y) => (+normSbd(x.sbd) || 1e12) - (+normSbd(y.sbd) || 1e12));
     return `<div class="card"><div class="row" style="align-items:center"><h2 style="margin:0;flex:1">Ảnh phiếu đã chấm (${a.length})</h2><button class="btn sm pri" data-act="zipmarked">⬇ Tải tất cả ảnh đã chấm</button><button class="btn sm" data-act="movepapers">↪ Chuyển phiếu sang đợt khác</button></div>
       <div class="mute">Ảnh phiếu lưu riêng theo từng đợt chấm. Phiếu chấm nhầm đợt thì bấm <b>Chuyển phiếu sang đợt khác</b>.</div>
-      <div class="mute">Xếp theo số báo danh. Vòng <b style="color:#16a34a">xanh</b>: tô đúng · <b style="color:#dc2626">đỏ</b>: tô sai · <b style="color:#16a34a">xanh nét đứt</b>: đáp án đúng mà học sinh không tô. Chạm vào ảnh để xem lớn và sửa.</div>
+      <div class="mute">Xếp theo ${isStt(b) ? 'số thứ tự' : 'số báo danh'}. Vòng <b style="color:#16a34a">xanh</b>: tô đúng · <b style="color:#dc2626">đỏ</b>: tô sai · <b style="color:#16a34a">xanh nét đứt</b>: đáp án đúng mà học sinh không tô. Chạm vào ảnh để xem lớn và sửa.</div>
       <div class="thumbs">${a.map(r => {
         const g = grade(r, b), s = studentOf(b, r.sbd);
-        return `<div class="thumb" data-act="openres" data-id="${r.id}"><canvas data-th="${r.id}"></canvas><div class="tcap"><b>${g.has ? fmt(g.total) + (g.missing.length ? ' · Tạm tính' : '') : '—'}</b> <span>${s ? esc(s.name) : 'SBD ' + esc(r.sbd)}</span><small>SBD ${esc(r.sbd)} · Mã đề ${esc(r.made)}</small></div></div>`;
+        return `<div class="thumb" data-act="openres" data-id="${r.id}"><canvas data-th="${r.id}"></canvas><div class="tcap"><b>${g.has ? fmt(g.total) + (g.missing.length ? ' · Tạm tính' : '') : '—'}</b> <span>${s ? esc(s.name) : idLabel(b) + ' ' + esc(r.sbd)}</span><small>${idLabel(b)} ${esc(r.sbd)} · Mã đề ${esc(r.made)}</small></div></div>`;
       }).join('')}</div></div>`;
   }
   let thumbObs = null;
@@ -1795,8 +1842,8 @@
       <div style="margin-top:6px">${reviewOnly && !pending ? '<div class="mute">Không có phiếu cần xử lý.</div>' : ''}${sortedRes().filter(r => !reviewOnly || needsReview(statuses.get(r.id))).map(r => {
         const g = grade(r, b), s = studentOf(b, r.sbd), group = groups.get(normSbd(r.sbd));
         const status = statuses.get(r.id);
-        return `<div class="res" data-act="openres" data-id="${r.id}"><div class="sc">${g.has && !status ? fmt(g.total) : '—'}</div><div class="who"><b>${s ? esc(s.name) : 'SBD ' + esc(r.sbd)}</b>
-          <span class="mute">SBD ${esc(r.sbd)} · Mã đề ${esc(r.made)}${g.has ? ` · I: ${fmt(g.p1)} · II: ${fmt(g.p2)} · III: ${fmt(g.p3)}` : ''}${r.edited ? ' · đã sửa' : ''}</span>
+        return `<div class="res" data-act="openres" data-id="${r.id}"><div class="sc">${g.has && !status ? fmt(g.total) : '—'}</div><div class="who"><b>${s ? esc(s.name) : idLabel(b) + ' ' + esc(r.sbd)}</b>
+          <span class="mute">${idLabel(b)} ${esc(r.sbd)} · Mã đề ${esc(r.made)}${g.has ? ` · I: ${fmt(g.p1)} · II: ${fmt(g.p2)} · III: ${fmt(g.p3)}` : ''}${r.edited ? ' · đã sửa' : ''}</span>
           ${status ? `<div class="warnl">${esc(status)}${g.missing.length && status === 'Đáp án chưa hoàn tất' ? ' · Tạm tính' : ''}</div>` :
             group?.selected ? '<div class="mute">Phiếu chính thức</div>' : ''}</div><button class="x" data-act="delres" data-id="${r.id}">×</button></div>`;
       }).join('')}</div></div>`;
@@ -1827,7 +1874,7 @@
           `<button type="button" class="btn pri sm" data-act="official-paper" ${selected || !resSig(rec) ? 'disabled' : ''}>
             ${selected ? 'Đã chọn làm phiếu chính thức' : 'Chọn làm phiếu chính thức'}</button>
            ${!resSig(rec) ? '<div class="mute">Kiểm tra và sửa mã đề trước khi chọn.</div>' : ''}` : ''}
-        ${returnToSbd ? '<button type="button" class="btn sm" data-act="back-papers">Xem các phiếu cùng SBD</button>' : ''}</div>
+        ${returnToSbd ? '<button type="button" class="btn sm" data-act="back-papers">Xem các phiếu cùng ' + idLabel(b) + '</button>' : ''}</div>
         <div class="card"><h3 style="margin-top:0">Sửa bài làm <span class="mute">– chạm ô để đổi, điểm tự tính lại</span></h3>
         ${N.n1 ? `<h3>Phần I</h3><div class="qgrid">${rec.p1.slice(0, N.n1).map((v, q) => `<div class="q"><span class="n">${q + 1}</span>${'ABCD'.split('').map(L1 => `<button class="op ${cls1(q, L1)}" data-r1="${q}" data-v="${L1}">${L1}</button>`).join('')}</div>`).join('')}</div>` : ''}
         ${N.n2 ? `<h3>Phần II</h3><div class="p2grid">${rec.p2.slice(0, N.n2).map((row, q) => `<div class="p2box"><b>Câu ${q + 1}</b>${[0, 1, 2, 3].map(i => `<div class="q" style="margin-top:4px"><span class="n">${'abcd'[i]})</span>
@@ -1918,9 +1965,9 @@
     catch (e) { toast('Không xoá được bài: ' + e.message); }
   }
 
-  const scoreHead = b => ['STT', 'Số báo danh', 'Họ và tên', 'Lớp', 'Mã đề', 'Phần I', 'Phần II', 'Phần III', ...(tlOn(b) ? ['Tự luận'] : []), 'Tổng điểm'];
+  const scoreHead = b => ['STT', isStt(b) ? 'STT trong phòng' : 'Số báo danh', 'Họ và tên', 'Lớp', 'Mã đề', 'Phần I', 'Phần II', 'Phần III', ...(tlOn(b) ? ['Tự luận'] : []), 'Tổng điểm'];
   const resHead = b => [...scoreHead(b), 'Điểm tối đa',
-    ...[...Array(12)].map((_, i) => 'I.' + (i + 1)), ...[...Array(4)].map((_, i) => 'II.' + (i + 1)), ...[...Array(6)].map((_, i) => 'III.' + (i + 1)), 'Trạng thái'];
+    ...[...Array(nmaxOf(b).n1)].map((_, i) => 'I.' + (i + 1)), ...[...Array(nmaxOf(b).n2)].map((_, i) => 'II.' + (i + 1)), ...[...Array(nmaxOf(b).n3)].map((_, i) => 'III.' + (i + 1)), 'Trạng thái'];
   function scoreRow(i, sbd, student, paper, g, status, b) {
     const show = paper && !status;
     return [i + 1, sbd, student?.name || '', student?.cls || '', paper?.made || '',
@@ -2188,6 +2235,8 @@
     ['Phieu_TN_12-4-6_co_phach.pdf', 'Mẫu thường 12·4·6 có đầu phách', 'Ô tô nhỏ hơn, còn chỗ trống phía dưới'],
     ['Phieu_TN_12-4-4_tu_luan_2cau_co_phach.pdf', 'Mẫu thường 12·4·4 + tự luận 2 câu', 'Có đầu phách, trang tự luận riêng'],
     ['Phieu_TN_12-4-6_2phieu_A4.pdf', 'Mẫu tiết kiệm: 2 phiếu trên 1 tờ A4', 'Không có đầu phách – dùng cho kiểm tra thường xuyên, cắt đôi tờ giấy'],
+    ['Phieu_TLTN_BGD_40-8-6_ma_de_4_so.pdf', 'Phiếu của Bộ GD&ĐT 40·8·6 (SBD 8 số, mã đề 4 số)', 'Đợt chấm chọn loại phiếu “Phiếu của Bộ GD&ĐT” ở tab Đáp án'],
+    ['Phieu_TN_co_phach_2_mat_40-8-6.pdf', 'Mẫu có phách 2 mặt 40·8·6 (mã đề 4 số)', 'Mặt trước: phách + trắc nghiệm · Mặt sau: tự luận. Mỗi phòng thi một đợt, chọn loại “Phiếu có phách 2 mặt”'],
   ];
   function openSheets() {
     modal('Tải các mẫu phiếu chấm', `<div class="mute" style="margin-bottom:8px">Các mẫu dưới đây đều chấm được bằng app. Tải về rồi in hoặc photo (khổ A4, in 100% – không chọn "vừa trang").</div>` +
@@ -2257,7 +2306,7 @@
         if (!cv.width) { miss++; continue; }
         const blob = await new Promise(ok => cv.toBlob(ok, 'image/jpeg', 0.88));
         const student = studentOf(b, r.sbd), g = grade(r, b);
-        const name = [String(i + 1).padStart(3, '0'), 'SBD ' + (r.sbd || '_'), student?.name, student?.cls,
+        const name = [String(i + 1).padStart(3, '0'), idLabel(b) + ' ' + (r.sbd || '_'), student?.name, student?.cls,
           'Đề ' + (r.made || '_'), !scoreStatus(b, r, groups.get(normSbd(r.sbd))) ? fmt(g.total) + 'đ' : ''].filter(Boolean).map(filePart).join(' - ');
         zip.file(name + '.jpg', blob);
       }
@@ -2296,7 +2345,7 @@
       <span class="mute" id="mvCnt">Đã chọn 0 phiếu</span></div>
       <div style="max-height:50vh;overflow:auto;margin-top:8px">${a.map(r => {
         const st = studentOf(b, r.sbd);
-        return `<label class="toggle" style="display:flex;margin:4px 0"><input type="checkbox" class="mvR" value="${esc(r.id)}"> SBD ${esc(r.sbd)}${st ? ' – ' + esc(st.name) : ''} · Mã đề ${esc(r.made)}</label>`;
+        return `<label class="toggle" style="display:flex;margin:4px 0"><input type="checkbox" class="mvR" value="${esc(r.id)}"> ${idLabel(b)} ${esc(r.sbd)}${st ? ' – ' + esc(st.name) : ''} · Mã đề ${esc(r.made)}</label>`;
       }).join('')}</div>
       <div class="mute" style="margin-top:8px">Bài làm, điểm và ảnh phiếu được chuyển sang đợt đã chọn (không xoá). Đáp án và danh sách thí sinh dùng theo đợt mới.</div>
       <button class="btn pri full" id="mvGo" style="margin-top:10px">↪ Chuyển các phiếu đã chọn</button></div>`, (mb, close) => {
@@ -2344,7 +2393,7 @@
         const img = r.img || (r.imgUrl && await remoteImg(r.imgUrl));
         if (!img) throw new Error(`Không có ảnh phiếu của SBD ${r.sbd || 'chưa xác định'}`);
         const student = studentOf(b, r.sbd), g = grade(r, b);
-        const name = [String(i + 1).padStart(3, '0'), 'SBD ' + (r.sbd || '_'), student?.name, student?.cls,
+        const name = [String(i + 1).padStart(3, '0'), idLabel(b) + ' ' + (r.sbd || '_'), student?.name, student?.cls,
           'Đề ' + (r.made || '_'), !scoreStatus(b, r, groups.get(normSbd(r.sbd))) ? fmt(g.total) + 'đ' : ''].filter(Boolean).map(filePart).join(' - ');
         zip.file(name + '.jpg', await img.arrayBuffer());
       }
@@ -2482,7 +2531,8 @@
       let c = 101;
       while (c <= 999 && keyFor(b, String(c))) c++;
       if (c > 999) return toast('Hãy nhập mã đề còn trống từ 000 đến 100 qua tệp Excel.');
-      b.keys[String(c)] = emptyKey(); save(); keyIdx = Object.keys(b.keys).sort().indexOf(String(c)); render();
+      const code = isBgd(b) ? String(c).padStart(4, '0') : String(c);
+      b.keys[code] = emptyKey(b); save(); keyIdx = Object.keys(b.keys).sort().indexOf(code); render();
     }
     else if (act === 'delkey') { const c = Object.keys(b.keys).sort()[keyIdx]; if (confirm(`Xoá đáp án đề ${c}?`)) { delete b.keys[c]; keyIdx = 0; save(); render(); } }
     else if (act === 'clearkeys') { if (confirm('Xoá tất cả mã đề và đáp án của đợt này?')) { b.keys = {}; keyIdx = 0; save(); render(); } }
@@ -2540,7 +2590,14 @@
       return;
     }
     if (t.id === 'sbdMode') { $('#sbdStartBox').classList.toggle('hidden', t.value !== 'seq'); return; }
-    if (t.dataset.cfg in NMAX) { b.cfg[t.dataset.cfg] = Math.min(NMAX[t.dataset.cfg], Math.max(0, parseInt(t.value, 10) || 0)); save(); render(); return; }
+    if (t.dataset.cfg in NMAX) { b.cfg[t.dataset.cfg] = Math.min(nmaxOf(b)[t.dataset.cfg], Math.max(0, parseInt(t.value, 10) || 0)); save(); render(); return; }
+    if (t.dataset.sheet !== undefined) {
+      if (RES.some(r => r.batchId === b.id)) { toast('Đợt đã có bài chấm – tạo đợt mới để dùng loại phiếu khác'); render(); return; }
+      b.cfg.sheet = t.value;
+      for (const p of ['n1', 'n2', 'n3']) b.cfg[p] = Math.min(nmaxOf(b)[p], nPart(b, p));
+      Object.values(b.keys).forEach(k => padKey(b, k));
+      save(); render(); toast('Đã đổi loại phiếu: ' + SHEET_NAME[sheetOf(b)]); return;
+    }
     if (t.dataset.cfg) {
       const field = t.dataset.cfg;
       const points = Number(t.value);
@@ -2562,7 +2619,7 @@
     }
     if (t.dataset.kcode !== undefined) {
       const codes = Object.keys(b.keys).sort(), old = codes[keyIdx], nw = cleanMade(t.value);
-      if (!nw || nw === old) { if (!nw) toast('Mã đề phải có từ 1 đến 3 chữ số'); t.value = old; return; }
+      if (!nw || nw === old) { if (!nw) toast('Mã đề phải có từ 1 đến 4 chữ số'); t.value = old; return; }
       if (Object.keys(b.keys).some(c => c !== old && Number(c) === Number(nw))) { toast('Mã đề này đã có'); t.value = old; return; }
       b.keys[nw] = b.keys[old]; delete b.keys[old]; keyIdx = Object.keys(b.keys).sort().indexOf(nw); save(); render(); return;
     }

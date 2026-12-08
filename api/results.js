@@ -2,6 +2,12 @@
 import { redis, handler, httpErr, auth, readBody, blobDel, ownsBlob } from './_lib.js';
 
 const textArray = (a, n) => Array.isArray(a) && a.length === n && a.every(v => typeof v === 'string');
+// phiếu in từ app: 12 · 4 · 6; phiếu của Bộ GD&ĐT (lay = 'bgd'): 40 · 8 · 6
+const shapeOk = r => {
+  const [n1, n2, n3] = r.lay === 'bgd' ? [40, 8, 6] : [12, 4, 6];
+  return (r.lay === undefined || r.lay === 'bgd') && textArray(r.p1, n1) && textArray(r.p3, n3) &&
+    Array.isArray(r.p2) && r.p2.length === n2 && r.p2.every(row => textArray(row, 4));
+};
 const okId = s => /^[a-z0-9]{4,40}$/i.test(String(s || ''));
 export default handler(async (req) => {
   const me = await auth(req);
@@ -19,8 +25,7 @@ export default handler(async (req) => {
   if (req.method === 'POST') {
     const r = b.rec;
     if (!r || !okId(r.id) || r.batchId !== b.batch || !Number.isFinite(r.time) ||
-        !textArray(r.p1, 12) || !textArray(r.p3, 6) ||
-        !Array.isArray(r.p2) || r.p2.length !== 4 || !r.p2.every(row => textArray(row, 4)) ||
+        !shapeOk(r) ||
         typeof r.sbd !== 'string' || typeof r.made !== 'string') throw httpErr(400, 'Bài chấm không hợp lệ');
     if (r.imgUrl && !ownsBlob(r.imgUrl, me.uid)) throw httpErr(400, 'Đường dẫn ảnh phiếu không hợp lệ');
     const s = JSON.stringify(r);

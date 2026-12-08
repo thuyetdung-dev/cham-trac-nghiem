@@ -18,6 +18,8 @@ Việc nhận diện phiếu chạy ngay trên điện thoại hoặc máy tính
 | `Phieu_TN_12-4-6_co_phach.pdf` | Phiếu in sẵn **có đầu phách** (2 trang): trang 1 là phách + phần tô trắc nghiệm; trang 2 là phiếu tự luận riêng, có phách riêng (in mặt sau hoặc tờ rời đều được) |
 | `Phieu_TN_12-4-6_co_tu_luan.pdf` | Phiếu in sẵn: 1 phiếu/A4, nửa dưới kẻ dòng cho phần tự luận |
 | `Phieu_TN_12-4-6_2phieu_A4.pdf` | Phiếu in sẵn: 2 phiếu/A4, cắt đôi (chỉ trắc nghiệm) |
+| `Phieu_TLTN_BGD_40-8-6_ma_de_4_so.pdf` | **Phiếu trả lời trắc nghiệm của Bộ GD&ĐT**: 40 · 8 · 6, SBD 8 số, mã đề 4 số |
+| `Phieu_TN_co_phach_2_mat_40-8-6.pdf` | Mẫu **có phách 2 mặt** (bố cục như phiếu Bộ, mã đề 4 số, không có ô SBD); mặt sau là giấy tự luận |
 | `src/`, `build.py` | Mã nguồn để sửa app về sau (không cần đụng tới) |
 
 ## Đưa lên GitHub và Vercel (không cần biết code)
@@ -62,6 +64,13 @@ App cài được như một phần mềm: có biểu tượng **Chấm TN** tr�
    - Nếu cùng SBD có nhiều bài làm khác nhau, mở từng ảnh để đối chiếu và bấm **Chọn làm phiếu chính thức**. Bảng điểm ghi **Cần xác nhận** cho tới khi chọn xong.
    - Xuất bảng điểm Excel hoặc PDF. Các trường hợp cần xử lý có ghi chú trong cột **Trạng thái** và ô điểm chính thức để trống. Ở tab Thí sinh có thể xuất danh sách lớp kèm điểm.
    - **🗂 Tải tất cả ảnh phiếu (ZIP)**: gom ảnh mọi bài của đợt vào một tệp ZIP. Ảnh đặt tên theo dạng `001 - SBD 000012 - Họ tên - Lớp - Đề 101 - 8,5đ.jpg`, kèm sẵn `_bang_diem.xlsx` để lưu hồ sơ.
+
+## Chấm phiếu của Bộ GD&ĐT (40 · 8 · 6)
+
+Ở tab **Đáp án**, mục **Loại phiếu**, chọn trước khi chấm (đợt đã có bài thì không đổi được):
+- **Phiếu của Bộ GD&ĐT**: số báo danh 8 chữ số, mã đề 4 chữ số. SBD trong danh sách (ví dụ 121101) vẫn khớp với số tô 00121101.
+- **Phiếu có phách 2 mặt**: không có ô tô SBD. Mỗi đợt chấm là **một phòng thi (một số phách, 24 bài)**. Xếp bài theo số thứ tự rồi chấm lần lượt; app tự đánh **STT 01, 02, 03…** theo thứ tự chấm, bảng điểm xuất theo STT. Chấm sai thứ tự thì mở bài để sửa STT.
+- Chọn **Số câu mỗi phần** theo đề (mặc định 12 · 4 · 6, tối đa 40 · 8 · 6). Mã đề nhập 1–4 chữ số, ví dụ 0101.
 
 ## Lưu ý cho học sinh
 

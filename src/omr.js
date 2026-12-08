@@ -154,7 +154,7 @@
     cand.sort((a, b) => b.a - a.a);
     const top = cand.slice(0, 14);
     let bestAll = null;
-    for (const L of (opts.layout ? [opts.layout] : LAYOUTS)) {
+    for (const L of (opts.layout ? [opts.layout] : opts.layouts || LAYOUTS)) {
     const M = L.markers, ratio0 = (M.tr[0] - M.tl[0]) / (M.bl[1] - M.tl[1]);
     const zone4 = [M.tl, M.tr, M.br, M.bl];
     const wref = L.whiteRef, oc = [L.orient.x + L.orient.s / 2, L.orient.y + L.orient.s / 2];
@@ -380,7 +380,8 @@
       Object.defineProperty(o, 'img', { value: c.img, enumerable: false });
       return o;
     });
-    return { sbd: conv(hwStrip(G, map, hw.sbd, 6, hw.dx, hw.y, hw.h)), made: conv(hwStrip(G, map, hw.made, 3, hw.dx, hw.y, hw.h)) };
+    const st = L.structure || { sbd: 6, made: 3 };
+    return { sbd: conv(hwStrip(G, map, hw.sbd, st.sbd, hw.dx, hw.y, hw.h)), made: conv(hwStrip(G, map, hw.made, st.made, hw.dx, hw.y, hw.h)) };
   }
 
   // ---------- đọc toàn bộ phiếu ----------
@@ -545,11 +546,12 @@
       }
       return s;
     };
-    const sbd = digits('sbd', 6), made = digits('made', 3);
+    const ST = L.structure || { p1: 12, p2: 4, p3: 6, sbd: 6, made: 3 };
+    const sbd = digits('sbd', ST.sbd), made = digits('made', ST.made);
     const p1 = [];
-    for (let q = 0; q < 12; q++) p1.push(pick([0, 1, 2, 3].map(j => `p1_${q}_${j}`), x => `Câu I.${q + 1}: gạch bỏ ${x.map(j => 'ABCD'[j]).join(', ')}`).map(j => 'ABCD'[j]).join(''));
+    for (let q = 0; q < ST.p1; q++) p1.push(pick([0, 1, 2, 3].map(j => `p1_${q}_${j}`), x => `Câu I.${q + 1}: gạch bỏ ${x.map(j => 'ABCD'[j]).join(', ')}`).map(j => 'ABCD'[j]).join(''));
     const p2 = [];
-    for (let q = 0; q < 4; q++) {
+    for (let q = 0; q < ST.p2; q++) {
       const row = [];
       for (let i = 0; i < 4; i++) {
         const on = pick([`p2_${q}_${i}_T`, `p2_${q}_${i}_F`], x => `Câu II.${q + 1}${'abcd'[i]}: gạch bỏ ${x.map(j => j ? 'S' : 'Đ').join(', ')}`);
@@ -558,7 +560,7 @@
       p2.push(row);
     }
     const p3 = [];
-    for (let q = 0; q < 6; q++) {
+    for (let q = 0; q < ST.p3; q++) {
       let s = '';
       for (let j = 0; j < 4; j++) {
         const ids = [], syms = [];
