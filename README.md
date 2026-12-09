@@ -77,6 +77,8 @@ App cài được như một phần mềm: có biểu tượng **Chấm TN** tr�
 
 Tab **Kết quả** → mục **Bảng điểm ghi theo**: *Số báo danh*, *Số báo danh + số thứ tự bài*, hoặc *Số thứ tự bài*. Với mọi loại phiếu, họ tên và lớp lấy theo **số báo danh tô trên phiếu** khớp với danh sách ở tab Thí sinh (nếu đã nhập). Đợt đánh STT (mẫu có phách) vẫn đọc SBD học sinh tô nếu phiếu có ô SBD; bài chấm trước bản v51 bấm **Chấm lại từ ảnh đã lưu** để app đọc lại SBD.
 
+Tab **Thí sinh** → **📄 Bảng điểm PDF theo danh sách**: đủ mọi học sinh theo thứ tự danh sách (em chưa chấm vẫn có dòng); trang sau liệt kê các bài **trùng SBD** hoặc **không có trong danh sách** để đối chiếu. Khi hai bài cùng một SBD, app không tự chọn bài nào – mở bài sửa SBD cho đúng.
+
 ## Lưu ý cho học sinh
 
 - Tô kín ô bằng bút chì, hoặc bút mực xanh/đen. **Không tô bằng bút đỏ**, vì app không nhận màu đỏ.

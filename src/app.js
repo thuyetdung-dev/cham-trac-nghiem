@@ -51,6 +51,18 @@
     const sb = r ? realSbd(b, r) : sbdFallback, st = sttOf(b, r, rank);
     return ({ sbd: [sb], both: [sb, st], stt: [st] })[idMode(b)];
   };
+  // nhóm bài theo SBD thật; một SBD có nhiều nhóm = trùng SBD (đợt đánh STT: học sinh tô nhầm SBD của bạn)
+  function groupsByReal(b, groups = paperGroups(b, RES)) {
+    const m = new Map();
+    for (const gr of groups.values()) {
+      const k = normSbd(realSbd(b, gr.paper || gr.records[0]));
+      if (!k) continue;
+      if (!m.has(k)) m.set(k, []);
+      m.get(k).push(gr);
+    }
+    return m;
+  }
+  const dupNote = (b, grs, rank) => 'Trùng SBD: bài ' + grs.map(g => sttOf(b, g.paper || g.records[0], rank) || '?').sort((x, y) => x - y).join(', ');
   // thứ tự dòng khi xuất: theo SBD nếu chỉ xuất SBD, còn lại theo số thứ tự bài
   function sortForExport(b, list) {
     const rank = sttRank(b), num = v => Number(normSbd(v) || Infinity);
@@ -117,7 +129,7 @@
     schedulePush();
     return saved;
   };
-  const APP_BUILD = 'v51';
+  const APP_BUILD = 'v52';
   const B = () => S.batches.find(b => b.id === S.cur);
   // ---- nhắc tải bảng điểm / ảnh phiếu sau mỗi phòng thi (ghi nhận trên từng thiết bị) ----
   const expKey = id => 'tn_exp_' + id, lastKey = id => 'tn_last_' + id;
@@ -1652,7 +1664,8 @@
   }
 
   function stuHTML() {
-    const b = B(), map = paperGroups(b, RES);
+    const b = B(), real = groupsByReal(b), rank = sttRank(b);
+    const map = new Map([...real].map(([k, a]) => [k, a[0]]));
     const done = b.students.filter(s => map.has(normSbd(s.sbd))).length;
     let h = `<div class="card"><h2>Danh sách thí sinh <span class="chip">${b.students.length}</span></h2>
       <div class="okbox" style="margin:6px 0">Không bắt buộc. Không nhập danh sách thì app vẫn chấm và xuất bảng điểm theo <b>số báo danh</b> học sinh đã tô (xếp tăng dần), chỉ thiếu cột họ tên.</div>
@@ -1672,12 +1685,13 @@
       const f = stuFilter.toLowerCase();
       const list = b.students.filter(s => !f || (s.sbd + ' ' + s.name + ' ' + s.cls).toLowerCase().includes(f));
       h += `<div class="card"><div class="row"><span class="chip" style="background:#e8f7ee;color:var(--ok)">Đã chấm ${done}</span><span class="chip" style="background:#fdecec;color:var(--bad)">Chưa chấm ${b.students.length - done}</span><span style="flex:1"></span>
-        <button class="btn sm pri" data-act="exportlist">⬇ Xuất Excel danh sách có điểm</button></div>
+        <button class="btn sm pri" data-act="exportlist">⬇ Xuất Excel danh sách có điểm</button><button class="btn sm pri" data-act="printlist">📄 Bảng điểm PDF theo danh sách</button></div>
         <input type="search" placeholder="Tìm theo tên, lớp, số báo danh" data-filter value="${esc(stuFilter)}" style="margin:10px 0">
         ${tlOn(b) ? `<div class="mute" style="font-size:calc(12.5px * var(--fz));margin-bottom:6px">Ô <b>TL</b>: gõ điểm tự luận (tối đa ${fmt(tlMax(b))}), bấm <b>Enter</b> để sang em tiếp theo. Cột điểm bên phải là điểm cả bài.</div>` : ''}
         <div>${list.map(s => {
-          const group = map.get(normSbd(s.sbd)), r = group?.paper;
-          const status = scoreStatus(b, r, group);
+          const grs = real.get(normSbd(s.sbd)) || [], dup = grs.length > 1;
+          const group = dup ? undefined : grs[0], r = dup ? (grs[0].paper || grs[0].records[0]) : group?.paper;
+          const status = dup ? dupNote(b, grs, rank) : scoreStatus(b, r, group);
           return `<div class="stu"><span class="sbd">${esc(s.sbd)}</span><span class="nm">${esc(s.name)} <span class="mute">${esc(s.cls)}</span>
             ${group?.needsChoice ? `<button class="btn sm" data-act="choosepaper" data-sbd="${esc(s.sbd)}">Cần xác nhận</button>` :
               group?.records.length > 1 ? `<button class="btn sm" data-act="choosepaper" data-sbd="${esc(s.sbd)}">Xem các phiếu</button>` : ''}
@@ -2044,6 +2058,19 @@
     const b = B(); if (!b) return;
     const rows = summaryRows(b, sortForExport(b, RES));
     if (!rows.length) return toast('Đợt này chưa có bài nào');
+    makePdf([scoreSection(b, rows)], 'bang_diem_' + b.name).then(() => { markExported(b.id); render(); });
+  }
+  // Bảng điểm PDF theo thứ tự danh sách học sinh (đủ cả em chưa chấm), kèm trang các bài chưa khớp / trùng SBD
+  function printList() {
+    const b = B(); if (!b) return;
+    if (!b.students.length) return toast('Chưa có danh sách học sinh (tab Thí sinh)');
+    const H = scoreHead(b).length, cut = r => [...r.slice(0, H), r[r.length - 1]];   // bỏ cột "Điểm tối đa"
+    const lr = listRows(b), rows = lr.rows.map(cut), extraRows = lr.extraRows.map(cut);
+    const secs = [scoreSection(b, rows, { sub: 'Theo danh sách lớp – ' + b.students.length + ' học sinh' })];
+    if (extraRows.length) secs.push(scoreSection(b, extraRows, { title: 'BÀI CẦN ĐỐI CHIẾU', sub: 'Bài trùng số báo danh hoặc không có trong danh sách', noStat: true }));
+    makePdf(secs, 'bang_diem_theo_danh_sach_' + b.name).then(() => { markExported(b.id); render(); });
+  }
+  function scoreSection(b, rows, o = {}) {
     const H = scoreHead(b).length, iT = H - 1, iS = H, TL = tlOn(b);
     const ok = rows.filter(r => r[iT] !== '' && r[iT] !== undefined);
     const tot = ok.map(r => +r[iT]), mx = Math.max(0, ...RES.map(r => grade(r, b).max));
@@ -2058,8 +2085,7 @@
     const body = rows.map(r => [...r.slice(0, H).map((x, i) => i === 0 ? String(x) : v(x)), ...(anyStatus ? [v(r[iS])] : [])]);
     const info = `Số bài có điểm: ${ok.length}` + (mx ? ` · Điểm tối đa${TL ? '' : ' phần trắc nghiệm'}: ${fmt(mx)}` : '') +
       (tot.length ? ` · Trung bình: ${fmt(Math.round(avg * 100) / 100)} · Cao nhất: ${fmt(Math.max(...tot))} · Thấp nhất: ${fmt(Math.min(...tot))}` : '');
-    makePdf([{ title: TL ? 'BẢNG ĐIỂM' : 'BẢNG ĐIỂM TRẮC NGHIỆM', subtitle: b.name, info, head, widths, left, bold: head.indexOf('Tổng'), rows: body, sign: true }],
-      'bang_diem_' + b.name).then(() => { markExported(b.id); render(); });
+    return { title: o.title || (TL ? 'BẢNG ĐIỂM' : 'BẢNG ĐIỂM TRẮC NGHIỆM'), subtitle: b.name + (o.sub ? ' · ' + o.sub : ''), info: o.noStat ? `Số bài: ${rows.length}` : info, head, widths, left, bold: head.indexOf('Tổng'), rows: body, sign: !o.noStat };
   }
 
   // ---- Tạo tệp PDF thật (vẽ bằng canvas, ghép thành PDF) – chạy được cả trong app cài trên iPhone ----
@@ -2441,27 +2467,40 @@
     } catch (e) { toast('Không tạo được ZIP: ' + e.message, 5000); }
     finally { zipping = false; }
   }
+  // Bảng điểm theo đúng thứ tự danh sách học sinh (dùng cho Excel và PDF)
+  function listRows(b) {
+    const groups = paperGroups(b, RES), real = groupsByReal(b, groups), rank = sttRank(b), listed = new Set(), rows = [];
+    b.students.forEach((s, i) => {
+      const sbd = normSbd(s.sbd), grs = real.get(sbd) || [];
+      listed.add(sbd);
+      if (grs.length > 1) {   // không tự chọn bài khi trùng SBD
+        const st = dupNote(b, grs, rank);
+        rows.push([...scoreRow(i, idVals(b, null, rank, s.sbd), s, null, null, st, b), st]);
+        return;
+      }
+      const group = grs[0], paper = group?.paper, status = scoreStatus(b, paper, group);
+      rows.push([...scoreRow(i, idVals(b, paper || group?.records[0], rank, s.sbd), s, paper, paper && grade(paper, b), status, b), status]);
+    });
+    // bài không khớp danh sách hoặc trùng SBD: liệt kê riêng để giáo viên đối chiếu
+    const extra = sortForExport(b, RES.filter(r => { const k = normSbd(realSbd(b, r)); return !listed.has(k) || (real.get(k) || []).length > 1; }));
+    const extraRows = extra.map((r, i) => {
+      const k = normSbd(realSbd(b, r)), dup = (real.get(k) || []).length > 1;
+      const st0 = scoreStatus(b, r, groups.get(normSbd(r.sbd)));
+      const note = dup ? 'Trùng SBD' + (st0 ? ' · ' + st0 : '') : st0 || (k ? 'SBD không có trong danh sách' : 'Không đọc được SBD');
+      return [...scoreRow(i, idVals(b, r, rank), studentOf(b, realSbd(b, r)), r, grade(r, b), st0, b), note];
+    });
+    return { rows, extra, extraRows, groups, listed, rank };
+  }
   function exportList() {
     const b = B(); if (!window.XLSX) return toast('Chưa tải được thư viện Excel');
     markExported(b.id);
-    const groups = paperGroups(b, RES), listed = new Set(), rank = sttRank(b);
-    // nhóm bài theo SBD thật (đợt đánh STT: SBD học sinh tô trên phiếu)
-    const byReal = new Map();
-    for (const gr of groups.values()) { const k = normSbd(realSbd(b, gr.paper || gr.records[0])); if (k && !byReal.has(k)) byReal.set(k, gr); }
-    const rows = [[...scoreHead(b), 'Điểm tối đa', 'Trạng thái']];
-    b.students.forEach((s, i) => {
-      const sbd = normSbd(s.sbd), group = byReal.get(sbd), paper = group?.paper;
-      listed.add(sbd);
-      const status = scoreStatus(b, paper, group);
-      const g = paper && grade(paper, b);
-      rows.push([...scoreRow(i, idVals(b, paper || group?.records[0], rank, s.sbd), s, paper, g, status, b), status]);
-    });
+    const { rows: body, extra, groups, listed, rank } = listRows(b);
+    const rows = [[...scoreHead(b), 'Điểm tối đa', 'Trạng thái'], ...body];
     const wb = XLSX.utils.book_new(), ws = XLSX.utils.aoa_to_sheet(rows);
     ws['!cols'] = [{ wch: 5 }, { wch: 11 }, { wch: 26 }, { wch: 7 }, { wch: 7 }, { wch: 7 }, { wch: 7 }, { wch: 8 }, { wch: 10 }, { wch: 10 }, { wch: 32 }];
     XLSX.utils.book_append_sheet(wb, ws, 'Danh sach co diem');
-    const extra = sortForExport(b, RES.filter(r => !listed.has(normSbd(realSbd(b, r)))));
     if (extra.length) XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([resHead(b),
-      ...extra.map((r, i) => resRow(r, b, i, groups.get(normSbd(r.sbd)), rank))]), 'Chua khop danh sach');
+      ...extra.map((r, i) => resRow(r, b, i, groups.get(normSbd(r.sbd)), rank))]), 'Chua khop - trung SBD');
     const reviews = RES.filter(r => {
       const group = groups.get(normSbd(r.sbd));
       return group && listed.has(normSbd(realSbd(b, r))) && (group.records.length > 1 || group.needsChoice) && r.id !== group.paper?.id;
@@ -2563,6 +2602,7 @@
     else if (act === 'movepapers') openMovePapers();
     else if (act === 'printscores') printScores();
     else if (act === 'exportlist') exportList();
+    else if (act === 'printlist') printList();
     else if (act === 'keytab') { keyIdx = +t.dataset.i; render(); }
     else if (act === 'addkey') {
       let c = 101;
