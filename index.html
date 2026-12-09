@@ -499,13 +499,19 @@ header.top .userchip{flex:none}
     const rect = (x, y, w, h, extra = '') => o.push(`<rect x="${x}" y="${y}" width="${w}" height="${h}" ${extra}/>`);
     const school = esc(opts.school || 'TRƯỜNG THPT PHAN ĐĂNG LƯU').toUpperCase();
     const dept = esc(opts.dept || 'SỞ GD&ĐT THÀNH PHỐ HỒ CHÍ MINH');
+    // Kỳ kiểm tra / năm học / môn thi do giáo viên nhập khi in; để trống thì in dòng chấm để ghi tay
+    const up = v => String(v || '').trim().toUpperCase();
+    const exam = up(opts.exam), year = String(opts.year || '').trim(), subj = up(opts.subject);
+    const examLine = exam ? esc(/^(KỲ|KIỂM TRA|ĐỀ|THI)/.test(exam) ? exam : 'KỲ KIỂM TRA ' + exam) : 'KỲ KIỂM TRA ' + '.'.repeat(30);
+    const yearLine = 'NĂM HỌC ' + (year ? esc(year.replace(/\s*[-–]\s*/, ' – ')) : '20....... – 20.......');
+    const subjFs = (max, w) => Math.min(max, w / Math.max(1, subj.length * 0.62));
     if (opts.nosbd) {
       // đầu phách dạng bảng (theo mẫu Hội đồng thi): mọi thông tin nhận dạng thí sinh chỉ nằm ở phần này
       const X0 = ox, X1 = 191, ln = (x1, y1, x2, y2, w = 0.3) => o.push(`<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="#000" stroke-width="${w}"/>`);
       T(X0 + 30, 6.2, 2.6, dept, 'text-anchor="middle"');
       T(X0 + 30, 10.1, 2.8, school, 'text-anchor="middle" font-weight="700"');
-      T(136, 6.4, 3.1, 'KỲ KIỂM TRA ' + '.'.repeat(30), 'text-anchor="middle" font-weight="700"');
-      T(136, 10.3, 2.8, 'NĂM HỌC 20....... – 20.......', 'text-anchor="middle" font-weight="700"');
+      T(136, 6.4, Math.min(3.1, 105 / Math.max(1, examLine.length * 0.6)), examLine, 'text-anchor="middle" font-weight="700"');
+      T(136, 10.3, 2.8, yearLine, 'text-anchor="middle" font-weight="700"');
       const Y0 = 13, Y1 = 36, Y2 = 63, XM = 128;   // hàng ô cao 27 mm cho giám thị ký, ghi số phách
       rect(X0, Y0, X1 - X0, Y2 - Y0, 'fill="none" stroke="#000" stroke-width="0.45"');
       ln(X0, Y1, X1, Y1, 0.45); ln(XM, Y0, XM, Y1);
@@ -520,7 +526,8 @@ header.top .userchip{flex:none}
       const cx = [X0, 31, 57, 98, 139, 174, X1];   // Số phách 139–174, STT 174–191: thẳng cột với ô ở phần làm bài   // Số phách 150–174, STT 174–191: thẳng cột với ô ở phần làm bài
       for (let i = 1; i < cx.length - 1; i++) ln(cx[i], Y1, cx[i], Y2);
       T(X0 + 1.6, 47, 2.6, 'MÔN THI:');
-      T(X0 + 1.6, 53.5, 3.8, esc(opts.subject || 'TOÁN'), 'font-weight="700"');
+      if (subj) T((X0 + 31) / 2, 54, subjFs(3.8, 31 - X0 - 2), esc(subj), 'text-anchor="middle" font-weight="700"');
+      else T(X0 + 1.6, 55, 2.6, '.'.repeat(14));
       const hd = (i, t, sub) => { T((cx[i] + cx[i + 1]) / 2, Y1 + 3.6, 2.4, t, 'text-anchor="middle" font-weight="700"'); if (sub) T((cx[i] + cx[i + 1]) / 2, Y1 + 6.2, 1.8, sub, 'text-anchor="middle" fill="#555"'); };
       hd(1, 'Mã đề thi'); hd(2, 'Giám thị 1', '(ký, ghi rõ họ tên)'); hd(3, 'Giám thị 2', '(ký, ghi rõ họ tên)'); hd(4, 'SỐ PHÁCH', '(Hội đồng ghi)'); hd(5, 'STT');
       for (let c = 0; c < 4; c++) rect(cx[1] + 3.8 + c * 4.6, 46, 4.6, 6.5, 'fill="none" stroke="#000" stroke-width="0.3"');
@@ -534,12 +541,12 @@ header.top .userchip{flex:none}
     T(L0 + 32, 10.5, 2.7, dept, 'text-anchor="middle"');
     T(L0 + 32, 14.6, 2.9, school, 'text-anchor="middle" font-weight="700"');
     o.push(`<line x1="${L0 + 20}" y1="16" x2="${L0 + 44}" y2="16" stroke="#000" stroke-width="0.25"/>`);
-    T(98, 10.5, 3.1, 'KỲ KIỂM TRA ' + '.'.repeat(30), 'text-anchor="middle" font-weight="700"');
-    T(98, 14.6, 2.8, 'NĂM HỌC 20....... – 20.......', 'text-anchor="middle" font-weight="700"');
+    T(98, 10.5, Math.min(3.1, 62 / Math.max(1, examLine.length * 0.6)), examLine, 'text-anchor="middle" font-weight="700"');
+    T(98, 14.6, 2.8, yearLine, 'text-anchor="middle" font-weight="700"');
     const f = 2.75, fy = [22.5, 28.5, 34.5, 40.5, 46.5, 52.5];
     T(L0, fy[0], f, 'Họ và tên thí sinh: ' + '.'.repeat(70));
     T(L0, fy[1], f, 'Ngày sinh: ......../......../...............      Lớp: ' + '.'.repeat(26));
-    if (opts.d4) { T(L0, fy[2], f, 'Môn: '); T(L0 + 7, fy[2], 3.1, esc(opts.subject || 'TOÁN'), 'font-weight="700"'); T(L0 + 50, fy[2], f, 'Phòng thi: ' + '.'.repeat(16)); }
+    if (subj) { T(L0, fy[2], f, 'Môn: '); T(L0 + 7, fy[2], subjFs(3.1, 41), esc(subj), 'font-weight="700"'); T(L0 + 50, fy[2], f, 'Phòng thi: ' + '.'.repeat(16)); }
     else T(L0, fy[2], f, 'Môn: ' + '.'.repeat(42) + '   Phòng thi: ' + '.'.repeat(16));
     T(L0, fy[3], f, 'Số báo danh: ' + '.'.repeat(30) + '   Mã đề: ' + '.'.repeat(16));
     T(L0, fy[4], f, 'Chữ ký thí sinh: ' + '.'.repeat(58));
@@ -1724,7 +1731,7 @@ header.top .userchip{flex:none}
     schedulePush();
     return saved;
   };
-  const APP_BUILD = 'v56';
+  const APP_BUILD = 'v57';
   const B = () => S.batches.find(b => b.id === S.cur);
   // ---- nhắc tải bảng điểm / ảnh phiếu sau mỗi phòng thi (ghi nhận trên từng thiết bị) ----
   const expKey = id => 'tn_exp_' + id, lastKey = id => 'tn_last_' + id;
@@ -2233,7 +2240,7 @@ header.top .userchip{flex:none}
     return path.reduce((value, field) => prop(value, field), obj);
   }
   function conflictTitle(path) {
-    if (path[0] === 'set') return 'Cài đặt — ' + ({ thr: 'độ nhạy', school: 'tên trường', autoNext: 'chấm liên tiếp', sound: 'âm báo' }[path[1]] || path[1]);
+    if (path[0] === 'set') return 'Cài đặt — ' + ({ thr: 'độ nhạy', school: 'tên trường', prExam: 'kỳ kiểm tra in trên phiếu', prYear: 'năm học in trên phiếu', prSubj: 'môn thi in trên phiếu', autoNext: 'chấm liên tiếp', sound: 'âm báo' }[path[1]] || path[1]);
     const [, id, kind, key] = path;
     const label = { keys: 'Đáp án mã ' + key, students: 'Thí sinh SBD ' + key,
       cfg: ({ pts1: 'Điểm Phần I', pts2: 'Điểm Phần II', pts3: 'Điểm Phần III', p2mode: 'Cách tính Phần II', tlMax: 'Điểm tối đa tự luận', n1: 'Số câu Phần I', n2: 'Số câu Phần II', n3: 'Số câu Phần III', dp: 'Làm tròn tổng điểm' })[key],
@@ -4177,9 +4184,16 @@ header.top .userchip{flex:none}
   }
 
   // ---------------- in phiếu ----------------
+  const schoolYear = () => { const d = new Date(), y = d.getFullYear() - (d.getMonth() < 7 ? 1 : 0); return `${y} – ${y + 1}`; };
   function openPrint() {
     modal('In phiếu trả lời', `<div class="card">
       <label class="f">Tên trường in trên phiếu</label><input type="text" id="prSchool" value="${esc(S.set.school)}">
+      <div class="grid2" style="grid-template-columns:2fr 1fr 1fr;margin-top:6px">
+        <div><label class="f">Kỳ kiểm tra</label><input type="text" id="prExam" placeholder="VD: CUỐI HỌC KÌ I" value="${esc(S.set.prExam || '')}"></div>
+        <div><label class="f">Năm học</label><input type="text" id="prYear" placeholder="2026 – 2027" value="${esc(S.set.prYear ?? schoolYear())}"></div>
+        <div><label class="f">Môn thi</label><input type="text" id="prSubj" placeholder="VD: TOÁN" value="${esc(S.set.prSubj ?? 'TOÁN')}"></div>
+      </div>
+      <div class="mute" style="margin-top:2px">Để trống ô nào thì phiếu in dòng chấm để ghi tay ô đó.</div>
       <label class="f">Kiểu trang</label>
       <label class="toggle"><input type="radio" name="prMode" value="phachP" checked> <span><b>Có phách, phần làm bài KHÔNG có SBD</b> – mã đề 4 số, ô tô to, in đậm (A4; mặt sau in lưu ý)</span></label>
       <label class="toggle" style="margin-top:6px"><input type="radio" name="prMode" value="a3"> <span><b>Tờ A3: nửa trái phiếu trắc nghiệm (không SBD) + nửa phải giấy làm Phần IV tự luận</b> – chọn khổ giấy <b>A3, khổ ngang</b> khi in</span></label>
@@ -4195,16 +4209,18 @@ header.top .userchip{flex:none}
       <button class="btn pri full" id="prGo" style="margin-top:10px">🖨 In / Lưu PDF</button>
       <h3>Xem trước</h3><div id="prPrev" style="background:#fff;border:1px solid var(--line);border-radius:10px;overflow:hidden"></div></div>`, (mb) => {
       const pages = (school) => {
+        const info = { exam: mb.querySelector('#prExam').value, year: mb.querySelector('#prYear').value, subject: mb.querySelector('#prSubj').value };
         const mode = mb.querySelector('input[name=prMode]:checked').value; const ph = /^phach/.test(mode) || mode === 'a3', back = ph && mb.querySelector('#prBack').checked; mb.querySelector('#prBack').disabled = !ph;
-        if (mode === 'a3') return [L.a3SVG({ school })].concat(back ? [L.a3BackSVG()] : []);
+        if (mode === 'a3') return [L.a3SVG({ school, ...info })].concat(back ? [L.a3BackSVG()] : []);
         const d4 = mode === 'phachD' || mode === 'phachP', nosbd = mode === 'phachP';
-        return [d4 ? 'phach' : mode].concat(back ? [/4$/.test(mode) ? 'back4' : 'back'] : []).map(m => L.pageSVG(m, { school, d4, nosbd }));
+        return [d4 ? 'phach' : mode].concat(back ? [/4$/.test(mode) ? 'back4' : 'back'] : []).map(m => L.pageSVG(m, { school, d4, nosbd, ...info }));
       };
       const prev = () => { mb.querySelector('#prPrev').innerHTML = pages(mb.querySelector('#prSchool').value).map(s => s.replace(/width="(210|420)mm" height="297mm"/, 'width="100%"')).join('<div style="border-top:2px dashed var(--line)"></div>'); };
       prev();
       mb.addEventListener('input', prev); mb.addEventListener('change', prev);
       mb.querySelector('#prGo').onclick = () => {
-        S.set.school = mb.querySelector('#prSchool').value.trim() || S.set.school; save('set');
+        S.set.school = mb.querySelector('#prSchool').value.trim() || S.set.school;
+        S.set.prExam = mb.querySelector('#prExam').value.trim(); S.set.prYear = mb.querySelector('#prYear').value.trim(); S.set.prSubj = mb.querySelector('#prSubj').value.trim(); save('set');
         $('#printArea').innerHTML = pages(S.set.school).map(s => `<div class="pg${/width="420mm"/.test(s) ? ' a3' : ''}">${s}</div>`).join('');
         setTimeout(() => window.print(), 100);
       };

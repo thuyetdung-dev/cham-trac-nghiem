@@ -141,7 +141,7 @@
     schedulePush();
     return saved;
   };
-  const APP_BUILD = 'v56';
+  const APP_BUILD = 'v57';
   const B = () => S.batches.find(b => b.id === S.cur);
   // ---- nhắc tải bảng điểm / ảnh phiếu sau mỗi phòng thi (ghi nhận trên từng thiết bị) ----
   const expKey = id => 'tn_exp_' + id, lastKey = id => 'tn_last_' + id;
@@ -650,7 +650,7 @@
     return path.reduce((value, field) => prop(value, field), obj);
   }
   function conflictTitle(path) {
-    if (path[0] === 'set') return 'Cài đặt — ' + ({ thr: 'độ nhạy', school: 'tên trường', autoNext: 'chấm liên tiếp', sound: 'âm báo' }[path[1]] || path[1]);
+    if (path[0] === 'set') return 'Cài đặt — ' + ({ thr: 'độ nhạy', school: 'tên trường', prExam: 'kỳ kiểm tra in trên phiếu', prYear: 'năm học in trên phiếu', prSubj: 'môn thi in trên phiếu', autoNext: 'chấm liên tiếp', sound: 'âm báo' }[path[1]] || path[1]);
     const [, id, kind, key] = path;
     const label = { keys: 'Đáp án mã ' + key, students: 'Thí sinh SBD ' + key,
       cfg: ({ pts1: 'Điểm Phần I', pts2: 'Điểm Phần II', pts3: 'Điểm Phần III', p2mode: 'Cách tính Phần II', tlMax: 'Điểm tối đa tự luận', n1: 'Số câu Phần I', n2: 'Số câu Phần II', n3: 'Số câu Phần III', dp: 'Làm tròn tổng điểm' })[key],
@@ -2594,9 +2594,16 @@
   }
 
   // ---------------- in phiếu ----------------
+  const schoolYear = () => { const d = new Date(), y = d.getFullYear() - (d.getMonth() < 7 ? 1 : 0); return `${y} – ${y + 1}`; };
   function openPrint() {
     modal('In phiếu trả lời', `<div class="card">
       <label class="f">Tên trường in trên phiếu</label><input type="text" id="prSchool" value="${esc(S.set.school)}">
+      <div class="grid2" style="grid-template-columns:2fr 1fr 1fr;margin-top:6px">
+        <div><label class="f">Kỳ kiểm tra</label><input type="text" id="prExam" placeholder="VD: CUỐI HỌC KÌ I" value="${esc(S.set.prExam || '')}"></div>
+        <div><label class="f">Năm học</label><input type="text" id="prYear" placeholder="2026 – 2027" value="${esc(S.set.prYear ?? schoolYear())}"></div>
+        <div><label class="f">Môn thi</label><input type="text" id="prSubj" placeholder="VD: TOÁN" value="${esc(S.set.prSubj ?? 'TOÁN')}"></div>
+      </div>
+      <div class="mute" style="margin-top:2px">Để trống ô nào thì phiếu in dòng chấm để ghi tay ô đó.</div>
       <label class="f">Kiểu trang</label>
       <label class="toggle"><input type="radio" name="prMode" value="phachP" checked> <span><b>Có phách, phần làm bài KHÔNG có SBD</b> – mã đề 4 số, ô tô to, in đậm (A4; mặt sau in lưu ý)</span></label>
       <label class="toggle" style="margin-top:6px"><input type="radio" name="prMode" value="a3"> <span><b>Tờ A3: nửa trái phiếu trắc nghiệm (không SBD) + nửa phải giấy làm Phần IV tự luận</b> – chọn khổ giấy <b>A3, khổ ngang</b> khi in</span></label>
@@ -2612,16 +2619,18 @@
       <button class="btn pri full" id="prGo" style="margin-top:10px">🖨 In / Lưu PDF</button>
       <h3>Xem trước</h3><div id="prPrev" style="background:#fff;border:1px solid var(--line);border-radius:10px;overflow:hidden"></div></div>`, (mb) => {
       const pages = (school) => {
+        const info = { exam: mb.querySelector('#prExam').value, year: mb.querySelector('#prYear').value, subject: mb.querySelector('#prSubj').value };
         const mode = mb.querySelector('input[name=prMode]:checked').value; const ph = /^phach/.test(mode) || mode === 'a3', back = ph && mb.querySelector('#prBack').checked; mb.querySelector('#prBack').disabled = !ph;
-        if (mode === 'a3') return [L.a3SVG({ school })].concat(back ? [L.a3BackSVG()] : []);
+        if (mode === 'a3') return [L.a3SVG({ school, ...info })].concat(back ? [L.a3BackSVG()] : []);
         const d4 = mode === 'phachD' || mode === 'phachP', nosbd = mode === 'phachP';
-        return [d4 ? 'phach' : mode].concat(back ? [/4$/.test(mode) ? 'back4' : 'back'] : []).map(m => L.pageSVG(m, { school, d4, nosbd }));
+        return [d4 ? 'phach' : mode].concat(back ? [/4$/.test(mode) ? 'back4' : 'back'] : []).map(m => L.pageSVG(m, { school, d4, nosbd, ...info }));
       };
       const prev = () => { mb.querySelector('#prPrev').innerHTML = pages(mb.querySelector('#prSchool').value).map(s => s.replace(/width="(210|420)mm" height="297mm"/, 'width="100%"')).join('<div style="border-top:2px dashed var(--line)"></div>'); };
       prev();
       mb.addEventListener('input', prev); mb.addEventListener('change', prev);
       mb.querySelector('#prGo').onclick = () => {
-        S.set.school = mb.querySelector('#prSchool').value.trim() || S.set.school; save('set');
+        S.set.school = mb.querySelector('#prSchool').value.trim() || S.set.school;
+        S.set.prExam = mb.querySelector('#prExam').value.trim(); S.set.prYear = mb.querySelector('#prYear').value.trim(); S.set.prSubj = mb.querySelector('#prSubj').value.trim(); save('set');
         $('#printArea').innerHTML = pages(S.set.school).map(s => `<div class="pg${/width="420mm"/.test(s) ? ' a3' : ''}">${s}</div>`).join('');
         setTimeout(() => window.print(), 100);
       };

@@ -281,13 +281,19 @@
     const rect = (x, y, w, h, extra = '') => o.push(`<rect x="${x}" y="${y}" width="${w}" height="${h}" ${extra}/>`);
     const school = esc(opts.school || 'TRƯỜNG THPT PHAN ĐĂNG LƯU').toUpperCase();
     const dept = esc(opts.dept || 'SỞ GD&ĐT THÀNH PHỐ HỒ CHÍ MINH');
+    // Kỳ kiểm tra / năm học / môn thi do giáo viên nhập khi in; để trống thì in dòng chấm để ghi tay
+    const up = v => String(v || '').trim().toUpperCase();
+    const exam = up(opts.exam), year = String(opts.year || '').trim(), subj = up(opts.subject);
+    const examLine = exam ? esc(/^(KỲ|KIỂM TRA|ĐỀ|THI)/.test(exam) ? exam : 'KỲ KIỂM TRA ' + exam) : 'KỲ KIỂM TRA ' + '.'.repeat(30);
+    const yearLine = 'NĂM HỌC ' + (year ? esc(year.replace(/\s*[-–]\s*/, ' – ')) : '20....... – 20.......');
+    const subjFs = (max, w) => Math.min(max, w / Math.max(1, subj.length * 0.62));
     if (opts.nosbd) {
       // đầu phách dạng bảng (theo mẫu Hội đồng thi): mọi thông tin nhận dạng thí sinh chỉ nằm ở phần này
       const X0 = ox, X1 = 191, ln = (x1, y1, x2, y2, w = 0.3) => o.push(`<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="#000" stroke-width="${w}"/>`);
       T(X0 + 30, 6.2, 2.6, dept, 'text-anchor="middle"');
       T(X0 + 30, 10.1, 2.8, school, 'text-anchor="middle" font-weight="700"');
-      T(136, 6.4, 3.1, 'KỲ KIỂM TRA ' + '.'.repeat(30), 'text-anchor="middle" font-weight="700"');
-      T(136, 10.3, 2.8, 'NĂM HỌC 20....... – 20.......', 'text-anchor="middle" font-weight="700"');
+      T(136, 6.4, Math.min(3.1, 105 / Math.max(1, examLine.length * 0.6)), examLine, 'text-anchor="middle" font-weight="700"');
+      T(136, 10.3, 2.8, yearLine, 'text-anchor="middle" font-weight="700"');
       const Y0 = 13, Y1 = 36, Y2 = 63, XM = 128;   // hàng ô cao 27 mm cho giám thị ký, ghi số phách
       rect(X0, Y0, X1 - X0, Y2 - Y0, 'fill="none" stroke="#000" stroke-width="0.45"');
       ln(X0, Y1, X1, Y1, 0.45); ln(XM, Y0, XM, Y1);
@@ -302,7 +308,8 @@
       const cx = [X0, 31, 57, 98, 139, 174, X1];   // Số phách 139–174, STT 174–191: thẳng cột với ô ở phần làm bài   // Số phách 150–174, STT 174–191: thẳng cột với ô ở phần làm bài
       for (let i = 1; i < cx.length - 1; i++) ln(cx[i], Y1, cx[i], Y2);
       T(X0 + 1.6, 47, 2.6, 'MÔN THI:');
-      T(X0 + 1.6, 53.5, 3.8, esc(opts.subject || 'TOÁN'), 'font-weight="700"');
+      if (subj) T((X0 + 31) / 2, 54, subjFs(3.8, 31 - X0 - 2), esc(subj), 'text-anchor="middle" font-weight="700"');
+      else T(X0 + 1.6, 55, 2.6, '.'.repeat(14));
       const hd = (i, t, sub) => { T((cx[i] + cx[i + 1]) / 2, Y1 + 3.6, 2.4, t, 'text-anchor="middle" font-weight="700"'); if (sub) T((cx[i] + cx[i + 1]) / 2, Y1 + 6.2, 1.8, sub, 'text-anchor="middle" fill="#555"'); };
       hd(1, 'Mã đề thi'); hd(2, 'Giám thị 1', '(ký, ghi rõ họ tên)'); hd(3, 'Giám thị 2', '(ký, ghi rõ họ tên)'); hd(4, 'SỐ PHÁCH', '(Hội đồng ghi)'); hd(5, 'STT');
       for (let c = 0; c < 4; c++) rect(cx[1] + 3.8 + c * 4.6, 46, 4.6, 6.5, 'fill="none" stroke="#000" stroke-width="0.3"');
@@ -316,12 +323,12 @@
     T(L0 + 32, 10.5, 2.7, dept, 'text-anchor="middle"');
     T(L0 + 32, 14.6, 2.9, school, 'text-anchor="middle" font-weight="700"');
     o.push(`<line x1="${L0 + 20}" y1="16" x2="${L0 + 44}" y2="16" stroke="#000" stroke-width="0.25"/>`);
-    T(98, 10.5, 3.1, 'KỲ KIỂM TRA ' + '.'.repeat(30), 'text-anchor="middle" font-weight="700"');
-    T(98, 14.6, 2.8, 'NĂM HỌC 20....... – 20.......', 'text-anchor="middle" font-weight="700"');
+    T(98, 10.5, Math.min(3.1, 62 / Math.max(1, examLine.length * 0.6)), examLine, 'text-anchor="middle" font-weight="700"');
+    T(98, 14.6, 2.8, yearLine, 'text-anchor="middle" font-weight="700"');
     const f = 2.75, fy = [22.5, 28.5, 34.5, 40.5, 46.5, 52.5];
     T(L0, fy[0], f, 'Họ và tên thí sinh: ' + '.'.repeat(70));
     T(L0, fy[1], f, 'Ngày sinh: ......../......../...............      Lớp: ' + '.'.repeat(26));
-    if (opts.d4) { T(L0, fy[2], f, 'Môn: '); T(L0 + 7, fy[2], 3.1, esc(opts.subject || 'TOÁN'), 'font-weight="700"'); T(L0 + 50, fy[2], f, 'Phòng thi: ' + '.'.repeat(16)); }
+    if (subj) { T(L0, fy[2], f, 'Môn: '); T(L0 + 7, fy[2], subjFs(3.1, 41), esc(subj), 'font-weight="700"'); T(L0 + 50, fy[2], f, 'Phòng thi: ' + '.'.repeat(16)); }
     else T(L0, fy[2], f, 'Môn: ' + '.'.repeat(42) + '   Phòng thi: ' + '.'.repeat(16));
     T(L0, fy[3], f, 'Số báo danh: ' + '.'.repeat(30) + '   Mã đề: ' + '.'.repeat(16));
     T(L0, fy[4], f, 'Chữ ký thí sinh: ' + '.'.repeat(58));
