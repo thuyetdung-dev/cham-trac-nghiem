@@ -1333,7 +1333,8 @@ header.top .userchip{flex:none}
   const layOfRec = rec => (rec && L.byName[rec.lay]) || L;
   // bố cục để lưu vết tô: mẫu khổ lớn dùng chung mã ô và thứ tự với mẫu thường nên lưu như mẫu thường
   const layOfRead = r => r.layout === 'bgd' || r.layout === 'std4' ? L.byName[r.layout] : L;
-  const readOpts = b => isBgd(b) ? { layouts: [L.bgd] } : {};
+  // mọi đợt đều nhận đủ các mẫu (phiếu in từ app 3/4 số, khổ lớn, phiếu Bộ); loại phiếu của đợt chỉ quyết định số câu tối đa và cách đánh STT
+  const readOpts = b => ({ layouts: isBgd(b) ? [L.bgd, L, L.big, L.std4] : [L, L.big, L.std4, L.bgd] });
   const idLabel = b => isStt(b) ? 'STT' : 'SBD';
   const idName = b => isStt(b) ? 'Số thứ tự' : 'Số báo danh';
   const BIDXS = new Map();
@@ -1396,7 +1397,7 @@ header.top .userchip{flex:none}
     schedulePush();
     return saved;
   };
-  const APP_BUILD = 'v49';
+  const APP_BUILD = 'v50';
   const B = () => S.batches.find(b => b.id === S.cur);
   // ---- nhắc tải bảng điểm / ảnh phiếu sau mỗi phòng thi (ghi nhận trên từng thiết bị) ----
   const expKey = id => 'tn_exp_' + id, lastKey = id => 'tn_last_' + id;
@@ -1566,7 +1567,7 @@ header.top .userchip{flex:none}
     const img = c.getContext('2d').getImageData(0, 0, c.width, c.height);
     const bb = B(), stt = isStt(bb);
     const r = OMR.readSheet(img, Object.assign({ thr: S.set.thr }, readOpts(bb)));
-    if (!r.ok) return isBgd(bb) ? Object.assign(r, { reason: r.reason + ' (đợt này dùng phiếu của Bộ – kiểm tra đúng loại phiếu ở tab Đáp án)' }) : r;
+    if (!r.ok) return r;
     if (stt) { r.sbd = ''; if (r.hw) r.hw.sbd = r.hw.sbd.map(() => null); }
     const c2 = toCanvas(c, c.width, c.height, 1400), k2 = c2.width / c.width;
     const blob = await new Promise(ok => c2.toBlob(ok, 'image/jpeg', 0.72));
