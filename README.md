@@ -77,7 +77,11 @@ App cài được như một phần mềm: có biểu tượng **Chấm TN** tr�
 
 ## Phiếu có phách KHÔNG có SBD
 
-Phần làm bài chỉ có **Số phách | STT** (thẳng cột với ô ở đầu phách), không có số báo danh để tránh lộ bài. App tự nhận mẫu này (2 ô vuông nhỏ cạnh ô chỉ hướng), tự chuyển đợt sang loại *Phiếu có phách KHÔNG SBD* và **đánh STT theo thứ tự chấm** – mỗi đợt là một phòng thi. Với tờ A3 chỉ cần chụp nửa trái (chụp cả tờ cũng được).
+Phần làm bài chỉ có **Số phách | STT** (thẳng cột với ô ở đầu phách), không có số báo danh để tránh lộ bài. App tự nhận mẫu này (2 ô vuông nhỏ cạnh ô chỉ hướng) và tự chuyển đợt sang loại *Phiếu có phách KHÔNG SBD*. Với tờ A3 chỉ cần chụp nửa trái (chụp cả tờ cũng được).
+
+**Nhận dạng bài (từ v56):** app đọc **Số phách** do hội đồng phách đóng (mực đỏ, đọc riêng kênh màu để thấy rõ dấu đỏ) và **STT** giám khảo viết tay ngay cạnh. Mỗi bài được nhận theo cặp *Số phách + STT* (nhiều phòng có thể trùng STT). Bài nào app đọc chưa chắc sẽ báo *Cần kiểm tra Số phách / STT*: mở bài, xem ảnh cắt ô Số phách | STT, sửa nếu sai rồi bấm **✔ Đúng**; nếu số phách chỉ lệch 1 chữ số so với các bài khác cùng đợt, app gợi ý nút đổi nhanh. Không đọc được STT thì app đánh STT tiếp theo trong cùng số phách. Bảng điểm ghi cột **Số phách, STT**, xếp theo số phách rồi STT. Bài chấm trước v56: bấm *Chấm lại từ ảnh đã lưu* để app đọc lại số phách.
+
+**Phiếu có SBD (mẫu cũ):** bảng điểm Excel/PDF **luôn xếp theo số báo danh**, không theo thứ tự đưa bài vào chấm.
 
 ## Xuất bảng điểm
 

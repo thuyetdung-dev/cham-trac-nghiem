@@ -628,7 +628,9 @@
   const M5 = {};
   for (const k in M3) M5[k] = [M3[k][0], Y5(M3[k][1])];
   const STD4P = { name: 'std4p', ZW, ZH: ZH5, MK, markers: M5, orient: LAYOUT.orient, whiteRef: [3.5, Y5(16)], groups: [], P3_SYM,
-    bubbles: bubbles5.filter(b => !b.id.startsWith('sbd_')), structure: { p1: 12, p2: 4, p3: 6, sbd: 0, made: 4 }, darkAt: [VAR4, VAR5] };
+    bubbles: bubbles5.filter(b => !b.id.startsWith('sbd_')), structure: { p1: 12, p2: 4, p3: 6, sbd: 0, made: 4 }, darkAt: [VAR4, VAR5],
+    // ô Số phách / STT ở phần làm bài (vùng viết, đã chừa nhãn in phía trên và khung)
+    idBoxes: { phach: [129.8, 0.5, 163.2, 12.4], stt: [164.8, 0.5, 180.2, 12.4] } };
   STD4P.byId = Object.fromEntries(STD4P.bubbles.map(b => [b.id, b]));
   LAYOUT.std4p = STD4P;
   LAYOUT.byName = { std: LAYOUT, big: BIG, bgd: BGD, std4: STD4, std4p: LAYOUT.std4p };

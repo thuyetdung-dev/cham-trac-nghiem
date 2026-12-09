@@ -5,7 +5,7 @@
 
   // ---------- tiện ích ảnh ----------
   // Lấy kênh đỏ: nét in màu hồng/đỏ gần như biến mất, nét bút chì / mực xanh / đen vẫn đậm.
-  function grayOf(img, maxSide) {
+  function grayOf(img, maxSide, ch = 0) {   // ch: 0 = kênh đỏ (mực hồng in trên phiếu gần như biến mất), 1 = kênh lục (thấy được mực đỏ)
     const { width: W, height: H, data } = img;
     const k = Math.max(1, Math.ceil(Math.max(W, H) / (maxSide || 1e9)));
     const w = Math.floor(W / k), h = Math.floor(H / k);
@@ -14,7 +14,7 @@
       let s = 0;
       for (let dy = 0; dy < k; dy++) {
         let p = ((y * k + dy) * W + x * k) * 4;
-        for (let dx = 0; dx < k; dx++, p += 4) s += data[p];
+        for (let dx = 0; dx < k; dx++, p += 4) s += data[p + ch];
       }
       g[y * w + x] = s / (k * k);
     }
@@ -344,7 +344,10 @@
         return !((w < 0.45 * S && nearSep(c)) || (hh < 0.45 * S && nearHor(c)));
       });
     }
-    return cells.map(cs => {
+    return cells.map(cs => compImg(cs, dk, W, H, S));
+  }
+  // gom các thành phần liên thông của một chữ số thành ảnh 28×28 (chuẩn MNIST) cho mạng nhận dạng
+  function compImg(cs, dk, W, H, S) {
       if (!cs.length) return null;
       let x0c = W, x1c = 0, y0c = H, y1c = 0, ink = 0;
       for (const c of cs) { x0c = Math.min(x0c, c.x0); x1c = Math.max(x1c, c.x1); y0c = Math.min(y0c, c.y0); y1c = Math.max(y1c, c.y1); ink += c.px.length; }
@@ -372,7 +375,63 @@
         out[Y * 28 + X] = Math.min(1, small[j * tw + i] / Math.max(0.35, mxs));
       }
       return { img: out, ink };
-    });
+  }
+  // Đọc dãy chữ số viết/đóng dấu tự do trong một ô chữ nhật (không kẻ ô từng chữ số): Số phách, STT.
+  // Vùng [x0,y0]–[x1,y1] tính theo toạ độ bố cục (mm), đã chừa nhãn in và khung.
+  function readFree(G, map, x0, y0, x1, y1, net) {
+    const S = 8, W = Math.round((x1 - x0) * S), H = Math.round((y1 - y0) * S);
+    const v = new Float32Array(W * H);
+    for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
+      const pp = map(x0 + (i + 0.5) / S, y0 + (j + 0.5) / S);
+      const xx = Math.min(G.w - 1.001, Math.max(0, pp[0])), yy = Math.min(G.h - 1.001, Math.max(0, pp[1]));
+      const xi = Math.floor(xx), yi = Math.floor(yy), fx = xx - xi, fy = yy - yi, g = G.g, o = yi * G.w + xi;
+      v[j * W + i] = g[o] * (1 - fx) * (1 - fy) + g[o + 1] * fx * (1 - fy) + g[o + G.w] * (1 - fx) * fy + g[o + G.w + 1] * fx * fy;
+    }
+    const sorted = Float32Array.from(v).sort(), paper = Math.max(40, sorted[Math.floor(sorted.length * 0.8)]);
+    const dk = new Float32Array(W * H), bin = new Uint8Array(W * H);
+    for (let i = 0; i < W * H; i++) { dk[i] = Math.max(0, (paper - v[i]) / paper); bin[i] = dk[i] > 0.28 ? 1 : 0; }
+    // bỏ vạch khung sót ở mép vùng (cột/hàng tối gần như liền)
+    for (let i = 0; i < W; i++) { let c = 0; for (let j = 0; j < H; j++) c += bin[j * W + i]; if (c > 0.7 * H) for (let j = 0; j < H; j++) { bin[j * W + i] = 0; dk[j * W + i] = 0; } }
+    for (let j = 0; j < H; j++) { let c = 0; for (let i = 0; i < W; i++) c += bin[j * W + i]; if (c > 0.7 * W) for (let i = 0; i < W; i++) { bin[j * W + i] = 0; dk[j * W + i] = 0; } }
+    const lab = new Int32Array(W * H).fill(-1), comps = [];
+    for (let s0 = 0; s0 < W * H; s0++) {
+      if (!bin[s0] || lab[s0] >= 0) continue;
+      const id = comps.length, st = [s0], px = []; lab[s0] = id;
+      let a0 = W, a1 = 0, b0 = H, b1 = 0, sx = 0;
+      while (st.length) {
+        const q = st.pop(), qx = q % W, qy = (q - qx) / W; px.push(q); sx += qx;
+        if (qx < a0) a0 = qx; if (qx > a1) a1 = qx; if (qy < b0) b0 = qy; if (qy > b1) b1 = qy;
+        for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+          const nx = qx + dx, ny = qy + dy; if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue;
+          const t = ny * W + nx; if (bin[t] && lab[t] < 0) { lab[t] = id; st.push(t); }
+        }
+      }
+      comps.push({ px, cx: sx / px.length, x0: a0, x1: a1, y0: b0, y1: b1 });
+    }
+    // bỏ chấm bẩn, mẩu nét quá nhỏ; nét chạm mép vùng mà dẹt (mẩu khung) cũng bỏ
+    let cs = comps.filter(c => c.px.length >= 0.3 * S * S * 0.5 && Math.max(c.x1 - c.x0, c.y1 - c.y0) + 1 >= 0.8 * S &&
+      !((c.y1 - c.y0 + 1) < 0.5 * S && (c.y0 < 2 || c.y1 > H - 3)) && !((c.x1 - c.x0 + 1) < 0.5 * S && (c.x0 < 2 || c.x1 > W - 3)));
+    if (!cs.length) return { text: '', conf: 0, n: 0 };
+    // chiều cao chữ số chủ đạo; bỏ nét thấp hơn nhiều (dấu chấm, gạch chân)
+    const hs = cs.map(c => c.y1 - c.y0 + 1).sort((a, b) => a - b), hMed = hs[Math.floor(hs.length / 2)];
+    cs = cs.filter(c => c.y1 - c.y0 + 1 >= 0.45 * hMed);
+    // gom các mảnh chồng lên nhau theo chiều ngang thành một chữ số
+    cs.sort((a, b) => a.x0 - b.x0);
+    const groups = [];
+    for (const c of cs) {
+      const g = groups[groups.length - 1];
+      if (g && Math.min(g.x1, c.x1) - Math.max(g.x0, c.x0) > 0.4 * Math.min(g.x1 - g.x0, c.x1 - c.x0)) { g.cs.push(c); g.x0 = Math.min(g.x0, c.x0); g.x1 = Math.max(g.x1, c.x1); }
+      else groups.push({ cs: [c], x0: c.x0, x1: c.x1 });
+    }
+    let text = '', conf = 1;
+    for (const g of groups) {
+      const r = compImg(g.cs, dk, W, H, S);
+      if (!r) continue;
+      if (!net) { text += '?'; conf = 0; continue; }
+      const pr = net.predict(r.img); let k = 0; for (let t = 1; t < 10; t++) if (pr[t] > pr[k]) k = t;
+      text += k; conf = Math.min(conf, pr[k]);
+    }
+    return { text, conf: Math.round(conf * 1000) / 1000, n: text.length };
   }
   function readHandwriting(G, map, L) {
     const hw = L.hw; if (!hw) return null;
@@ -577,11 +636,21 @@
     }
     let hw = null;
     if (opts.hw !== false) { try { hw = readHandwriting(G, map, L); } catch (e) { hw = null; } }
+    // Số phách (hội đồng đóng dấu mực đỏ) và STT viết tay ở phần làm bài – đọc trên kênh lục để thấy mực đỏ
+    let idr = null;
+    if (L.idBoxes && opts.ids !== false) {
+      try {
+        const net = (typeof module !== 'undefined') ? (() => { try { return require('./hwnet.js'); } catch (e) { return null; } })() : root.HWNET;
+        const G2 = grayOf(img, opts.readSide || 2400, 1), sc2 = 1 / G2.k, map2 = (x, y) => { const pp = map0(x, y); return [pp[0] * sc2, pp[1] * sc2]; };
+        idr = {};
+        for (const k in L.idBoxes) { const b = L.idBoxes[k]; idr[k] = readFree(G2, map2, b[0], b[1], b[2], b[3], net); }
+      } catch (e) { idr = null; }
+    }
     const warn = [];
     if (!F.orientOk) warn.push('Không thấy ô chỉ hướng – kiểm tra phiếu có bị ngược không');
     if (F.mids < 2) warn.push('Thiếu ô neo giữa mép – độ chính xác có thể giảm');
     return {
-      ok: true, sbd, made, p1, p2, p3, warn, hw, cancelled,
+      ok: true, sbd, made, p1, p2, p3, warn, hw, cancelled, ids: idr,
       frame: F, marks, layout: L.name || 'std',
     };
   }
