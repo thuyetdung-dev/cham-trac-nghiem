@@ -686,12 +686,8 @@ header.top .userchip{flex:none}
     o.push(`<line x1="210" y1="66.5" x2="420" y2="66.5" stroke="#111" stroke-width="0.55" stroke-dasharray="2.2,1.4"/>`);
     o.push(`<rect x="292" y="64.3" width="46" height="4.4" fill="#fff"/>`);
     T(315, 67.6, 2.5, '✂  ĐƯỜNG RỌC PHÁCH  ✂', 'text-anchor="middle" font-weight="700" fill="#111"');
-    // tiêu đề + ô Số phách / STT (cùng hàng, cùng cỡ với nửa trái)
-    T(312, 85, 4.6, 'PHẦN IV. TỰ LUẬN', 'text-anchor="middle" font-weight="700" letter-spacing="0.3"');
-    o.push(`<rect x="349" y="72" width="52" height="17" fill="none" stroke="#000" stroke-width="0.7"/>`);
-    ln(384, 72, 384, 89, 0.7, '#000');
-    T(366.5, 75.4, 2.5, 'SỐ PHÁCH', 'text-anchor="middle" font-weight="700"');
-    T(392.5, 75.4, 2.5, 'STT', 'text-anchor="middle" font-weight="700"');
+    // tiêu đề (trắc nghiệm và tự luận chung một tờ nên nửa phải không cần ô Số phách / STT riêng)
+    T(315, 85, 4.6, 'PHẦN IV. TỰ LUẬN', 'text-anchor="middle" font-weight="700" letter-spacing="0.3"');
     // bảng điểm tự luận
     const TY = 94, TH = 22;
     o.push(`<rect x="${X0}" y="${TY}" width="${X1 - X0}" height="${TH}" fill="none" stroke="#b0104f" stroke-width="0.55"/>`);
@@ -1625,7 +1621,7 @@ header.top .userchip{flex:none}
     schedulePush();
     return saved;
   };
-  const APP_BUILD = 'v53';
+  const APP_BUILD = 'v54';
   const B = () => S.batches.find(b => b.id === S.cur);
   // ---- nhắc tải bảng điểm / ảnh phiếu sau mỗi phòng thi (ghi nhận trên từng thiết bị) ----
   const expKey = id => 'tn_exp_' + id, lastKey = id => 'tn_last_' + id;
