@@ -1336,6 +1336,29 @@ header.top .userchip{flex:none}
   // mọi đợt đều nhận đủ các mẫu (phiếu in từ app 3/4 số, khổ lớn, phiếu Bộ); loại phiếu của đợt chỉ quyết định số câu tối đa và cách đánh STT
   const readOpts = b => ({ layouts: isBgd(b) ? [L.bgd, L, L.big, L.std4] : [L, L.big, L.std4, L.bgd] });
   const idLabel = b => isStt(b) ? 'STT' : 'SBD';
+  // SBD học sinh tô trên phiếu khi đợt đánh STT (mẫu có phách): phiếu Bộ phải đủ 8 số, phiếu in từ app chỉ cần có số
+  const readSbdOf = r => (r.layout === 'bgd' ? /^[0-9]{8}$/.test(r.sbd) : /[0-9]/.test(r.sbd || '')) ? r.sbd : '';
+  // SBD thật của bài (để tra danh sách học sinh) và số thứ tự bài trong đợt
+  const realSbd = (b, r) => isStt(b) ? (r?.sbdRead || '') : (r?.sbd || '');
+  function sttRank(b) {
+    const m = new Map();
+    RES.filter(r => r.batchId === b.id).sort((x, y) => x.time - y.time).forEach((r, i) => m.set(r.id, String(i + 1).padStart(2, '0')));
+    return m;
+  }
+  const sttOf = (b, r, rank) => !r ? '' : isStt(b) ? (r.sbd || '') : ((rank || sttRank(b)).get(r.id) || '');
+  // cột nhận dạng khi xuất bảng điểm: 'sbd' | 'both' | 'stt'
+  const ID_MODES = { sbd: 'Số báo danh', both: 'Số báo danh + số thứ tự bài', stt: 'Số thứ tự bài' };
+  const idMode = b => ID_MODES[b?.cfg?.idCols] ? b.cfg.idCols : isStt(b) ? (RES.some(r => r.batchId === b.id && r.sbdRead) ? 'both' : 'stt') : 'sbd';
+  const idHead = b => ({ sbd: ['Số báo danh'], both: ['Số báo danh', 'STT bài'], stt: ['STT bài'] })[idMode(b)];
+  const idVals = (b, r, rank, sbdFallback = '') => {
+    const sb = r ? realSbd(b, r) : sbdFallback, st = sttOf(b, r, rank);
+    return ({ sbd: [sb], both: [sb, st], stt: [st] })[idMode(b)];
+  };
+  // thứ tự dòng khi xuất: theo SBD nếu chỉ xuất SBD, còn lại theo số thứ tự bài
+  function sortForExport(b, list) {
+    const rank = sttRank(b), num = v => Number(normSbd(v) || Infinity);
+    return list.slice().sort(idMode(b) === 'sbd' ? (x, y) => num(realSbd(b, x)) - num(realSbd(b, y)) : (x, y) => num(sttOf(b, x, rank)) - num(sttOf(b, y, rank)));
+  }
   const idName = b => isStt(b) ? 'Số thứ tự' : 'Số báo danh';
   const BIDXS = new Map();
   const bidx = lay => { if (!BIDXS.has(lay)) BIDXS.set(lay, Object.fromEntries(lay.bubbles.map((bb, i) => [bb.id, i]))); return BIDXS.get(lay); };
@@ -1397,7 +1420,7 @@ header.top .userchip{flex:none}
     schedulePush();
     return saved;
   };
-  const APP_BUILD = 'v50';
+  const APP_BUILD = 'v51';
   const B = () => S.batches.find(b => b.id === S.cur);
   // ---- nhắc tải bảng điểm / ảnh phiếu sau mỗi phòng thi (ghi nhận trên từng thiết bị) ----
   const expKey = id => 'tn_exp_' + id, lastKey = id => 'tn_last_' + id;
@@ -1568,6 +1591,7 @@ header.top .userchip{flex:none}
     const bb = B(), stt = isStt(bb);
     const r = OMR.readSheet(img, Object.assign({ thr: S.set.thr }, readOpts(bb)));
     if (!r.ok) return r;
+    const sbdRead = stt ? readSbdOf(r) : '';
     if (stt) { r.sbd = ''; if (r.hw) r.hw.sbd = r.hw.sbd.map(() => null); }
     const c2 = toCanvas(c, c.width, c.height, 1400), k2 = c2.width / c.width;
     const blob = await new Promise(ok => c2.toBlob(ok, 'image/jpeg', 0.72));
@@ -1581,7 +1605,7 @@ header.top .userchip{flex:none}
     const sig = resSig(rec, bb);
     const same = sig && RES.find(x => x.batchId === batchId && resSig(x, bb) === sig);
     if (same) return { ok: true, dup: true, rec: same };
-    if (stt) rec.sbd = nextStt(batchId);
+    if (stt) { rec.sbd = nextStt(batchId); if (sbdRead) rec.sbdRead = sbdRead; }
     rec.synced = false;
     await resPut(rec);
     noteGraded(batchId, rec.time);
@@ -2009,7 +2033,7 @@ header.top .userchip{flex:none}
         c.width = bmp.width; c.height = bmp.height; c.getContext('2d').drawImage(bmp, 0, 0); bmp.close();
         const bb = B(), r = OMR.readSheet(c.getContext('2d').getImageData(0, 0, c.width, c.height), Object.assign({ thr: S.set.thr }, readOpts(bb)));
         if (!r.ok) { fail++; continue; }
-        if (isStt(bb)) { r.sbd = rec.sbd; if (r.hw) r.hw.sbd = r.hw.sbd.map(() => null); }
+        if (isStt(bb)) { const sr = readSbdOf(r); if (sr) rec.sbdRead = sr; else delete rec.sbdRead; r.sbd = rec.sbd; if (r.hw) r.hw.sbd = r.hw.sbd.map(() => null); }
         const lay = layOfRead(r);
         if (lay !== L) rec.lay = lay.name; else delete rec.lay;
         const marks = lay.bubbles.map(b => { const m = r.marks[b.id]; return [Math.round(m.x * 10) / 10, Math.round(m.y * 10) / 10, Math.round(m.r * 10) / 10, m.on ? 1 : 0]; });
@@ -2583,7 +2607,7 @@ header.top .userchip{flex:none}
   // phiếu hoàn toàn không có SBD: không tô ô nào, không viết chữ số nào
   const noSbd = rec => !/[0-9?]/.test(String(rec.sbd || '')) && !(rec.hw && rec.hw.sbd && rec.hw.sbd.some(Boolean));
   function resultCardHTML(rec, compact) {
-    const b = B(), g = grade(rec, b), st = studentOf(b, rec.sbd);
+    const b = B(), g = grade(rec, b), st = studentOf(b, realSbd(b, rec));
     const sc = g.has ? `<div class="score-big">${fmt(g.total)}<small>/${fmt(g.max)}</small></div>` : `<div class="score-big" style="color:var(--mute);font-size:calc(28px * var(--fz))">Chưa có đáp án</div>`;
     let h = `<div class="row" style="align-items:flex-start;gap:14px">${sc}<div style="flex:1;min-width:170px">
       ${g.has ? `${nums(b).n1 ? `<span class="pill">Phần I: ${fmt(g.p1)}</span>` : ''}${nums(b).n2 ? `<span class="pill">Phần II: ${fmt(g.p2)}</span>` : ''}${nums(b).n3 ? `<span class="pill">Phần III: ${fmt(g.p3)}</span>` : ''}${tlOn(b) ? `<span class="pill">Tự luận: ${g.tl != null ? fmt(g.tl) : '—'}</span>` : ''}
@@ -2600,7 +2624,7 @@ header.top .userchip{flex:none}
     else if (!normSbd(rec.sbd)) h += noSbd(rec) ? `<div class="errbox" style="font-size:1.1em"><b>⚠ Phiếu KHÔNG có số báo danh</b> (học sinh không tô, không viết).<br>Để riêng bài này, đối chiếu với phách xem là bài của ai rồi nhập số báo danh vào ô <b>Số báo danh</b> bên dưới.</div>` : `<div class="warnbox">Số báo danh có cột chưa tô hoặc tô 2 ô – kiểm tra lại.</div>`;
     if (!compact && tlOn(b) && normSbd(rec.sbd)) h += `<div style="margin-top:8px"><label class="f">Điểm tự luận (Phần IV, tối đa ${fmt(tlMax(b))})</label><input type="text" inputmode="decimal" class="tlin" data-tl="${esc(rec.sbd)}" value="${tlOf(b, rec.sbd) != null ? fmt(tlOf(b, rec.sbd)) : ''}" placeholder="vd: 0,75" style="max-width:140px"></div>`;
     if (!compact) h += suggestHTML(rec, b);
-    if (!compact) h += `<div class="grid2" style="margin-top:8px"><div><label class="f">${idName(b)}</label><input type="text" inputmode="numeric" data-edit="sbd" value="${esc(rec.sbd)}"></div>
+    if (!compact) h += `<div class="grid2" style="margin-top:8px"><div><label class="f">${idName(b)}</label><input type="text" inputmode="numeric" data-edit="sbd" value="${esc(rec.sbd)}"></div>${isStt(b) ? `<div><label class="f">Số báo danh (tô trên phiếu)</label><input type="text" inputmode="numeric" data-edit="sbdRead" value="${esc(rec.sbdRead || '')}"></div>` : ''}
       <div><label class="f">Mã đề</label><input type="text" inputmode="numeric" data-edit="made" value="${esc(rec.made)}"></div></div>`;
     return h;
   }
@@ -3093,7 +3117,7 @@ header.top .userchip{flex:none}
       <div class="mute">Ảnh phiếu lưu riêng theo từng đợt chấm. Phiếu chấm nhầm đợt thì bấm <b>Chuyển phiếu sang đợt khác</b>.</div>
       <div class="mute">Xếp theo ${isStt(b) ? 'số thứ tự' : 'số báo danh'}. Vòng <b style="color:#16a34a">xanh</b>: tô đúng · <b style="color:#dc2626">đỏ</b>: tô sai · <b style="color:#16a34a">xanh nét đứt</b>: đáp án đúng mà học sinh không tô. Chạm vào ảnh để xem lớn và sửa.</div>
       <div class="thumbs">${a.map(r => {
-        const g = grade(r, b), s = studentOf(b, r.sbd);
+        const g = grade(r, b), s = studentOf(b, realSbd(b, r));
         return `<div class="thumb" data-act="openres" data-id="${r.id}"><canvas data-th="${r.id}"></canvas><div class="tcap"><b>${g.has ? fmt(g.total) + (g.missing.length ? ' · Tạm tính' : '') : '—'}</b> <span>${s ? esc(s.name) : idLabel(b) + ' ' + esc(r.sbd)}</span><small>${idLabel(b)} ${esc(r.sbd)} · Mã đề ${esc(r.made)}</small></div></div>`;
       }).join('')}</div></div>`;
   }
@@ -3142,11 +3166,13 @@ header.top .userchip{flex:none}
     let h = exportReminderHTML(b) + `<div class="card"><h2>Kết quả đã lưu</h2>${st}
       ${toReview ? `<div class="warnbox">Có <b>${toReview}</b> số báo danh cần xác nhận phiếu chính thức.</div>` : ''}
       ${nDup ? `<div class="warnbox" style="margin-top:8px">Có <b>${nDup}</b> bài bị chấm trùng (cùng một phiếu chấm nhiều lần). <button class="btn sm" data-act="dedupres" style="margin-left:6px">Xoá bài trùng</button></div>` : ''}
+      <div class="row" style="margin-top:10px;align-items:center"><span class="mute">Bảng điểm ghi theo:</span><select data-idcols style="width:auto">${Object.entries(ID_MODES).map(([k, t]) => `<option value="${k}" ${idMode(b) === k ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
+      <div class="mute" style="margin-top:4px">Họ tên, lớp lấy theo số báo danh trong danh sách học sinh (tab Thí sinh) nếu đã nhập.${isStt(b) ? ' Đợt đánh STT: app vẫn đọc số báo danh học sinh tô trên phiếu (nếu phiếu có ô SBD).' : ''}</div>
       <div class="row" style="margin-top:10px"><button class="btn sm pri" data-act="exportres">⬇ Tải bảng điểm Excel</button><button class="btn sm pri" data-act="printscores">📄 Tải bảng điểm PDF</button><button class="btn sm" data-act="zipimg">🗂 Tải tất cả ảnh phiếu (ZIP)</button><button class="btn sm" data-act="regrade" title="Đọc lại tất cả ảnh đã lưu bằng bộ đọc mới nhất">🔄 Chấm lại từ ảnh đã lưu</button><button class="btn sm" data-act="xferout" data-id="${b.id}">📤 Chuyển sang máy khác</button><button class="btn sm danger" data-act="clearres">Xoá tất cả</button></div></div>
       <div class="card"><div class="row"><span class="mute">Sắp xếp:</span><select data-sort style="width:auto"><option value="new" ${resSort === 'new' ? 'selected' : ''}>Mới chấm trước</option><option value="sbd" ${resSort === 'sbd' ? 'selected' : ''}>Theo số báo danh</option><option value="score" ${resSort === 'score' ? 'selected' : ''}>Điểm cao trước</option></select>
       <label class="toggle"><input type="checkbox" data-review-only ${reviewOnly ? 'checked' : ''}> Cần xử lý (${pending})</label></div>
       <div style="margin-top:6px">${reviewOnly && !pending ? '<div class="mute">Không có phiếu cần xử lý.</div>' : ''}${sortedRes().filter(r => !reviewOnly || needsReview(statuses.get(r.id))).map(r => {
-        const g = grade(r, b), s = studentOf(b, r.sbd), group = groups.get(normSbd(r.sbd));
+        const g = grade(r, b), s = studentOf(b, realSbd(b, r)), group = groups.get(normSbd(r.sbd));
         const status = statuses.get(r.id);
         return `<div class="res" data-act="openres" data-id="${r.id}"><div class="sc">${g.has && !status ? fmt(g.total) : '—'}</div><div class="who"><b>${s ? esc(s.name) : idLabel(b) + ' ' + esc(r.sbd)}</b>
           <span class="mute">${idLabel(b)} ${esc(r.sbd)} · Mã đề ${esc(r.made)}${g.has ? ` · I: ${fmt(g.p1)} · II: ${fmt(g.p2)} · III: ${fmt(g.p3)}` : ''}${r.edited ? ' · đã sửa' : ''}</span>
@@ -3271,17 +3297,17 @@ header.top .userchip{flex:none}
     catch (e) { toast('Không xoá được bài: ' + e.message); }
   }
 
-  const scoreHead = b => ['STT', isStt(b) ? 'STT trong phòng' : 'Số báo danh', 'Họ và tên', 'Lớp', 'Mã đề', 'Phần I', 'Phần II', 'Phần III', ...(tlOn(b) ? ['Tự luận'] : []), 'Tổng điểm'];
+  const scoreHead = b => ['STT', ...idHead(b), 'Họ và tên', 'Lớp', 'Mã đề', 'Phần I', 'Phần II', 'Phần III', ...(tlOn(b) ? ['Tự luận'] : []), 'Tổng điểm'];
   const resHead = b => [...scoreHead(b), 'Điểm tối đa',
     ...[...Array(nmaxOf(b).n1)].map((_, i) => 'I.' + (i + 1)), ...[...Array(nmaxOf(b).n2)].map((_, i) => 'II.' + (i + 1)), ...[...Array(nmaxOf(b).n3)].map((_, i) => 'III.' + (i + 1)), 'Trạng thái'];
-  function scoreRow(i, sbd, student, paper, g, status, b) {
+  function scoreRow(i, ids, student, paper, g, status, b) {
     const show = paper && !status;
-    return [i + 1, sbd, student?.name || '', student?.cls || '', paper?.made || '',
+    return [i + 1, ...ids, student?.name || '', student?.cls || '', paper?.made || '',
       show ? g.p1 : '', show ? g.p2 : '', show ? g.p3 : '', ...(b && tlOn(b) ? [show && g.tl != null ? g.tl : ''] : []), show ? g.total : '', show ? g.max : ''];
   }
-  function resRow(r, b, i, group) {
-    const g = grade(r, b), s = studentOf(b, r.sbd), status = scoreStatus(b, r, group);
-    return [...scoreRow(i, r.sbd, s, r, g, status, b),
+  function resRow(r, b, i, group, rank) {
+    const g = grade(r, b), s = studentOf(b, realSbd(b, r)), status = scoreStatus(b, r, group);
+    return [...scoreRow(i, idVals(b, r, rank), s, r, g, status, b),
       ...r.p1, ...r.p2.map(x => x.map(v => v || '_').join('')), ...r.p3, status];
   }
   function resultWorkbook(b, papers) {
@@ -3290,27 +3316,28 @@ header.top .userchip{flex:none}
     const ws1 = XLSX.utils.aoa_to_sheet([[...scoreHead(b), 'Trạng thái'], ...summary]);
     ws1['!cols'] = [{ wch: 5 }, { wch: 11 }, { wch: 24 }, { wch: 7 }, { wch: 7 }, { wch: 7 }, { wch: 7 }, { wch: 8 }, { wch: 10 }, { wch: 32 }];
     XLSX.utils.book_append_sheet(wb, ws1, 'Bang diem');
-    const ws = XLSX.utils.aoa_to_sheet([resHead(b), ...papers.map((r, i) => resRow(r, b, i, groups.get(normSbd(r.sbd))))]);
+    const rank = sttRank(b);
+    const ws = XLSX.utils.aoa_to_sheet([resHead(b), ...papers.map((r, i) => resRow(r, b, i, groups.get(normSbd(r.sbd)), rank))]);
     ws['!cols'] = [{ wch: 5 }, { wch: 11 }, { wch: 24 }, { wch: 7 }, { wch: 7 }];
     XLSX.utils.book_append_sheet(wb, ws, 'Chi tiet bai lam');
     return wb;
   }
   // Mỗi số báo danh một dòng (lấy phiếu chính thức), dùng chung cho Excel và PDF
   function summaryRows(b, papers, groups = paperGroups(b, papers)) {
-    const summary = [];
+    const summary = [], rank = sttRank(b);
     for (const group of groups.values()) {
       const paper = group.paper;
-      const reference = paper || group.records[0], student = studentOf(b, reference.sbd);
+      const reference = paper || group.records[0], student = studentOf(b, realSbd(b, reference));
       const status = scoreStatus(b, paper, group);
       const g = paper && grade(paper, b), H = scoreHead(b).length;
       summary.push([
-        ...scoreRow(summary.length, reference.sbd, student, paper, g, status, b).slice(0, H),
+        ...scoreRow(summary.length, idVals(b, reference, rank), student, paper, g, status, b).slice(0, H),
         status,
       ]);
     }
     for (const r of papers.filter(r => !normSbd(r.sbd))) {
       const status = scoreStatus(b, r);
-      summary.push([...scoreRow(summary.length, r.sbd, undefined, r, null, status, b).slice(0, scoreHead(b).length), status]);
+      summary.push([...scoreRow(summary.length, idVals(b, r, rank), studentOf(b, realSbd(b, r)), r, null, status, b).slice(0, scoreHead(b).length), status]);
     }
     return summary;
   }
@@ -3318,7 +3345,7 @@ header.top .userchip{flex:none}
   // ---- Bảng điểm PDF: in ra hoặc chọn “Lưu dưới dạng PDF” ----
   function printScores() {
     const b = B(); if (!b) return;
-    const rows = summaryRows(b, RES.slice().sort(bySbd));
+    const rows = summaryRows(b, sortForExport(b, RES));
     if (!rows.length) return toast('Đợt này chưa có bài nào');
     const H = scoreHead(b).length, iT = H - 1, iS = H, TL = tlOn(b);
     const ok = rows.filter(r => r[iT] !== '' && r[iT] !== undefined);
@@ -3326,10 +3353,12 @@ header.top .userchip{flex:none}
     const avg = tot.length ? tot.reduce((a, c) => a + c, 0) / tot.length : 0;
     const v = x => x === '' || x === undefined || x === null ? '' : typeof x === 'number' ? fmt(x) : String(x);
     const anyStatus = rows.some(r => r[iS]);
-    const head = ['STT', 'SBD', 'Họ và tên', 'Lớp', 'Mã đề', 'Phần I', 'Phần II', 'Phần III', ...(TL ? ['Tự luận'] : []), 'Tổng', ...(anyStatus ? ['Ghi chú'] : [])];
-    const widths = [4.5, 8.5, 22, 6.5, 6.5, 6.5, 6.5, 6.5, ...(TL ? [6.5] : []), 6.5, ...(anyStatus ? [21] : [])];
-    const left = new Set([2, ...(anyStatus ? [head.length - 1] : [])]);
-    const body = rows.map(r => [String(r[0]), v(r[1]), v(r[2]), v(r[3]), v(r[4]), v(r[5]), v(r[6]), v(r[7]), ...(TL ? [v(r[8])] : []), v(r[iT]), ...(anyStatus ? [v(r[iS])] : [])]);
+    const SHORT = { 'Số báo danh': 'SBD', 'STT bài': 'STT bài', 'Tổng điểm': 'Tổng' };
+    const WID = { STT: 4.5, SBD: 8.5, 'STT bài': 6, 'Họ và tên': 22, 'Ghi chú': 21 };
+    const head = [...scoreHead(b).map(h => SHORT[h] || h), ...(anyStatus ? ['Ghi chú'] : [])];
+    const widths = head.map(h => WID[h] || 6.5);
+    const left = new Set([head.indexOf('Họ và tên'), ...(anyStatus ? [head.length - 1] : [])]);
+    const body = rows.map(r => [...r.slice(0, H).map((x, i) => i === 0 ? String(x) : v(x)), ...(anyStatus ? [v(r[iS])] : [])]);
     const info = `Số bài có điểm: ${ok.length}` + (mx ? ` · Điểm tối đa${TL ? '' : ' phần trắc nghiệm'}: ${fmt(mx)}` : '') +
       (tot.length ? ` · Trung bình: ${fmt(Math.round(avg * 100) / 100)} · Cao nhất: ${fmt(Math.max(...tot))} · Thấp nhất: ${fmt(Math.min(...tot))}` : '');
     makePdf([{ title: TL ? 'BẢNG ĐIỂM' : 'BẢNG ĐIỂM TRẮC NGHIỆM', subtitle: b.name, info, head, widths, left, bold: head.indexOf('Tổng'), rows: body, sign: true }],
@@ -3612,7 +3641,7 @@ header.top .userchip{flex:none}
         try { await drawSheet(cv, r, b); } catch (e) { miss++; continue; }
         if (!cv.width) { miss++; continue; }
         const blob = await new Promise(ok => cv.toBlob(ok, 'image/jpeg', 0.88));
-        const student = studentOf(b, r.sbd), g = grade(r, b);
+        const student = studentOf(b, realSbd(b, r)), g = grade(r, b);
         const name = [String(i + 1).padStart(3, '0'), idLabel(b) + ' ' + (r.sbd || '_'), student?.name, student?.cls,
           'Đề ' + (r.made || '_'), !scoreStatus(b, r, groups.get(normSbd(r.sbd))) ? fmt(g.total) + 'đ' : ''].filter(Boolean).map(filePart).join(' - ');
         zip.file(name + '.jpg', blob);
@@ -3651,7 +3680,7 @@ header.top .userchip{flex:none}
       <div class="row" style="margin-top:10px;align-items:center"><label class="toggle"><input type="checkbox" id="mvAll"> Chọn tất cả (${a.length})</label>
       <span class="mute" id="mvCnt">Đã chọn 0 phiếu</span></div>
       <div style="max-height:50vh;overflow:auto;margin-top:8px">${a.map(r => {
-        const st = studentOf(b, r.sbd);
+        const st = studentOf(b, realSbd(b, r));
         return `<label class="toggle" style="display:flex;margin:4px 0"><input type="checkbox" class="mvR" value="${esc(r.id)}"> ${idLabel(b)} ${esc(r.sbd)}${st ? ' – ' + esc(st.name) : ''} · Mã đề ${esc(r.made)}</label>`;
       }).join('')}</div>
       <div class="mute" style="margin-top:8px">Bài làm, điểm và ảnh phiếu được chuyển sang đợt đã chọn (không xoá). Đáp án và danh sách thí sinh dùng theo đợt mới.</div>
@@ -3681,7 +3710,7 @@ header.top .userchip{flex:none}
   function exportRes() {
     if (!window.XLSX) return toast('Chưa tải được thư viện Excel');
     const b = B();
-    download(resultWorkbook(b, RES.slice().sort(bySbd)), `bang_diem_${b.name.replace(/[^\p{L}\p{N}]+/gu, '_')}.xlsx`);
+    download(resultWorkbook(b, sortForExport(b, RES)), `bang_diem_${b.name.replace(/[^\p{L}\p{N}]+/gu, '_')}.xlsx`);
     markExported(b.id); setTimeout(render, 300);
   }
   const filePart = value => String(value ?? '').replace(/[<>:"/\\|?*\u0000-\u001f]/g, '_').trim().slice(0, 60);
@@ -3699,7 +3728,7 @@ header.top .userchip{flex:none}
       for (const [i, r] of a.entries()) {
         const img = r.img || (r.imgUrl && await remoteImg(r.imgUrl));
         if (!img) throw new Error(`Không có ảnh phiếu của SBD ${r.sbd || 'chưa xác định'}`);
-        const student = studentOf(b, r.sbd), g = grade(r, b);
+        const student = studentOf(b, realSbd(b, r)), g = grade(r, b);
         const name = [String(i + 1).padStart(3, '0'), idLabel(b) + ' ' + (r.sbd || '_'), student?.name, student?.cls,
           'Đề ' + (r.made || '_'), !scoreStatus(b, r, groups.get(normSbd(r.sbd))) ? fmt(g.total) + 'đ' : ''].filter(Boolean).map(filePart).join(' - ');
         zip.file(name + '.jpg', await img.arrayBuffer());
@@ -3718,27 +3747,30 @@ header.top .userchip{flex:none}
   function exportList() {
     const b = B(); if (!window.XLSX) return toast('Chưa tải được thư viện Excel');
     markExported(b.id);
-    const groups = paperGroups(b, RES), listed = new Set();
+    const groups = paperGroups(b, RES), listed = new Set(), rank = sttRank(b);
+    // nhóm bài theo SBD thật (đợt đánh STT: SBD học sinh tô trên phiếu)
+    const byReal = new Map();
+    for (const gr of groups.values()) { const k = normSbd(realSbd(b, gr.paper || gr.records[0])); if (k && !byReal.has(k)) byReal.set(k, gr); }
     const rows = [[...scoreHead(b), 'Điểm tối đa', 'Trạng thái']];
     b.students.forEach((s, i) => {
-      const sbd = normSbd(s.sbd), group = groups.get(sbd), paper = group?.paper;
+      const sbd = normSbd(s.sbd), group = byReal.get(sbd), paper = group?.paper;
       listed.add(sbd);
       const status = scoreStatus(b, paper, group);
       const g = paper && grade(paper, b);
-      rows.push([...scoreRow(i, s.sbd, s, paper, g, status, b), status]);
+      rows.push([...scoreRow(i, idVals(b, paper || group?.records[0], rank, s.sbd), s, paper, g, status, b), status]);
     });
     const wb = XLSX.utils.book_new(), ws = XLSX.utils.aoa_to_sheet(rows);
     ws['!cols'] = [{ wch: 5 }, { wch: 11 }, { wch: 26 }, { wch: 7 }, { wch: 7 }, { wch: 7 }, { wch: 7 }, { wch: 8 }, { wch: 10 }, { wch: 10 }, { wch: 32 }];
     XLSX.utils.book_append_sheet(wb, ws, 'Danh sach co diem');
-    const extra = RES.filter(r => !listed.has(normSbd(r.sbd)));
+    const extra = sortForExport(b, RES.filter(r => !listed.has(normSbd(realSbd(b, r)))));
     if (extra.length) XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([resHead(b),
-      ...extra.map((r, i) => resRow(r, b, i, groups.get(normSbd(r.sbd))))]), 'Chua khop danh sach');
+      ...extra.map((r, i) => resRow(r, b, i, groups.get(normSbd(r.sbd)), rank))]), 'Chua khop danh sach');
     const reviews = RES.filter(r => {
       const group = groups.get(normSbd(r.sbd));
-      return group && listed.has(normSbd(r.sbd)) && (group.records.length > 1 || group.needsChoice) && r.id !== group.paper?.id;
+      return group && listed.has(normSbd(realSbd(b, r))) && (group.records.length > 1 || group.needsChoice) && r.id !== group.paper?.id;
     });
     if (reviews.length) XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([resHead(b),
-      ...reviews.map((r, i) => resRow(r, b, i, groups.get(normSbd(r.sbd))))]), 'Phieu doi chieu');
+      ...reviews.map((r, i) => resRow(r, b, i, groups.get(normSbd(r.sbd)), rank))]), 'Phieu doi chieu');
     download(wb, `danh_sach_co_diem_${b.name.replace(/[^\p{L}\p{N}]+/gu, '_')}.xlsx`);
   }
 
@@ -3899,6 +3931,7 @@ header.top .userchip{flex:none}
     }
     if (t.id === 'sbdMode') { $('#sbdStartBox').classList.toggle('hidden', t.value !== 'seq'); return; }
     if (t.dataset.cfg in NMAX) { b.cfg[t.dataset.cfg] = Math.min(nmaxOf(b)[t.dataset.cfg], Math.max(0, parseInt(t.value, 10) || 0)); save(); render(); return; }
+    if (t.dataset.idcols !== undefined) { b.cfg.idCols = t.value; save(); render(); toast('Bảng điểm ghi theo: ' + ID_MODES[t.value]); return; }
     if (t.dataset.sheet !== undefined) {
       if (RES.some(r => r.batchId === b.id)) { toast('Đợt đã có bài chấm – tạo đợt mới để dùng loại phiếu khác'); render(); return; }
       b.cfg.sheet = t.value;
