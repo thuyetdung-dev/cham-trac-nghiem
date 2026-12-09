@@ -129,7 +129,7 @@
     schedulePush();
     return saved;
   };
-  const APP_BUILD = 'v54';
+  const APP_BUILD = 'v55';
   const B = () => S.batches.find(b => b.id === S.cur);
   // ---- nhắc tải bảng điểm / ảnh phiếu sau mỗi phòng thi (ghi nhận trên từng thiết bị) ----
   const expKey = id => 'tn_exp_' + id, lastKey = id => 'tn_last_' + id;
@@ -2529,7 +2529,7 @@
       <label class="toggle" style="margin-top:6px"><input type="radio" name="prMode" value="phachL4"> <span><b>Khổ lớn 12 · 4 · 4 + tự luận 2 câu</b>, có đầu phách</span></label>
       <label class="toggle" style="margin-top:6px"><input type="radio" name="prMode" value="phach"> <span>1 phiếu/A4 có đầu phách (cỡ thường)</span></label>
       <label class="toggle" style="margin-top:6px"><input type="radio" name="prMode" value="phachD"> <span>1 phiếu/A4 có đầu phách (cỡ thường) – <b>mã đề 4 chữ số</b></span></label>
-      <label class="toggle" style="margin-top:6px;margin-left:26px"><input type="checkbox" id="prBack" checked> <span>Kèm trang thứ 2 (mẫu không SBD: trang lưu ý in mặt sau; mẫu khác: trang tự luận có phách riêng)</span></label>
+      <label class="toggle" style="margin-top:6px;margin-left:26px"><input type="checkbox" id="prBack" checked> <span>Kèm trang thứ 2 (mẫu không SBD: trang lưu ý in mặt sau; tờ A3: mặt sau kẻ dòng làm tự luận tiếp, in 2 mặt lật theo <b>cạnh ngắn</b>; mẫu khác: trang tự luận có phách riêng)</span></label>
       <label class="toggle" style="margin-top:6px"><input type="radio" name="prMode" value="phach4"> <span><b>Mẫu 12 · 4 · 4 + tự luận 2 câu</b>, có đầu phách (Phần 1: 3,0đ · Phần 2: 4,0đ · Phần 3: 4 câu 2,0đ · Phần 4: 2 câu 1,0đ)</span></label>
       <label class="toggle" style="margin-top:6px"><input type="radio" name="prMode" value="single"> <span>1 phiếu/A4, không phách, nửa dưới kẻ dòng tự luận</span></label>
       <label class="toggle" style="margin-top:6px"><input type="radio" name="prMode" value="double"> <span>2 phiếu/A4 (cắt đôi) – chỉ trắc nghiệm, tiết kiệm giấy</span></label>
@@ -2537,8 +2537,8 @@
       <button class="btn pri full" id="prGo" style="margin-top:10px">🖨 In / Lưu PDF</button>
       <h3>Xem trước</h3><div id="prPrev" style="background:#fff;border:1px solid var(--line);border-radius:10px;overflow:hidden"></div></div>`, (mb) => {
       const pages = (school) => {
-        const mode = mb.querySelector('input[name=prMode]:checked').value; const ph = /^phach/.test(mode), back = ph && mb.querySelector('#prBack').checked; mb.querySelector('#prBack').disabled = !ph;
-        if (mode === 'a3') return [L.a3SVG({ school })];
+        const mode = mb.querySelector('input[name=prMode]:checked').value; const ph = /^phach/.test(mode) || mode === 'a3', back = ph && mb.querySelector('#prBack').checked; mb.querySelector('#prBack').disabled = !ph;
+        if (mode === 'a3') return [L.a3SVG({ school })].concat(back ? [L.a3BackSVG()] : []);
         const d4 = mode === 'phachD' || mode === 'phachP', nosbd = mode === 'phachP';
         return [d4 ? 'phach' : mode].concat(back ? [/4$/.test(mode) ? 'back4' : 'back'] : []).map(m => L.pageSVG(m, { school, d4, nosbd }));
       };

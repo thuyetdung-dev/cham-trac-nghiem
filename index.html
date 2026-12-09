@@ -701,12 +701,31 @@ header.top .userchip{flex:none}
     T((cx[3] + cx[4]) / 2, TY + 3.6, 2.4, 'Giám khảo 2', 'text-anchor="middle" font-weight="700"');
     T((cx[2] + cx[3]) / 2, TY + 6.4, 1.9, '(ký, ghi rõ họ tên)', 'text-anchor="middle" fill="#111"');
     T((cx[3] + cx[4]) / 2, TY + 6.4, 1.9, '(ký, ghi rõ họ tên)', 'text-anchor="middle" fill="#111"');
-    T(X0, 124, 2.6, 'BÀI LÀM', 'font-weight="700"');
+    T(X0 + 14, 124, 2.6, 'BÀI LÀM', 'font-weight="700"');
     for (let y = 132; y <= 286; y += 7.7) ln(X0, y, X1, y, 0.25, '#666');
+    ln(X0 + 12, 126, X0 + 12, 286, 0.35, '#b0104f');   // đường kẻ dọc làm lề
     // vạch gập giữa hai nửa (rất nhạt, chỉ để gấp đôi)
     o.push(`<line x1="210" y1="70" x2="210" y2="297" stroke="#bbb" stroke-width="0.2" stroke-dasharray="1,3"/>`);
     return `<svg xmlns="http://www.w3.org/2000/svg" width="420mm" height="297mm" viewBox="0 0 420 297" font-family="Arial, 'Times New Roman', sans-serif">` +
       `<rect width="420" height="297" fill="#fff"/>${left}${o.join('')}</svg>`;
+  }
+
+  // Mặt sau tờ A3: hai trang giấy làm tự luận tiếp theo (kẻ dòng + đường kẻ dọc làm lề).
+  // In 2 mặt, khổ ngang, lật theo CẠNH NGẮN để mặt sau cùng chiều mặt trước; dải trên cùng bị rọc cùng phách nên để trống.
+  function a3BackSVG() {
+    const o = [], ln = (x1, y1, x2, y2, w = 0.25, c = '#666') => o.push(`<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${c}" stroke-width="${w}"/>`);
+    const T = (x, y, s, t, extra = '') => o.push(`<text x="${x}" y="${y}" font-size="${s}" ${extra}>${t}</text>`);
+    o.push(`<line x1="0" y1="66.5" x2="420" y2="66.5" stroke="#111" stroke-width="0.55" stroke-dasharray="2.2,1.4"/>`);
+    T(210, 40, 3.2, 'KHÔNG VIẾT VÀO PHẦN NÀY (sẽ được rọc cùng phách)', 'text-anchor="middle" fill="#777" font-style="italic"');
+    T(210, 64, 2.4, '✂  ĐƯỜNG RỌC PHÁCH  ✂', 'text-anchor="middle" font-weight="700" fill="#111"');
+    for (const [x0, x1, title] of [[12, 200, 'PHẦN IV. TỰ LUẬN (tiếp theo)'], [220, 408, 'PHẦN IV. TỰ LUẬN (tiếp theo)']]) {
+      T((x0 + x1) / 2, 79, 3.4, title, 'text-anchor="middle" font-weight="700"');
+      for (let y = 88; y <= 288; y += 7.7) ln(x0, y, x1, y);
+      ln(x0 + 12, 82, x0 + 12, 288, 0.35, '#b0104f');   // đường kẻ dọc làm lề
+    }
+    o.push(`<line x1="210" y1="70" x2="210" y2="297" stroke="#bbb" stroke-width="0.2" stroke-dasharray="1,3"/>`);
+    return `<svg xmlns="http://www.w3.org/2000/svg" width="420mm" height="297mm" viewBox="0 0 420 297" font-family="Arial, 'Times New Roman', sans-serif">` +
+      `<rect width="420" height="297" fill="#fff"/>${o.join('')}</svg>`;
   }
 
   // ================= MẪU KHỔ LỚN (full A4, ô tô to hơn ~35%) =================
@@ -835,6 +854,7 @@ header.top .userchip{flex:none}
   LAYOUT.zoneSVG = zoneSVG;
   LAYOUT.pageSVG = pageSVG;
   LAYOUT.a3SVG = a3SVG;
+  LAYOUT.a3BackSVG = a3BackSVG;
   if (typeof module !== 'undefined') module.exports = LAYOUT; else root.LAYOUT = LAYOUT;
 })(typeof window !== 'undefined' ? window : globalThis);
 
@@ -1621,7 +1641,7 @@ header.top .userchip{flex:none}
     schedulePush();
     return saved;
   };
-  const APP_BUILD = 'v54';
+  const APP_BUILD = 'v55';
   const B = () => S.batches.find(b => b.id === S.cur);
   // ---- nhắc tải bảng điểm / ảnh phiếu sau mỗi phòng thi (ghi nhận trên từng thiết bị) ----
   const expKey = id => 'tn_exp_' + id, lastKey = id => 'tn_last_' + id;
@@ -4021,7 +4041,7 @@ header.top .userchip{flex:none}
       <label class="toggle" style="margin-top:6px"><input type="radio" name="prMode" value="phachL4"> <span><b>Khổ lớn 12 · 4 · 4 + tự luận 2 câu</b>, có đầu phách</span></label>
       <label class="toggle" style="margin-top:6px"><input type="radio" name="prMode" value="phach"> <span>1 phiếu/A4 có đầu phách (cỡ thường)</span></label>
       <label class="toggle" style="margin-top:6px"><input type="radio" name="prMode" value="phachD"> <span>1 phiếu/A4 có đầu phách (cỡ thường) – <b>mã đề 4 chữ số</b></span></label>
-      <label class="toggle" style="margin-top:6px;margin-left:26px"><input type="checkbox" id="prBack" checked> <span>Kèm trang thứ 2 (mẫu không SBD: trang lưu ý in mặt sau; mẫu khác: trang tự luận có phách riêng)</span></label>
+      <label class="toggle" style="margin-top:6px;margin-left:26px"><input type="checkbox" id="prBack" checked> <span>Kèm trang thứ 2 (mẫu không SBD: trang lưu ý in mặt sau; tờ A3: mặt sau kẻ dòng làm tự luận tiếp, in 2 mặt lật theo <b>cạnh ngắn</b>; mẫu khác: trang tự luận có phách riêng)</span></label>
       <label class="toggle" style="margin-top:6px"><input type="radio" name="prMode" value="phach4"> <span><b>Mẫu 12 · 4 · 4 + tự luận 2 câu</b>, có đầu phách (Phần 1: 3,0đ · Phần 2: 4,0đ · Phần 3: 4 câu 2,0đ · Phần 4: 2 câu 1,0đ)</span></label>
       <label class="toggle" style="margin-top:6px"><input type="radio" name="prMode" value="single"> <span>1 phiếu/A4, không phách, nửa dưới kẻ dòng tự luận</span></label>
       <label class="toggle" style="margin-top:6px"><input type="radio" name="prMode" value="double"> <span>2 phiếu/A4 (cắt đôi) – chỉ trắc nghiệm, tiết kiệm giấy</span></label>
@@ -4029,8 +4049,8 @@ header.top .userchip{flex:none}
       <button class="btn pri full" id="prGo" style="margin-top:10px">🖨 In / Lưu PDF</button>
       <h3>Xem trước</h3><div id="prPrev" style="background:#fff;border:1px solid var(--line);border-radius:10px;overflow:hidden"></div></div>`, (mb) => {
       const pages = (school) => {
-        const mode = mb.querySelector('input[name=prMode]:checked').value; const ph = /^phach/.test(mode), back = ph && mb.querySelector('#prBack').checked; mb.querySelector('#prBack').disabled = !ph;
-        if (mode === 'a3') return [L.a3SVG({ school })];
+        const mode = mb.querySelector('input[name=prMode]:checked').value; const ph = /^phach/.test(mode) || mode === 'a3', back = ph && mb.querySelector('#prBack').checked; mb.querySelector('#prBack').disabled = !ph;
+        if (mode === 'a3') return [L.a3SVG({ school })].concat(back ? [L.a3BackSVG()] : []);
         const d4 = mode === 'phachD' || mode === 'phachP', nosbd = mode === 'phachP';
         return [d4 ? 'phach' : mode].concat(back ? [/4$/.test(mode) ? 'back4' : 'back'] : []).map(m => L.pageSVG(m, { school, d4, nosbd }));
       };

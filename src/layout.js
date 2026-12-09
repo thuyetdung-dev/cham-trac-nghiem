@@ -483,12 +483,31 @@
     T((cx[3] + cx[4]) / 2, TY + 3.6, 2.4, 'Giám khảo 2', 'text-anchor="middle" font-weight="700"');
     T((cx[2] + cx[3]) / 2, TY + 6.4, 1.9, '(ký, ghi rõ họ tên)', 'text-anchor="middle" fill="#111"');
     T((cx[3] + cx[4]) / 2, TY + 6.4, 1.9, '(ký, ghi rõ họ tên)', 'text-anchor="middle" fill="#111"');
-    T(X0, 124, 2.6, 'BÀI LÀM', 'font-weight="700"');
+    T(X0 + 14, 124, 2.6, 'BÀI LÀM', 'font-weight="700"');
     for (let y = 132; y <= 286; y += 7.7) ln(X0, y, X1, y, 0.25, '#666');
+    ln(X0 + 12, 126, X0 + 12, 286, 0.35, '#b0104f');   // đường kẻ dọc làm lề
     // vạch gập giữa hai nửa (rất nhạt, chỉ để gấp đôi)
     o.push(`<line x1="210" y1="70" x2="210" y2="297" stroke="#bbb" stroke-width="0.2" stroke-dasharray="1,3"/>`);
     return `<svg xmlns="http://www.w3.org/2000/svg" width="420mm" height="297mm" viewBox="0 0 420 297" font-family="Arial, 'Times New Roman', sans-serif">` +
       `<rect width="420" height="297" fill="#fff"/>${left}${o.join('')}</svg>`;
+  }
+
+  // Mặt sau tờ A3: hai trang giấy làm tự luận tiếp theo (kẻ dòng + đường kẻ dọc làm lề).
+  // In 2 mặt, khổ ngang, lật theo CẠNH NGẮN để mặt sau cùng chiều mặt trước; dải trên cùng bị rọc cùng phách nên để trống.
+  function a3BackSVG() {
+    const o = [], ln = (x1, y1, x2, y2, w = 0.25, c = '#666') => o.push(`<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${c}" stroke-width="${w}"/>`);
+    const T = (x, y, s, t, extra = '') => o.push(`<text x="${x}" y="${y}" font-size="${s}" ${extra}>${t}</text>`);
+    o.push(`<line x1="0" y1="66.5" x2="420" y2="66.5" stroke="#111" stroke-width="0.55" stroke-dasharray="2.2,1.4"/>`);
+    T(210, 40, 3.2, 'KHÔNG VIẾT VÀO PHẦN NÀY (sẽ được rọc cùng phách)', 'text-anchor="middle" fill="#777" font-style="italic"');
+    T(210, 64, 2.4, '✂  ĐƯỜNG RỌC PHÁCH  ✂', 'text-anchor="middle" font-weight="700" fill="#111"');
+    for (const [x0, x1, title] of [[12, 200, 'PHẦN IV. TỰ LUẬN (tiếp theo)'], [220, 408, 'PHẦN IV. TỰ LUẬN (tiếp theo)']]) {
+      T((x0 + x1) / 2, 79, 3.4, title, 'text-anchor="middle" font-weight="700"');
+      for (let y = 88; y <= 288; y += 7.7) ln(x0, y, x1, y);
+      ln(x0 + 12, 82, x0 + 12, 288, 0.35, '#b0104f');   // đường kẻ dọc làm lề
+    }
+    o.push(`<line x1="210" y1="70" x2="210" y2="297" stroke="#bbb" stroke-width="0.2" stroke-dasharray="1,3"/>`);
+    return `<svg xmlns="http://www.w3.org/2000/svg" width="420mm" height="297mm" viewBox="0 0 420 297" font-family="Arial, 'Times New Roman', sans-serif">` +
+      `<rect width="420" height="297" fill="#fff"/>${o.join('')}</svg>`;
   }
 
   // ================= MẪU KHỔ LỚN (full A4, ô tô to hơn ~35%) =================
@@ -617,5 +636,6 @@
   LAYOUT.zoneSVG = zoneSVG;
   LAYOUT.pageSVG = pageSVG;
   LAYOUT.a3SVG = a3SVG;
+  LAYOUT.a3BackSVG = a3BackSVG;
   if (typeof module !== 'undefined') module.exports = LAYOUT; else root.LAYOUT = LAYOUT;
 })(typeof window !== 'undefined' ? window : globalThis);
