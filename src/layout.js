@@ -62,6 +62,7 @@
   // ---- Biến thể mã đề 4 chữ số (cùng ô neo, Phần I–III giữ nguyên; chỉ SBD + mã đề đổi chỗ)
   const D4 = { sx: 8, mx: 37.6, dx: 4.5 };
   const VAR4 = [19, 3.5];                       // tâm ô nhận dạng mẫu 4 chữ số
+  const VAR5 = [26, 3.5];                       // ô nhận dạng thứ hai: mẫu có phách KHÔNG SBD
   LAYOUT.whiteAt = [VAR4];
   const bubbles4 = [];
   for (let c = 0; c < 6; c++) for (let d = 0; d < 10; d++)
@@ -73,8 +74,24 @@
   // Y(y): toạ độ dọc sau khi giãn; ô neo vẫn vuông 7 mm, tâm ô neo hàng trên giữ nguyên.
   const ZH4 = 224, SY4 = (ZH4 - MK - 0) / (ZH - MK), Y4 = y => MK / 2 + (y - MK / 2) * SY4;
   for (const b of bubbles4) { b.y = Math.round(Y4(b.y) * 1000) / 1000; b.r = b.r + 0.12; }
+  // Mẫu có phách KHÔNG SBD (phần làm bài không có số báo danh): đầu phách cao hơn nên phần tô ngắn hơn một chút
+  const ZH5 = 212, SY5 = (ZH5 - MK) / (ZH - MK), Y5 = y => MK / 2 + (y - MK / 2) * SY5;
+  const bubbles5 = bubbles4.map(b => Object.assign({}, b, { y: Math.round(Y5(MK / 2 + (b.y - MK / 2) / SY4) * 1000) / 1000 }));
+  // mẫu không SBD: ô Mã đề và ô Phần III to hơn (dễ tô, không tràn sang ô bên)
+  // mẫu không SBD: mọi ô tô cùng cỡ (r 2,35 mm); Mã đề – Phần I – Phần II dàn đều kín bề ngang, thẳng mép trên/dưới
+  const D5 = { mx: 9.2, dx: 6, r: 2.35 }, P3B = { x0: 9, bw: 29, dx: 5.6, off: 4.2, r: 2.35 };
+  const P1B = { x0: 37.8, colw: 31.2, w: 30, dx: 5.6, off: 6, y0: 23.6, dy: 7.6, top: 12.6, bot: 64.8 };
+  const P2B = { x0: 103, bw: 19.2, w: 18.5, xd: 8.7, xs: 14.6 };
+  for (const b of bubbles5) {
+    const t = b.id.split('_');
+    if (t[0] === 'made') { b.x = D5.mx + D5.dx / 2 + +t[1] * D5.dx; b.r = D5.r; }
+    if (t[0] === 'p1') { const q = +t[1], k = Math.floor(q / 6), i = q % 6; b.x = P1B.x0 + k * P1B.colw + P1B.off + P1B.dx / 2 + +t[2] * P1B.dx; b.y = Math.round(Y5(P1B.y0 + i * P1B.dy) * 1000) / 1000; b.r = 2.35; }
+    if (t[0] === 'p2') { b.x = P2B.x0 + +t[1] * P2B.bw + (t[3] === 'T' ? P2B.xd : P2B.xs); b.r = 2.35; }
+    if (t[0] === 'p3') { b.x = P3B.x0 + +t[1] * P3B.bw + P3B.off + P3B.dx / 2 + +t[2] * P3B.dx; b.r = P3B.r; }
+  }
   const GEO3 = { sx: SBD_X0, mx: MADE_X0, dx: DIG_DX, nm: 3, bubbles };
-  const GEO4 = { sx: D4.sx, mx: D4.mx, dx: D4.dx, nm: 4, bubbles: bubbles4 };
+  const GEO4 = { sx: D4.sx, mx: D4.mx, dx: D4.dx, nm: 4, bubbles: bubbles4, Y: Y4, SY: SY4 };
+  const GEO5 = Object.assign({}, GEO4, { bubbles: bubbles5, Y: Y5, SY: SY5, mx: D5.mx, dx: D5.dx });
   LAYOUT.P3_SYM = P3_SYM;
   LAYOUT.structure = { p1: 12, p2: 4, p3: 6 };
   // ô viết tay số báo danh / mã đề (phía trên cột tô): x đầu, bề rộng ô, y trên, chiều cao
@@ -90,26 +107,52 @@
     const o = [];
     const T = (x, y, s, t, extra = '') => o.push(`<text x="${x}" y="${y}" font-size="${s}" ${extra}>${t}</text>`);
     const rect = (x, y, w, h, extra = '') => o.push(`<rect x="${x}" y="${y}" width="${w}" height="${h}" ${extra}/>`);
-    const M = opts.d4 ? STD4.markers : LAYOUT.markers;
+    const M = opts.nosbd ? STD4P.markers : opts.d4 ? STD4.markers : LAYOUT.markers;
     for (const k in M) rect(M[k][0] - MK / 2, M[k][1] - MK / 2, MK, MK, 'fill="#000"');
     rect(LAYOUT.orient.x, LAYOUT.orient.y, LAYOUT.orient.s, LAYOUT.orient.s, 'fill="#000"');
     // ô nhận dạng mẫu mã đề 4 chữ số (mẫu 3 chữ số để trắng chỗ này)
     if (opts.d4) rect(VAR4[0] - 2, VAR4[1] - 2, 4, 4, 'fill="#000"');
+    if (opts.nosbd) rect(VAR5[0] - 2, VAR5[1] - 2, 4, 4, 'fill="#000"');
     const n0 = o.length;            // từ đây trở đi là phần được giãn dọc (mẫu 4 chữ số)
-    T(opts.d4 ? 92 : ZW / 2 + 3, 5.2, 3.6, `${school} — ${title}`, 'text-anchor="middle" font-weight="700"');
+    if (opts.d4) T(92, 5.6, 4.6, title, 'text-anchor="middle" font-weight="700" letter-spacing="0.3"');
+    else T(ZW / 2 + 3, 5.2, 3.6, `${school} — ${title}`, 'text-anchor="middle" font-weight="700"');
 
     // khung các khối
     const box = (x, y, w, h) => rect(x, y, w, h, `fill="none" stroke="${PINK}" stroke-width="0.3" rx="1"`);
     // SBD + mã đề
     // opts.d4: mẫu mã đề 4 chữ số (cột SBD và mã đề hẹp hơn một chút, dời sang trái)
-    const G = opts.d4 ? GEO4 : GEO3;
-    T(G.sx + 3 * G.dx, 11.2, 2.6, 'Số báo danh', 'text-anchor="middle" font-weight="700"');
+    const G = opts.nosbd ? GEO5 : opts.d4 ? GEO4 : GEO3;
+    if (!opts.nosbd) {
+      T(G.sx + 3 * G.dx, 11.2, 2.6, 'Số báo danh', 'text-anchor="middle" font-weight="700"');
+      for (let c = 0; c < 6; c++) rect(G.sx + c * G.dx, 13.2, G.dx, 5, `fill="none" stroke="${PINK}" stroke-width="0.25"`);
+      box(G.sx - 0.8, 19.6, 6 * G.dx + 1.6, 45.2);
+    }
+    // mẫu không SBD: phần làm bài không có số báo danh (tránh lộ bài); lưu ý in ở mặt sau
     T(G.mx + G.nm * G.dx / 2, 11.2, 2.6, 'Mã đề', 'text-anchor="middle" font-weight="700"');
-    for (let c = 0; c < 6; c++) rect(G.sx + c * G.dx, 13.2, G.dx, 5, `fill="none" stroke="${PINK}" stroke-width="0.25"`);
     for (let c = 0; c < G.nm; c++) rect(G.mx + c * G.dx, 13.2, G.dx, 5, `fill="none" stroke="${PINK}" stroke-width="0.25"`);
-    box(G.sx - 0.8, 19.6, 6 * G.dx + 1.6, 45.2);
     box(G.mx - 0.8, 19.6, G.nm * G.dx + 1.6, 45.2);
 
+    if (opts.nosbd) {
+      // Phần I, II (mẫu không SBD): cùng mép trên 12,6 – mép dưới 64,8 với khối Mã đề và bảng điểm
+      T(P1B.x0, 11.2, 2.9, 'PHẦN I', 'font-weight="700"');
+      T(P1B.x0 + 15, 11.2, 2.2, '(chọn 1 phương án)', 'fill="#555"');
+      for (let k = 0; k < 2; k++) {
+        const xs = P1B.x0 + k * P1B.colw;
+        box(xs - 0.5, P1B.top, P1B.w, P1B.bot - P1B.top);
+        for (let j = 0; j < 4; j++) T(xs + P1B.off + P1B.dx / 2 + j * P1B.dx, 17.4, 2.6, 'ABCD'[j], `text-anchor="middle" font-weight="700" fill="${PINK}"`);
+        for (let i = 0; i < 6; i++) T(xs + 2.9, P1B.y0 + i * P1B.dy + 1.0, 2.9, k * 6 + i + 1, 'text-anchor="middle" font-weight="700"');
+      }
+      T(P2B.x0, 11.2, 2.9, 'PHẦN II', 'font-weight="700"');
+      T(P2B.x0 + 15.5, 11.2, 2.2, '(mỗi ý chọn Đúng hoặc Sai)', 'fill="#555"');
+      for (let q = 0; q < 4; q++) {
+        const bx = P2B.x0 + q * P2B.bw;
+        box(bx, 12.6, P2B.w, 27.4);
+        T(bx + P2B.w / 2, 15.6, 2.5, `Câu ${q + 1}`, 'text-anchor="middle" font-weight="700"');
+        T(bx + P2B.xd, 18.9, 2.3, 'Đ', `text-anchor="middle" font-weight="700" fill="${PINK}"`);
+        T(bx + P2B.xs, 18.9, 2.3, 'S', `text-anchor="middle" font-weight="700" fill="${PINK}"`);
+        for (let i = 0; i < 4; i++) T(bx + 3, P2_Y0 + i * P2_DY + 0.9, 2.6, 'abcd'[i] + ')', 'text-anchor="middle" font-weight="700"');
+      }
+    } else {
     // Phần I
     T(P1_X0, 11.2, 2.9, 'PHẦN I', 'font-weight="700"');
     T(P1_X0 + 17, 11.2, 2.2, '(chọn 1 phương án)', 'fill="#555"');
@@ -130,10 +173,26 @@
       T(bx + 13, 18.9, 2.2, 'S', `text-anchor="middle" font-weight="700" fill="${PINK}"`);
       for (let i = 0; i < 4; i++) T(bx + 2.8, P2_Y0 + i * P2_DY + 0.9, 2.5, 'abcd'[i] + ')', 'text-anchor="middle" font-weight="700"');
     }
+    }
     if (opts.phach) {
       // Có đầu phách: phần chấm KHÔNG ghi tên học sinh; thay bằng ô điểm, giám khảo, số phách
       const line = (x1, y1, x2, y2) => o.push(`<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${PINK}" stroke-width="0.3"/>`);
-      const TX = 112, TY = 41.5, TW = 69, TH = 23, RH = 11;
+      const TX = opts.nosbd ? P2B.x0 : 112, TY = 41.5, TW = opts.nosbd ? 3 * P2B.bw + P2B.w : 69, TH = opts.nosbd ? 23.3 : 23, RH = 11;
+      if (opts.nosbd) {
+        // bảng điểm kiểu Hội đồng thi: Điểm bài thi (bằng số / bằng chữ) – Giám khảo 1, 2 – Số tờ
+        rect(TX, TY, TW, TH, `fill="none" stroke="${PINK}" stroke-width="0.35"`);
+        line(TX, TY + RH, TX + TW, TY + RH);
+        T(TX + TW / 2, TY + 2.6, 2.2, 'ĐIỂM BÀI THI', 'text-anchor="middle" font-weight="700"');
+        line(TX, TY + 3.6, TX + TW, TY + 3.6);
+        line(TX + TW * 0.38, TY + 3.6, TX + TW * 0.38, TY + RH);
+        T(TX + TW * 0.19, TY + 5.6, 1.9, 'Bằng số', 'text-anchor="middle" fill="#555"');
+        T(TX + TW * 0.69, TY + 5.6, 1.9, 'Bằng chữ', 'text-anchor="middle" fill="#555"');
+        line(TX + TW / 2, TY + RH, TX + TW / 2, TY + TH);   // phiếu chỉ 1 tờ: không cần ô Số tờ
+        T(TX + TW / 4, TY + RH + 3, 2.2, 'Giám khảo 1', 'text-anchor="middle" font-weight="700"');
+        T(TX + TW * 3 / 4, TY + RH + 3, 2.2, 'Giám khảo 2', 'text-anchor="middle" font-weight="700"');
+        T(TX + TW / 4, TY + RH + 5.6, 1.8, '(ký, ghi rõ họ tên)', 'text-anchor="middle" fill="#555"');
+        T(TX + TW * 3 / 4, TY + RH + 5.6, 1.8, '(ký, ghi rõ họ tên)', 'text-anchor="middle" fill="#555"');
+      } else {
       rect(TX, TY, TW, TH, `fill="none" stroke="${PINK}" stroke-width="0.35"`);
       line(TX, TY + RH, TX + TW, TY + RH);
       // mẫu 4 chữ số: ô Số phách chuyển lên cạnh tiêu đề, bảng điểm còn 3 cột
@@ -149,6 +208,7 @@
       T(P1_X0, 57.6, 1.95, '• Tô kín ô bằng bút chì, bút xanh/đen; không dùng bút đỏ.', 'fill="#444"');
       T(P1_X0, 60.6, 1.95, '• Không ghi tên, không làm dấu riêng ở bài làm.', 'fill="#444"');
       T(P1_X0, 63.6, 1.95, '• Không viết, gạch vào 6 ô vuông đen.', 'fill="#444"');
+      }
     } else {
       // Thông tin viết tay
       T(P1_X0, 54.2, 2.7, 'Họ và tên: ' + '.'.repeat(96));
@@ -157,15 +217,16 @@
     }
 
     // Phần III
-    T(P3_X0 - 12, 72.2, 2.9, 'PHẦN III', 'font-weight="700"');
-    T(P3_X0 + 4, 72.2, 2.2, '(viết số vào ô trống rồi tô; dấu "−" ở cột đầu, dấu phẩy ở cột 2 hoặc 3)', 'fill="#555"');
+    const PB = opts.nosbd ? { x0: 9, bw: 29, dx: 5.6, off: 4.2, gap: 1.8 } : { x0: P3_X0, bw: P3_BW, dx: P3_DX, off: 3.8, gap: 2.2 };
+    T(opts.nosbd ? 9 : P3_X0 - 12, 72.2, 2.9, 'PHẦN III', 'font-weight="700"');
+    T(opts.nosbd ? 25 : P3_X0 + 4, 72.2, 2.2, '(viết số vào ô trống rồi tô; dấu "−" ở cột đầu, dấu phẩy ở cột 2 hoặc 3)', 'fill="#555"');
     const P3N = opts.p3n || 6;
     for (let q = 0; q < P3N; q++) {
-      const bx = P3_X0 + q * P3_BW;
-      box(bx, 74, P3_BW - 2.2, 61.4);
+      const bx = PB.x0 + q * PB.bw;
+      box(bx, 74, PB.bw - PB.gap, 61.4);
       T(bx + 1.2, 77.3, 2.5, `Câu ${q + 1}`, 'font-weight="700"');
-      for (let j = 0; j < 4; j++) rect(bx + 3.8 + j * P3_DX, 78.6, P3_DX, 4.8, `fill="none" stroke="${PINK}" stroke-width="0.25"`);
-      for (let k = 0; k < 12; k++) T(bx + 1.9, P3_Y0 + k * P3_DY + 0.95, 2.6, P3_SYM[k], 'text-anchor="middle" font-weight="700"');
+      for (let j = 0; j < 4; j++) rect(bx + PB.off + j * PB.dx, 78.6, PB.dx, 4.8, `fill="none" stroke="${PINK}" stroke-width="0.25"`);
+      for (let k = 0; k < 12; k++) T(bx + PB.off / 2, P3_Y0 + k * P3_DY + 0.95, 2.6, P3_SYM[k], 'text-anchor="middle" font-weight="700"');
     }
     if (P3N < 6) {
       // Chỗ trống của Phần III câu 5–6 dùng cho ô PHẦN IV (tự luận) – không có ô tô nên máy không đọc vùng này
@@ -188,14 +249,24 @@
       // giãn dọc phần nội dung (chữ, khung, đường kẻ); ô tròn vẽ theo toạ độ đã giãn ở dưới
       const yk = { y: 1, y1: 1, y2: 1, cy: 1 };
       for (let i = n0; i < o.length; i++) o[i] = o[i].replace(/\b(y|y1|y2|cy|height)="(-?[0-9.]+)"/g, (m, a, v) =>
-        `${a}="${Math.round((a in yk ? Y4(+v) : +v * SY4) * 1000) / 1000}"`);
+        `${a}="${Math.round((a in yk ? G.Y(+v) : +v * G.SY) * 1000) / 1000}"`);
       // ô Số phách cạnh tiêu đề (phần chấm, giám khảo ghi sau khi rọc phách)
-      rect(146, 0.6, 33, 12.2, 'fill="none" stroke="#000" stroke-width="0.4"');
-      T(162.5, 3.9, 2.5, 'SỐ PHÁCH', 'text-anchor="middle" font-weight="700"');
+      if (opts.nosbd) {
+        // thẳng cột với ô Số phách / STT ở đầu phách (trang: x 150–174 và 174–191)
+        // ô cao hơn, nhô lên trên vùng tô (vẫn cách đường rọc phách 6 mm)
+        rect(129, -4, 52, 17, 'fill="none" stroke="#000" stroke-width="0.45"');
+        o.push(`<line x1="164" y1="-4" x2="164" y2="13" stroke="#000" stroke-width="0.45"/>`);
+        T(146.5, -0.6, 2.5, 'SỐ PHÁCH', 'text-anchor="middle" font-weight="700"');
+        T(172.5, -0.6, 2.5, 'STT', 'text-anchor="middle" font-weight="700"');
+      } else {
+        rect(146, 0.6, 33, 12.2, 'fill="none" stroke="#000" stroke-width="0.4"');
+        T(162.5, 3.9, 2.5, 'SỐ PHÁCH / STT', 'text-anchor="middle" font-weight="700"');
+      }
     }
     // các ô tròn
     for (const b of G.bubbles) {
       if (b.id.startsWith('p3_') && +b.id.split('_')[1] >= P3N) continue;
+      if (opts.nosbd && b.id.startsWith('sbd_')) continue;
       o.push(`<circle cx="${b.x}" cy="${b.y}" r="${b.r}" fill="none" stroke="${PINK}" stroke-width="0.28"/>`);
       const fs = b.r * 1.05;
       o.push(`<text x="${b.x}" y="${b.y + fs * 0.36}" font-size="${fs}" text-anchor="middle" fill="${PINK}">${esc(b.label)}</text>`);
@@ -210,6 +281,37 @@
     const rect = (x, y, w, h, extra = '') => o.push(`<rect x="${x}" y="${y}" width="${w}" height="${h}" ${extra}/>`);
     const school = esc(opts.school || 'TRƯỜNG THPT PHAN ĐĂNG LƯU').toUpperCase();
     const dept = esc(opts.dept || 'SỞ GD&ĐT THÀNH PHỐ HỒ CHÍ MINH');
+    if (opts.nosbd) {
+      // đầu phách dạng bảng (theo mẫu Hội đồng thi): mọi thông tin nhận dạng thí sinh chỉ nằm ở phần này
+      const X0 = ox, X1 = 191, ln = (x1, y1, x2, y2, w = 0.3) => o.push(`<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="#000" stroke-width="${w}"/>`);
+      T(X0 + 30, 6.2, 2.6, dept, 'text-anchor="middle"');
+      T(X0 + 30, 10.1, 2.8, school, 'text-anchor="middle" font-weight="700"');
+      T(136, 6.4, 3.1, 'KỲ KIỂM TRA ' + '.'.repeat(30), 'text-anchor="middle" font-weight="700"');
+      T(136, 10.3, 2.8, 'NĂM HỌC 20....... – 20.......', 'text-anchor="middle" font-weight="700"');
+      const Y0 = 13, Y1 = 36, Y2 = 63, XM = 128;   // hàng ô cao 27 mm cho giám thị ký, ghi số phách
+      rect(X0, Y0, X1 - X0, Y2 - Y0, 'fill="none" stroke="#000" stroke-width="0.45"');
+      ln(X0, Y1, X1, Y1, 0.45); ln(XM, Y0, XM, Y1);
+      const f = 2.6, dots = n => '.'.repeat(n);
+      T(X0 + 1.5, 18, f, '1. Họ và tên thí sinh: ' + dots(62));
+      T(X0 + 1.5, 23.5, f, '2. Ngày sinh: ......./......./...........   3. Lớp: ' + dots(22));
+      T(X0 + 1.5, 29, f, '4. Số báo danh: ' + dots(70));
+      T(X0 + 1.5, 34.3, f, '5. Chữ ký thí sinh: ' + dots(64));
+      T(XM + 1.5, 18, f, '6. Ngày thi: ' + dots(36));
+      T(XM + 1.5, 23.5, f, '7. Phòng thi: ' + dots(35));
+      T(XM + 1.5, 29, f, '8. Hội đồng / Điểm thi: ' + dots(17));
+      const cx = [X0, 31, 57, 98, 139, 174, X1];   // Số phách 139–174, STT 174–191: thẳng cột với ô ở phần làm bài   // Số phách 150–174, STT 174–191: thẳng cột với ô ở phần làm bài
+      for (let i = 1; i < cx.length - 1; i++) ln(cx[i], Y1, cx[i], Y2);
+      T(X0 + 1.6, 47, 2.6, 'MÔN THI:');
+      T(X0 + 1.6, 53.5, 3.8, esc(opts.subject || 'TOÁN'), 'font-weight="700"');
+      const hd = (i, t, sub) => { T((cx[i] + cx[i + 1]) / 2, Y1 + 3.6, 2.4, t, 'text-anchor="middle" font-weight="700"'); if (sub) T((cx[i] + cx[i + 1]) / 2, Y1 + 6.2, 1.8, sub, 'text-anchor="middle" fill="#555"'); };
+      hd(1, 'Mã đề thi'); hd(2, 'Giám thị 1', '(ký, ghi rõ họ tên)'); hd(3, 'Giám thị 2', '(ký, ghi rõ họ tên)'); hd(4, 'SỐ PHÁCH', '(Hội đồng ghi)'); hd(5, 'STT');
+      for (let c = 0; c < 4; c++) rect(cx[1] + 3.8 + c * 4.6, 46, 4.6, 6.5, 'fill="none" stroke="#000" stroke-width="0.3"');
+      const CY = 66.5;   // đường rọc phách: cách bảng đầu phách 3,5 mm, cách ô Số phách phần làm bài 5,5 mm
+      o.push(`<line x1="0" y1="${CY}" x2="${W}" y2="${CY}" stroke="#555" stroke-width="0.35" stroke-dasharray="2.2,1.4"/>`);
+      o.push(`<rect x="${W / 2 - 23}" y="${CY - 2.2}" width="46" height="4.4" fill="#fff"/>`);
+      T(W / 2, CY + 1.1, 2.5, '✂  ĐƯỜNG RỌC PHÁCH  ✂', 'text-anchor="middle" font-weight="700" fill="#555"');
+      return o.join('');
+    }
     const L0 = ox, RX = 137;
     T(L0 + 32, 10.5, 2.7, dept, 'text-anchor="middle"');
     T(L0 + 32, 14.6, 2.9, school, 'text-anchor="middle" font-weight="700"');
@@ -219,20 +321,31 @@
     const f = 2.75, fy = [22.5, 28.5, 34.5, 40.5, 46.5, 52.5];
     T(L0, fy[0], f, 'Họ và tên thí sinh: ' + '.'.repeat(70));
     T(L0, fy[1], f, 'Ngày sinh: ......../......../...............      Lớp: ' + '.'.repeat(26));
-    T(L0, fy[2], f, 'Môn: ' + '.'.repeat(42) + '   Phòng thi: ' + '.'.repeat(16));
+    if (opts.d4) { T(L0, fy[2], f, 'Môn: '); T(L0 + 7, fy[2], 3.1, esc(opts.subject || 'TOÁN'), 'font-weight="700"'); T(L0 + 50, fy[2], f, 'Phòng thi: ' + '.'.repeat(16)); }
+    else T(L0, fy[2], f, 'Môn: ' + '.'.repeat(42) + '   Phòng thi: ' + '.'.repeat(16));
     T(L0, fy[3], f, 'Số báo danh: ' + '.'.repeat(30) + '   Mã đề: ' + '.'.repeat(16));
     T(L0, fy[4], f, 'Chữ ký thí sinh: ' + '.'.repeat(58));
     T(L0, fy[5], 2.15, opts.essay ? 'Trang làm bài tự luận. Thí sinh ghi đầy đủ thông tin; phần này được rọc phách trước khi chấm.' : 'Thí sinh ghi đầy đủ thông tin ở phần này. Phần này sẽ được cắt rời (rọc phách) trước khi chấm.', 'fill="#555" font-style="italic"');
     // Giám thị + số phách
     const bw = (W - ox - RX) / 2;
+    if (opts.d4) {
+      // mẫu 4 số: khung giám thị có dòng tiêu đề chung "GIÁM THỊ (ký và ghi rõ họ tên)"
+      rect(RX, 17, W - ox - RX, 23, 'fill="none" stroke="#000" stroke-width="0.35"');
+      o.push(`<line x1="${RX}" y1="21.6" x2="${W - ox}" y2="21.6" stroke="#000" stroke-width="0.3"/>`);
+      o.push(`<line x1="${RX + bw}" y1="21.6" x2="${RX + bw}" y2="40" stroke="#000" stroke-width="0.3"/>`);
+      T(RX + bw, 20.3, 2.6, 'GIÁM THỊ <tspan font-weight="400" font-style="italic" font-size="2.2">(ký và ghi rõ họ tên)</tspan>', 'text-anchor="middle" font-weight="700"');
+      T(RX + bw / 2, 25, 2.4, 'Giám thị 1', 'text-anchor="middle" font-weight="700"');
+      T(RX + bw * 1.5, 25, 2.4, 'Giám thị 2', 'text-anchor="middle" font-weight="700"');
+    } else {
     rect(RX, 19, W - ox - RX, 21, 'fill="none" stroke="#000" stroke-width="0.3"');
     o.push(`<line x1="${RX + bw}" y1="19" x2="${RX + bw}" y2="40" stroke="#000" stroke-width="0.3"/>`);
     T(RX + bw / 2, 22.6, 2.4, 'Giám thị 1', 'text-anchor="middle" font-weight="700"');
     T(RX + bw * 1.5, 22.6, 2.4, 'Giám thị 2', 'text-anchor="middle" font-weight="700"');
     T(RX + bw / 2, 25.4, 1.9, '(ký, ghi rõ họ tên)', 'text-anchor="middle" fill="#555"');
     T(RX + bw * 1.5, 25.4, 1.9, '(ký, ghi rõ họ tên)', 'text-anchor="middle" fill="#555"');
+    }
     rect(RX, 42, W - ox - RX, 13.5, 'fill="none" stroke="#000" stroke-width="0.45"');
-    T(RX + (W - ox - RX) / 2, 45.6, 2.5, 'SỐ PHÁCH', 'text-anchor="middle" font-weight="700"');
+    T(RX + (W - ox - RX) / 2, 45.6, 2.5, opts.d4 ? 'SỐ PHÁCH / STT' : 'SỐ PHÁCH', 'text-anchor="middle" font-weight="700"');
     T(RX + (W - ox - RX) / 2, 48.2, 1.8, '(do Hội đồng chấm ghi)', 'text-anchor="middle" fill="#555"');
     // đường rọc phách
     o.push(`<line x1="0" y1="60" x2="${W}" y2="60" stroke="#555" stroke-width="0.35" stroke-dasharray="2.2,1.4"/>`);
@@ -243,13 +356,20 @@
 
   // Trang A4: mode 'phach' (đầu phách + 1 phiếu + tự luận), 'single' (1 phiếu + tự luận) hoặc 'double' (2 phiếu/A4)
   function pageSVG(mode, opts = {}) {
+    if (mode === 'back' && opts.nosbd) return backNoteSVG();
     const W = 210, H = 297, ox = 10;
     const g = (oy, o2 = opts) => `<g transform="translate(${ox},${oy})">${zoneSVG(o2)}</g>`;
     const ruled = (y0, y1) => { let s = ''; for (let y = y0; y <= y1; y += 7.2) s += `<line x1="${ox}" y1="${y}" x2="${W - ox}" y2="${y}" stroke="#888" stroke-width="0.2" stroke-dasharray="0.4,0.9"/>`; return s; };
     let body = '';
     if (mode === 'phach') {
       // Trang 1: đầu phách + phần trắc nghiệm (tự luận làm ở trang riêng)
-      if (opts.d4) {
+      if (opts.d4 && opts.nosbd) {
+        // mẫu có phách không SBD: đầu phách dạng bảng cao hơn, phần tô bắt đầu ở y = 76
+        body = phachSVG(ox, opts) + g(76, Object.assign({}, opts, { phach: true, title: opts.title || 'PHIẾU LÀM BÀI' }));
+        // in đậm hơn (máy in trắng đen của trường in màu hồng rất nhạt): nét dày hơn, chữ xám thành đen, hồng đậm hơn
+        body = body.replace(/#d6336c/g, '#b0104f').replace(/fill="#(555|444|333)"/g, 'fill="#111"').replace(/stroke="#555"/g, 'stroke="#111"')
+          .replace(/stroke-width="([0-9.]+)"/g, (m, v) => `stroke-width="${Math.min(0.75, Math.round(+v * 1.6 * 100) / 100)}"`);
+      } else if (opts.d4) {
         // mẫu mã đề 4 chữ số: phần tô dàn kín trang A4
         body = phachSVG(ox, opts) + g(64, Object.assign({}, opts, { phach: true, title: opts.title || 'PHIẾU LÀM BÀI' }));
         body += `<text x="${W / 2}" y="${64 + 224 + 5}" font-size="2.6" text-anchor="middle" fill="#555" font-style="italic">Phần IV (Tự luận) làm ở trang riêng.</text>`;
@@ -311,6 +431,68 @@
     }
     return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}mm" height="${H}mm" viewBox="0 0 ${W} ${H}" font-family="Arial, 'Times New Roman', sans-serif">` +
       `<rect width="${W}" height="${H}" fill="#fff"/>${body}</svg>`;
+  }
+
+  // ---- Lưu ý cho thí sinh (mẫu có phách không SBD): in ở mặt sau (A4) hoặc ở đầu phách nửa phải (A3)
+  const NOTE_LINES = a3 => [
+    '1. Giữ phiếu phẳng, không gấp, không bôi bẩn, không tẩy xoá.',
+    '2. KHÔNG ghi họ tên, số báo danh, không làm dấu riêng ở phần làm bài',
+    '    (dưới đường rọc phách). Thông tin cá nhân chỉ ghi ở phần đầu phách.',
+    '3. Dùng bút chì hoặc bút mực xanh/đen; KHÔNG dùng bút đỏ.',
+    '4. Tô ĐẬM, KÍN một ô tròn cho mỗi lựa chọn; không tô tràn sang ô bên cạnh.',
+    '5. Mã đề: viết đủ 4 chữ số vào ô rồi tô đủ 4 cột tương ứng.',
+    '6. Phần III: viết số vào ô trống rồi tô; dấu “−” ở cột đầu, dấu phẩy ở cột 2 hoặc 3.',
+    '7. Không viết, gạch, tô vào các ô vuông đen ở mép phiếu.',
+    a3 ? '8. Phần IV (tự luận) làm ở nửa phải tờ giấy này, trên các dòng kẻ.' : '8. Phần IV (tự luận) làm trên giấy thi riêng, ghi Số phách và STT như phiếu này.'];
+  const darken = s => s.replace(/#d6336c/g, '#b0104f').replace(/fill="#(555|444|333)"/g, 'fill="#111"').replace(/stroke="#555"/g, 'stroke="#111"')
+    .replace(/stroke-width="([0-9.]+)"/g, (m, v) => `stroke-width="${Math.min(0.75, Math.round(+v * 1.6 * 100) / 100)}"`);
+  // Mặt sau A4 của phiếu không SBD: khung lưu ý (nằm sau phần làm bài nên rọc phách vẫn còn)
+  function backNoteSVG() {
+    const W = 210, H = 297, o = [], X = 22, Wb = W - 44;
+    o.push(`<rect x="${X}" y="92" width="${Wb}" height="112" rx="3" fill="none" stroke="#111" stroke-width="0.6" stroke-dasharray="2.2,1.2"/>`);
+    o.push(`<text x="${W / 2}" y="104" font-size="5" text-anchor="middle" font-weight="700">THÍ SINH LƯU Ý</text>`);
+    NOTE_LINES(false).forEach((t, i) => o.push(`<text x="${X + 6}" y="${117 + i * 10.4}" font-size="3.3" xml:space="preserve">${esc(t)}</text>`));
+    return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}mm" height="${H}mm" viewBox="0 0 ${W} ${H}" font-family="Arial, 'Times New Roman', sans-serif"><rect width="${W}" height="${H}" fill="#fff"/>${o.join('')}</svg>`;
+  }
+  // Tờ A3 ngang: nửa trái = phiếu trắc nghiệm có phách không SBD, nửa phải = giấy làm Phần IV (tự luận)
+  // Nửa phải KHÔNG có ô vuông đen nên chụp cả tờ hay chỉ nửa trái app đều tìm đúng phiếu.
+  function a3SVG(opts = {}) {
+    const left = pageSVG('phach', Object.assign({}, opts, { d4: true, nosbd: true })).replace(/^<svg[^>]*>/, '').replace(/<\/svg>$/, '');
+    const o = [], X0 = 220, X1 = 410, T = (x, y, s, t, extra = '') => o.push(`<text x="${x}" y="${y}" font-size="${s}" ${extra}>${t}</text>`);
+    const ln = (x1, y1, x2, y2, w = 0.45, c = '#111') => o.push(`<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${c}" stroke-width="${w}"/>`);
+    // đầu phách nửa phải: lưu ý cho thí sinh (bị rọc cùng phách, không ảnh hưởng chấm)
+    o.push(`<rect x="${X0}" y="13" width="${X1 - X0}" height="50" rx="2.5" fill="none" stroke="#111" stroke-width="0.5" stroke-dasharray="2,1.1"/>`);
+    T(315, 19.5, 3.6, 'THÍ SINH LƯU Ý', 'text-anchor="middle" font-weight="700"');
+    NOTE_LINES(true).forEach((t, i) => T(X0 + 4, 25 + i * 4.4, 2.75, esc(t), 'xml:space="preserve"'));
+    // đường rọc phách nối tiếp nửa trái
+    o.push(`<line x1="210" y1="66.5" x2="420" y2="66.5" stroke="#111" stroke-width="0.55" stroke-dasharray="2.2,1.4"/>`);
+    o.push(`<rect x="292" y="64.3" width="46" height="4.4" fill="#fff"/>`);
+    T(315, 67.6, 2.5, '✂  ĐƯỜNG RỌC PHÁCH  ✂', 'text-anchor="middle" font-weight="700" fill="#111"');
+    // tiêu đề + ô Số phách / STT (cùng hàng, cùng cỡ với nửa trái)
+    T(312, 85, 4.6, 'PHẦN IV. TỰ LUẬN', 'text-anchor="middle" font-weight="700" letter-spacing="0.3"');
+    o.push(`<rect x="349" y="72" width="52" height="17" fill="none" stroke="#000" stroke-width="0.7"/>`);
+    ln(384, 72, 384, 89, 0.7, '#000');
+    T(366.5, 75.4, 2.5, 'SỐ PHÁCH', 'text-anchor="middle" font-weight="700"');
+    T(392.5, 75.4, 2.5, 'STT', 'text-anchor="middle" font-weight="700"');
+    // bảng điểm tự luận
+    const TY = 94, TH = 22;
+    o.push(`<rect x="${X0}" y="${TY}" width="${X1 - X0}" height="${TH}" fill="none" stroke="#b0104f" stroke-width="0.55"/>`);
+    const cx = [X0, X0 + 30, X0 + 70, X0 + 130, X1];
+    for (let i = 1; i < 4; i++) ln(cx[i], i === 1 ? TY + 4.6 : TY, cx[i], TY + TH, 0.45, '#b0104f');
+    ln(X0, TY + 4.6, X0 + 70, TY + 4.6, 0.45, '#b0104f');
+    T(X0 + 35, TY + 3.4, 2.4, 'ĐIỂM PHẦN IV (TỰ LUẬN)', 'text-anchor="middle" font-weight="700"');
+    T(X0 + 15, TY + 7.6, 2, 'Bằng số', 'text-anchor="middle" fill="#111"');
+    T(X0 + 50, TY + 7.6, 2, 'Bằng chữ', 'text-anchor="middle" fill="#111"');
+    T((cx[2] + cx[3]) / 2, TY + 3.6, 2.4, 'Giám khảo 1', 'text-anchor="middle" font-weight="700"');
+    T((cx[3] + cx[4]) / 2, TY + 3.6, 2.4, 'Giám khảo 2', 'text-anchor="middle" font-weight="700"');
+    T((cx[2] + cx[3]) / 2, TY + 6.4, 1.9, '(ký, ghi rõ họ tên)', 'text-anchor="middle" fill="#111"');
+    T((cx[3] + cx[4]) / 2, TY + 6.4, 1.9, '(ký, ghi rõ họ tên)', 'text-anchor="middle" fill="#111"');
+    T(X0, 124, 2.6, 'BÀI LÀM', 'font-weight="700"');
+    for (let y = 132; y <= 286; y += 7.7) ln(X0, y, X1, y, 0.25, '#666');
+    // vạch gập giữa hai nửa (rất nhạt, chỉ để gấp đôi)
+    o.push(`<line x1="210" y1="70" x2="210" y2="297" stroke="#bbb" stroke-width="0.2" stroke-dasharray="1,3"/>`);
+    return `<svg xmlns="http://www.w3.org/2000/svg" width="420mm" height="297mm" viewBox="0 0 420 297" font-family="Arial, 'Times New Roman', sans-serif">` +
+      `<rect width="420" height="297" fill="#fff"/>${left}${o.join('')}</svg>`;
   }
 
   // ================= MẪU KHỔ LỚN (full A4, ô tô to hơn ~35%) =================
@@ -424,12 +606,20 @@
   for (const k in M3) M4[k] = [M3[k][0], Y4(M3[k][1])];
   const STD4 = { name: 'std4', ZW, ZH: ZH4, MK, markers: M4, orient: LAYOUT.orient, whiteRef: [3.5, Y4(16)], groups: [], P3_SYM,
     bubbles: bubbles4, byId: Object.fromEntries(bubbles4.map(b => [b.id, b])),
-    structure: { p1: 12, p2: 4, p3: 6, sbd: 6, made: 4 }, darkAt: [VAR4],
+    structure: { p1: 12, p2: 4, p3: 6, sbd: 6, made: 4 }, darkAt: [VAR4], whiteAt: [VAR5],
     hw: { sbd: D4.sx, made: D4.mx, dx: D4.dx, y: Y4(13.2), h: 5 * SY4 } };
   LAYOUT.std4 = STD4;
-  LAYOUT.byName = { std: LAYOUT, big: BIG, bgd: BGD, std4: STD4 };
+  // Phiếu có phách KHÔNG SBD (mã đề 4 số) – bố cục để xem trước, chưa đưa vào bộ đọc
+  const M5 = {};
+  for (const k in M3) M5[k] = [M3[k][0], Y5(M3[k][1])];
+  const STD4P = { name: 'std4p', ZW, ZH: ZH5, MK, markers: M5, orient: LAYOUT.orient, whiteRef: [3.5, Y5(16)], groups: [], P3_SYM,
+    bubbles: bubbles5.filter(b => !b.id.startsWith('sbd_')), structure: { p1: 12, p2: 4, p3: 6, sbd: 0, made: 4 }, darkAt: [VAR4, VAR5] };
+  STD4P.byId = Object.fromEntries(STD4P.bubbles.map(b => [b.id, b]));
+  LAYOUT.std4p = STD4P;
+  LAYOUT.byName = { std: LAYOUT, big: BIG, bgd: BGD, std4: STD4, std4p: LAYOUT.std4p };
 
   LAYOUT.zoneSVG = zoneSVG;
   LAYOUT.pageSVG = pageSVG;
+  LAYOUT.a3SVG = a3SVG;
   if (typeof module !== 'undefined') module.exports = LAYOUT; else root.LAYOUT = LAYOUT;
 })(typeof window !== 'undefined' ? window : globalThis);

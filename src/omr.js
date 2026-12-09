@@ -1,7 +1,7 @@
 /* ===== Bộ đọc phiếu trắc nghiệm (OMR) – chạy hoàn toàn trên máy, không gửi ảnh đi đâu ===== */
 (function (root) {
   const LDEF = (typeof module !== 'undefined') ? require('./layout.js') : root.LAYOUT;
-  const LAYOUTS = [LDEF, LDEF.big, LDEF.std4].filter(Boolean);
+  const LAYOUTS = [LDEF, LDEF.big, LDEF.std4, LDEF.std4p].filter(Boolean);
 
   // ---------- tiện ích ảnh ----------
   // Lấy kênh đỏ: nét in màu hồng/đỏ gần như biến mất, nét bút chì / mực xanh / đen vẫn đậm.

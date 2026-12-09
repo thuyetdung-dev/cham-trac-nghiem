@@ -22,16 +22,16 @@
   // 'bgd'  : Phiếu trả lời trắc nghiệm của Bộ GD&ĐT (40 · 8 · 6, SBD 8 số, mã đề 4 số)
   // 'bgdp' : mẫu có phách 2 mặt (bố cục như phiếu Bộ, không có ô tô SBD) – mỗi đợt là một phòng thi
   //          (một số phách), bài phân biệt bằng số thứ tự app tự đánh theo thứ tự chấm
-  const sheetOf = b => ['bgd', 'bgdp'].includes(b?.cfg?.sheet) ? b.cfg.sheet : 'pdl';
-  const isBgd = b => sheetOf(b) !== 'pdl';
-  const isStt = b => sheetOf(b) === 'bgdp';
-  const SHEET_NAME = { pdl: 'Phiếu in từ app (12 · 4 · 6)', bgd: 'Phiếu của Bộ GD&ĐT (40 · 8 · 6, SBD 8 số, mã đề 4 số)', bgdp: 'Phiếu có phách 2 mặt (40 · 8 · 6, mã đề 4 số, không có SBD)' };
+  const sheetOf = b => ['bgd', 'bgdp', 'pdlp'].includes(b?.cfg?.sheet) ? b.cfg.sheet : 'pdl';
+  const isBgd = b => ['bgd', 'bgdp'].includes(sheetOf(b));
+  const isStt = b => ['bgdp', 'pdlp'].includes(sheetOf(b));
+  const SHEET_NAME = { pdl: 'Phiếu in từ app (12 · 4 · 6)', pdlp: 'Phiếu có phách KHÔNG SBD in từ app (12 · 4 · 6, mã đề 4 số; A4 hoặc A3)', bgd: 'Phiếu của Bộ GD&ĐT (40 · 8 · 6, SBD 8 số, mã đề 4 số)', bgdp: 'Phiếu có phách 2 mặt (40 · 8 · 6, mã đề 4 số, không có SBD)' };
   const nmaxOf = b => isBgd(b) ? { n1: 40, n2: 8, n3: 6 } : { n1: 12, n2: 4, n3: 6 };
   const layOfRec = rec => (rec && L.byName[rec.lay]) || L;
   // bố cục để lưu vết tô: mẫu khổ lớn dùng chung mã ô và thứ tự với mẫu thường nên lưu như mẫu thường
-  const layOfRead = r => r.layout === 'bgd' || r.layout === 'std4' ? L.byName[r.layout] : L;
+  const layOfRead = r => ['bgd', 'std4', 'std4p'].includes(r.layout) ? L.byName[r.layout] : L;
   // mọi đợt đều nhận đủ các mẫu (phiếu in từ app 3/4 số, khổ lớn, phiếu Bộ); loại phiếu của đợt chỉ quyết định số câu tối đa và cách đánh STT
-  const readOpts = b => ({ layouts: isBgd(b) ? [L.bgd, L, L.big, L.std4] : [L, L.big, L.std4, L.bgd] });
+  const readOpts = b => ({ layouts: isBgd(b) ? [L.bgd, L, L.big, L.std4, L.std4p] : [L, L.big, L.std4, L.std4p, L.bgd] });
   const idLabel = b => isStt(b) ? 'STT' : 'SBD';
   // SBD học sinh tô trên phiếu khi đợt đánh STT (mẫu có phách): phiếu Bộ phải đủ 8 số, phiếu in từ app chỉ cần có số
   const readSbdOf = r => (r.layout === 'bgd' ? /^[0-9]{8}$/.test(r.sbd) : /[0-9]/.test(r.sbd || '')) ? r.sbd : '';
@@ -129,7 +129,7 @@
     schedulePush();
     return saved;
   };
-  const APP_BUILD = 'v52';
+  const APP_BUILD = 'v53';
   const B = () => S.batches.find(b => b.id === S.cur);
   // ---- nhắc tải bảng điểm / ảnh phiếu sau mỗi phòng thi (ghi nhận trên từng thiết bị) ----
   const expKey = id => 'tn_exp_' + id, lastKey = id => 'tn_last_' + id;
@@ -297,9 +297,14 @@
     if (S.cur !== batchId || view !== 'batch') throw new Error('Đợt chấm đã thay đổi');
     const c = toCanvas(src, w, h, 2400);
     const img = c.getContext('2d').getImageData(0, 0, c.width, c.height);
-    const bb = B(), stt = isStt(bb);
+    const bb = B();
     const r = OMR.readSheet(img, Object.assign({ thr: S.set.thr }, readOpts(bb)));
     if (!r.ok) return r;
+    // phiếu có phách KHÔNG SBD: đợt chưa có bài thì tự chuyển sang loại phiếu này (đánh STT theo thứ tự chấm)
+    if (r.layout === 'std4p' && !isStt(bb) && !RES.some(x => x.batchId === bb.id)) {
+      bb.cfg.sheet = 'pdlp'; save(); toast('Phiếu không có số báo danh – app tự đánh STT theo thứ tự chấm');
+    }
+    const stt = isStt(bb) || r.layout === 'std4p';
     const sbdRead = stt ? readSbdOf(r) : '';
     if (stt) { r.sbd = ''; if (r.hw) r.hw.sbd = r.hw.sbd.map(() => null); }
     const c2 = toCanvas(c, c.width, c.height, 1400), k2 = c2.width / c.width;
@@ -742,7 +747,7 @@
         c.width = bmp.width; c.height = bmp.height; c.getContext('2d').drawImage(bmp, 0, 0); bmp.close();
         const bb = B(), r = OMR.readSheet(c.getContext('2d').getImageData(0, 0, c.width, c.height), Object.assign({ thr: S.set.thr }, readOpts(bb)));
         if (!r.ok) { fail++; continue; }
-        if (isStt(bb)) { const sr = readSbdOf(r); if (sr) rec.sbdRead = sr; else delete rec.sbdRead; r.sbd = rec.sbd; if (r.hw) r.hw.sbd = r.hw.sbd.map(() => null); }
+        if (isStt(bb) || r.layout === 'std4p') { const sr = readSbdOf(r); if (sr) rec.sbdRead = sr; else delete rec.sbdRead; r.sbd = rec.sbd; if (r.hw) r.hw.sbd = r.hw.sbd.map(() => null); }
         const lay = layOfRead(r);
         if (lay !== L) rec.lay = lay.name; else delete rec.lay;
         const marks = lay.bubbles.map(b => { const m = r.marks[b.id]; return [Math.round(m.x * 10) / 10, Math.round(m.y * 10) / 10, Math.round(m.r * 10) / 10, m.on ? 1 : 0]; });
@@ -1480,8 +1485,9 @@
     Object.values(b.keys).forEach(k => padKey(b, k));
     const used = RES.some(r => r.batchId === b.id);
     let h = `<div class="card"><h2>Loại phiếu</h2>
-      <select data-sheet ${used ? 'disabled' : ''}>${['pdl', 'bgd', 'bgdp'].map(v => `<option value="${v}" ${sheetOf(b) === v ? 'selected' : ''}>${esc(SHEET_NAME[v])}</option>`).join('')}</select>
+      <select data-sheet ${used ? 'disabled' : ''}>${['pdl', 'pdlp', 'bgd', 'bgdp'].map(v => `<option value="${v}" ${sheetOf(b) === v ? 'selected' : ''}>${esc(SHEET_NAME[v])}</option>`).join('')}</select>
       <div class="mute" style="margin-top:6px">${used ? 'Đợt đã có bài chấm nên không đổi loại phiếu được. Muốn chấm loại phiếu khác thì tạo đợt mới.' :
+        sheetOf(b) === 'pdlp' ? 'Phiếu có phách in từ app, phần làm bài KHÔNG có số báo danh: mỗi đợt chấm là <b>một phòng thi</b>. Xếp bài theo STT (ghi ở ô Số phách | STT) rồi chấm lần lượt – app tự đánh STT 01, 02, 03… theo thứ tự chấm; sửa được STT khi mở từng bài. Phiếu A3 chỉ cần chụp nửa trái (phần trắc nghiệm).' :
         isStt(b) ? 'Mẫu có phách không có ô tô số báo danh: mỗi đợt chấm là <b>một phòng thi (một số phách)</b>. Xếp bài theo số thứ tự rồi chấm lần lượt – app tự đánh STT 01, 02, 03… theo thứ tự chấm; sửa được STT khi mở từng bài.' :
         isBgd(b) ? 'Phiếu của Bộ có số báo danh 8 chữ số và mã đề 4 chữ số. Số báo danh trong danh sách thí sinh (ví dụ 121101) vẫn khớp với số tô có các số 0 ở đầu (00121101).' :
         'Phiếu in từ app hoặc tải ở mục “Tải tất cả mẫu phiếu chấm”.'}</div></div>
@@ -2291,6 +2297,8 @@
     ['Phieu_TN_kho_lon_12-4-6_co_phach.pdf', 'Khổ lớn 12·4·6 – ô tô to, kín trang A4 (khuyên dùng)', 'Trang 1: phiếu trắc nghiệm có đầu phách · Trang 2: giấy tự luận'],
     ['Phieu_TN_kho_lon_12-4-4_tu_luan_co_phach.pdf', 'Khổ lớn 12·4·4 + tự luận 2 câu', 'Có dòng ghi chú cơ cấu điểm · Trang 2: phần tự luận có đầu phách'],
     ['Phieu_TN_12-4-6_co_phach.pdf', 'Mẫu thường 12·4·6 có đầu phách', 'Ô tô nhỏ hơn, còn chỗ trống phía dưới'],
+    ['Phieu_TN_co_phach_khong_SBD_ma_de_4_so.pdf', 'Có phách, phần làm bài KHÔNG có SBD – mã đề 4 số (A4, mặt sau in lưu ý)', 'Mẫu tổ dùng cho kiểm tra có rọc phách. App tự đánh STT theo thứ tự chấm'],
+    ['Phieu_TN_TL_A3_co_phach_khong_SBD.pdf', 'Tờ A3: trắc nghiệm (không SBD) + giấy làm Phần IV tự luận', 'In khổ A3 ngang. Khi chấm chỉ cần chụp nửa trái'],
     ['Phieu_TN_12-4-6_ma_de_4_so_co_phach.pdf', 'Mẫu thường 12·4·6 có đầu phách – MÃ ĐỀ 4 CHỮ SỐ', 'Dùng khi đề có mã 4 số (ví dụ 0101). App tự nhận ra mẫu 3 số hay 4 số'],
     ['Phieu_TN_12-4-4_tu_luan_2cau_co_phach.pdf', 'Mẫu thường 12·4·4 + tự luận 2 câu', 'Có đầu phách, trang tự luận riêng'],
     ['Phieu_TN_12-4-6_2phieu_A4.pdf', 'Mẫu tiết kiệm: 2 phiếu trên 1 tờ A4', 'Không có đầu phách – dùng cho kiểm tra thường xuyên, cắt đôi tờ giấy'],
@@ -2515,24 +2523,31 @@
     modal('In phiếu trả lời', `<div class="card">
       <label class="f">Tên trường in trên phiếu</label><input type="text" id="prSchool" value="${esc(S.set.school)}">
       <label class="f">Kiểu trang</label>
-      <label class="toggle"><input type="radio" name="prMode" value="phachL" checked> <b>Khổ lớn – ô tô to, kín trang A4</b>, có đầu phách (12 · 4 · 6) – <i>nên dùng khi photo</i></label>
-      <label class="toggle" style="margin-top:6px"><input type="radio" name="prMode" value="phachL4"> <b>Khổ lớn 12 · 4 · 4 + tự luận 2 câu</b>, có đầu phách</label>
-      <label class="toggle" style="margin-top:6px"><input type="radio" name="prMode" value="phach"> 1 phiếu/A4 có đầu phách (cỡ thường)</label>
-      <label class="toggle" style="margin-top:6px"><input type="radio" name="prMode" value="phachD"> 1 phiếu/A4 có đầu phách (cỡ thường) – <b>mã đề 4 chữ số</b></label>
-      <label class="toggle" style="margin-top:6px;margin-left:26px"><input type="checkbox" id="prBack" checked> Kèm trang tự luận riêng (có phách riêng; in mặt sau hoặc tờ rời đều được)</label>
-      <label class="toggle" style="margin-top:6px"><input type="radio" name="prMode" value="phach4"> <b>Mẫu 12 · 4 · 4 + tự luận 2 câu</b>, có đầu phách (Phần 1: 3,0đ · Phần 2: 4,0đ · Phần 3: 4 câu 2,0đ · Phần 4: 2 câu 1,0đ)</label>
-      <label class="toggle" style="margin-top:6px"><input type="radio" name="prMode" value="single"> 1 phiếu/A4, không phách, nửa dưới kẻ dòng tự luận</label>
-      <label class="toggle" style="margin-top:6px"><input type="radio" name="prMode" value="double"> 2 phiếu/A4 (cắt đôi) – chỉ trắc nghiệm, tiết kiệm giấy</label>
+      <label class="toggle"><input type="radio" name="prMode" value="phachP" checked> <span><b>Có phách, phần làm bài KHÔNG có SBD</b> – mã đề 4 số, ô tô to, in đậm (A4; mặt sau in lưu ý)</span></label>
+      <label class="toggle" style="margin-top:6px"><input type="radio" name="prMode" value="a3"> <span><b>Tờ A3: nửa trái phiếu trắc nghiệm (không SBD) + nửa phải giấy làm Phần IV tự luận</b> – chọn khổ giấy <b>A3, khổ ngang</b> khi in</span></label>
+      <label class="toggle" style="margin-top:6px"><input type="radio" name="prMode" value="phachL"> <span><b>Khổ lớn – ô tô to, kín trang A4</b>, có đầu phách (12 · 4 · 6) – <i>nên dùng khi photo</i></span></label>
+      <label class="toggle" style="margin-top:6px"><input type="radio" name="prMode" value="phachL4"> <span><b>Khổ lớn 12 · 4 · 4 + tự luận 2 câu</b>, có đầu phách</span></label>
+      <label class="toggle" style="margin-top:6px"><input type="radio" name="prMode" value="phach"> <span>1 phiếu/A4 có đầu phách (cỡ thường)</span></label>
+      <label class="toggle" style="margin-top:6px"><input type="radio" name="prMode" value="phachD"> <span>1 phiếu/A4 có đầu phách (cỡ thường) – <b>mã đề 4 chữ số</b></span></label>
+      <label class="toggle" style="margin-top:6px;margin-left:26px"><input type="checkbox" id="prBack" checked> <span>Kèm trang thứ 2 (mẫu không SBD: trang lưu ý in mặt sau; mẫu khác: trang tự luận có phách riêng)</span></label>
+      <label class="toggle" style="margin-top:6px"><input type="radio" name="prMode" value="phach4"> <span><b>Mẫu 12 · 4 · 4 + tự luận 2 câu</b>, có đầu phách (Phần 1: 3,0đ · Phần 2: 4,0đ · Phần 3: 4 câu 2,0đ · Phần 4: 2 câu 1,0đ)</span></label>
+      <label class="toggle" style="margin-top:6px"><input type="radio" name="prMode" value="single"> <span>1 phiếu/A4, không phách, nửa dưới kẻ dòng tự luận</span></label>
+      <label class="toggle" style="margin-top:6px"><input type="radio" name="prMode" value="double"> <span>2 phiếu/A4 (cắt đôi) – chỉ trắc nghiệm, tiết kiệm giấy</span></label>
       <div class="mute" style="margin-top:8px">Bấm nút dưới → chọn máy in, hoặc chọn “Lưu dưới dạng PDF” rồi photo. In màu hay đen trắng, phóng to/thu nhỏ đều được – chỉ cần không cắt mất 6 ô vuông đen.</div>
       <button class="btn pri full" id="prGo" style="margin-top:10px">🖨 In / Lưu PDF</button>
       <h3>Xem trước</h3><div id="prPrev" style="background:#fff;border:1px solid var(--line);border-radius:10px;overflow:hidden"></div></div>`, (mb) => {
-      const pages = (school) => { const mode = mb.querySelector('input[name=prMode]:checked').value; const ph = /^phach/.test(mode), back = ph && mb.querySelector('#prBack').checked; mb.querySelector('#prBack').disabled = !ph; const d4 = mode === 'phachD'; return [d4 ? 'phach' : mode].concat(back ? [/4$/.test(mode) ? 'back4' : 'back'] : []).map(m => L.pageSVG(m, { school, d4 })); };
-      const prev = () => { mb.querySelector('#prPrev').innerHTML = pages(mb.querySelector('#prSchool').value).map(s => s.replace('width="210mm" height="297mm"', 'width="100%"')).join('<div style="border-top:2px dashed var(--line)"></div>'); };
+      const pages = (school) => {
+        const mode = mb.querySelector('input[name=prMode]:checked').value; const ph = /^phach/.test(mode), back = ph && mb.querySelector('#prBack').checked; mb.querySelector('#prBack').disabled = !ph;
+        if (mode === 'a3') return [L.a3SVG({ school })];
+        const d4 = mode === 'phachD' || mode === 'phachP', nosbd = mode === 'phachP';
+        return [d4 ? 'phach' : mode].concat(back ? [/4$/.test(mode) ? 'back4' : 'back'] : []).map(m => L.pageSVG(m, { school, d4, nosbd }));
+      };
+      const prev = () => { mb.querySelector('#prPrev').innerHTML = pages(mb.querySelector('#prSchool').value).map(s => s.replace(/width="(210|420)mm" height="297mm"/, 'width="100%"')).join('<div style="border-top:2px dashed var(--line)"></div>'); };
       prev();
       mb.addEventListener('input', prev); mb.addEventListener('change', prev);
       mb.querySelector('#prGo').onclick = () => {
         S.set.school = mb.querySelector('#prSchool').value.trim() || S.set.school; save('set');
-        $('#printArea').innerHTML = pages(S.set.school).map(s => `<div class="pg">${s}</div>`).join('');
+        $('#printArea').innerHTML = pages(S.set.school).map(s => `<div class="pg${/width="420mm"/.test(s) ? ' a3' : ''}">${s}</div>`).join('');
         setTimeout(() => window.print(), 100);
       };
     });

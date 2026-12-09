@@ -16,6 +16,8 @@ Việc nhận diện phiếu chạy ngay trên điện thoại hoặc máy tính
 | `Phieu_TN_kho_lon_12-4-6_co_phach.pdf` | **Khổ lớn** (ô tô to hơn ~35%, kín trang A4) có đầu phách – nên dùng khi photo |
 | `Phieu_TN_kho_lon_12-4-4_tu_luan_co_phach.pdf` | Khổ lớn 12 · 4 · 4 + tự luận 2 câu |
 | `Phieu_TN_12-4-6_co_phach.pdf` | Phiếu in sẵn **có đầu phách** (2 trang): trang 1 là phách + phần tô trắc nghiệm; trang 2 là phiếu tự luận riêng, có phách riêng (in mặt sau hoặc tờ rời đều được) |
+| `Phieu_TN_co_phach_khong_SBD_ma_de_4_so.pdf` | **Mẫu tổ dùng khi rọc phách**: phần làm bài KHÔNG có SBD (chỉ Số phách + STT), mã đề 4 số, ô tô to, in đậm; trang 2 là lưu ý (in mặt sau) |
+| `Phieu_TN_TL_A3_co_phach_khong_SBD.pdf` | Tờ **A3 ngang**: nửa trái là phiếu trên, nửa phải là giấy làm Phần IV tự luận; cùng đường rọc phách, ô Số phách/STT thẳng hàng |
 | `Phieu_TN_12-4-6_ma_de_4_so_co_phach.pdf` | Như mẫu trên nhưng **mã đề 4 chữ số** (có thêm ô vuông nhỏ cạnh ô chỉ hướng để app tự nhận ra mẫu 4 số) |
 | `Phieu_TN_12-4-6_co_tu_luan.pdf` | Phiếu in sẵn: 1 phiếu/A4, nửa dưới kẻ dòng cho phần tự luận |
 | `Phieu_TN_12-4-6_2phieu_A4.pdf` | Phiếu in sẵn: 2 phiếu/A4, cắt đôi (chỉ trắc nghiệm) |
@@ -72,6 +74,10 @@ App cài được như một phần mềm: có biểu tượng **Chấm TN** tr�
 - **Phiếu của Bộ GD&ĐT**: số báo danh 8 chữ số, mã đề 4 chữ số. SBD trong danh sách (ví dụ 121101) vẫn khớp với số tô 00121101.
 - **Phiếu có phách 2 mặt**: không có ô tô SBD. Mỗi đợt chấm là **một phòng thi (một số phách, 24 bài)**. Xếp bài theo số thứ tự rồi chấm lần lượt; app tự đánh **STT 01, 02, 03…** theo thứ tự chấm, bảng điểm xuất theo STT. Chấm sai thứ tự thì mở bài để sửa STT.
 - Chọn **Số câu mỗi phần** theo đề (mặc định 12 · 4 · 6, tối đa 40 · 8 · 6). Mã đề nhập 1–4 chữ số, ví dụ 0101.
+
+## Phiếu có phách KHÔNG có SBD
+
+Phần làm bài chỉ có **Số phách | STT** (thẳng cột với ô ở đầu phách), không có số báo danh để tránh lộ bài. App tự nhận mẫu này (2 ô vuông nhỏ cạnh ô chỉ hướng), tự chuyển đợt sang loại *Phiếu có phách KHÔNG SBD* và **đánh STT theo thứ tự chấm** – mỗi đợt là một phòng thi. Với tờ A3 chỉ cần chụp nửa trái (chụp cả tờ cũng được).
 
 ## Xuất bảng điểm
 
