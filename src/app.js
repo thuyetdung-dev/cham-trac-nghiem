@@ -141,7 +141,7 @@
     schedulePush();
     return saved;
   };
-  const APP_BUILD = 'v57';
+  const APP_BUILD = 'v58';
   const B = () => S.batches.find(b => b.id === S.cur);
   // ---- nhắc tải bảng điểm / ảnh phiếu sau mỗi phòng thi (ghi nhận trên từng thiết bị) ----
   const expKey = id => 'tn_exp_' + id, lastKey = id => 'tn_last_' + id;
@@ -2606,12 +2606,13 @@
       <div class="mute" style="margin-top:2px">Để trống ô nào thì phiếu in dòng chấm để ghi tay ô đó.</div>
       <label class="f">Kiểu trang</label>
       <label class="toggle"><input type="radio" name="prMode" value="phachP" checked> <span><b>Có phách, phần làm bài KHÔNG có SBD</b> – mã đề 4 số, ô tô to, in đậm (A4; mặt sau in lưu ý)</span></label>
-      <label class="toggle" style="margin-top:6px"><input type="radio" name="prMode" value="a3"> <span><b>Tờ A3: nửa trái phiếu trắc nghiệm (không SBD) + nửa phải giấy làm Phần IV tự luận</b> – chọn khổ giấy <b>A3, khổ ngang</b> khi in</span></label>
+      <label class="toggle" style="margin-top:6px"><input type="radio" name="prMode" value="a3"> <span><b>Tờ A3 gấp đôi (4 trang): trang 1 phiếu trắc nghiệm, trang 2–4 giấy làm tự luận</b> – in 2 mặt khổ <b>A3 ngang</b>, lật theo <b>cạnh ngắn</b>, rồi gấp đôi</span></label>
+      <label class="toggle" style="margin-top:6px"><input type="radio" name="prMode" value="a4book"> <span>Cùng mẫu 4 trang nhưng in trên <b>giấy A4</b> (máy in không có A3): 2 tờ A4 in 2 mặt, ghim lại trước khi phát</span></label>
       <label class="toggle" style="margin-top:6px"><input type="radio" name="prMode" value="phachL"> <span><b>Khổ lớn – ô tô to, kín trang A4</b>, có đầu phách (12 · 4 · 6) – <i>nên dùng khi photo</i></span></label>
       <label class="toggle" style="margin-top:6px"><input type="radio" name="prMode" value="phachL4"> <span><b>Khổ lớn 12 · 4 · 4 + tự luận 2 câu</b>, có đầu phách</span></label>
       <label class="toggle" style="margin-top:6px"><input type="radio" name="prMode" value="phach"> <span>1 phiếu/A4 có đầu phách (cỡ thường)</span></label>
       <label class="toggle" style="margin-top:6px"><input type="radio" name="prMode" value="phachD"> <span>1 phiếu/A4 có đầu phách (cỡ thường) – <b>mã đề 4 chữ số</b></span></label>
-      <label class="toggle" style="margin-top:6px;margin-left:26px"><input type="checkbox" id="prBack" checked> <span>Kèm trang thứ 2 (mẫu không SBD: trang lưu ý in mặt sau; tờ A3: mặt sau kẻ dòng làm tự luận tiếp, in 2 mặt lật theo <b>cạnh ngắn</b>; mẫu khác: trang tự luận có phách riêng)</span></label>
+      <label class="toggle" style="margin-top:6px;margin-left:26px"><input type="checkbox" id="prBack" checked> <span>Kèm trang thứ 2 (mẫu không SBD: trang lưu ý in mặt sau; tờ A3: mặt trong gồm trang 2 và 3; mẫu khác: trang tự luận có phách riêng)</span></label>
       <label class="toggle" style="margin-top:6px"><input type="radio" name="prMode" value="phach4"> <span><b>Mẫu 12 · 4 · 4 + tự luận 2 câu</b>, có đầu phách (Phần 1: 3,0đ · Phần 2: 4,0đ · Phần 3: 4 câu 2,0đ · Phần 4: 2 câu 1,0đ)</span></label>
       <label class="toggle" style="margin-top:6px"><input type="radio" name="prMode" value="single"> <span>1 phiếu/A4, không phách, nửa dưới kẻ dòng tự luận</span></label>
       <label class="toggle" style="margin-top:6px"><input type="radio" name="prMode" value="double"> <span>2 phiếu/A4 (cắt đôi) – chỉ trắc nghiệm, tiết kiệm giấy</span></label>
@@ -2620,8 +2621,9 @@
       <h3>Xem trước</h3><div id="prPrev" style="background:#fff;border:1px solid var(--line);border-radius:10px;overflow:hidden"></div></div>`, (mb) => {
       const pages = (school) => {
         const info = { exam: mb.querySelector('#prExam').value, year: mb.querySelector('#prYear').value, subject: mb.querySelector('#prSubj').value };
-        const mode = mb.querySelector('input[name=prMode]:checked').value; const ph = /^phach/.test(mode) || mode === 'a3', back = ph && mb.querySelector('#prBack').checked; mb.querySelector('#prBack').disabled = !ph;
-        if (mode === 'a3') return [L.a3SVG({ school, ...info })].concat(back ? [L.a3BackSVG()] : []);
+        const mode = mb.querySelector('input[name=prMode]:checked').value; const ph = /^phach/.test(mode) || mode === 'a3' || mode === 'a4book', back = ph && mb.querySelector('#prBack').checked; mb.querySelector('#prBack').disabled = !ph;
+        if (mode === 'a3') return [L.a3SVG({ school, ...info })].concat(back ? [L.a3BackSVG({ school, ...info })] : []);
+        if (mode === 'a4book') return L.bookA4({ school, ...info });
         const d4 = mode === 'phachD' || mode === 'phachP', nosbd = mode === 'phachP';
         return [d4 ? 'phach' : mode].concat(back ? [/4$/.test(mode) ? 'back4' : 'back'] : []).map(m => L.pageSVG(m, { school, d4, nosbd, ...info }));
       };
@@ -2631,7 +2633,12 @@
       mb.querySelector('#prGo').onclick = () => {
         S.set.school = mb.querySelector('#prSchool').value.trim() || S.set.school;
         S.set.prExam = mb.querySelector('#prExam').value.trim(); S.set.prYear = mb.querySelector('#prYear').value.trim(); S.set.prSubj = mb.querySelector('#prSubj').value.trim(); save('set');
-        $('#printArea').innerHTML = pages(S.set.school).map(s => `<div class="pg${/width="420mm"/.test(s) ? ' a3' : ''}">${s}</div>`).join('');
+        const pg = pages(S.set.school), a3 = pg.some(x => /width="420mm"/.test(x));
+        $('#printArea').innerHTML = pg.map(s => `<div class="pg${/width="420mm"/.test(s) ? ' a3' : ''}">${s}</div>`).join('');
+        // khổ giấy đặt cho cả lượt in (trình duyệt bỏ qua khổ riêng từng trang với vùng in đặt tuyệt đối → tờ A3 bị in thành A4, mất nửa phải)
+        let st = document.getElementById('pgSize'); if (!st) { st = document.createElement('style'); st.id = 'pgSize'; document.head.appendChild(st); }
+        st.textContent = a3 ? '@media print{@page{size:A3 landscape;margin:0}}' : '@media print{@page{size:A4;margin:0}}';
+        const done = () => { st.textContent = ''; window.removeEventListener('afterprint', done); }; window.addEventListener('afterprint', done);
         setTimeout(() => window.print(), 100);
       };
     });
