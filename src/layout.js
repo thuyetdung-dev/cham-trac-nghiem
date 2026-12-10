@@ -114,7 +114,7 @@
     if (opts.d4) rect(VAR4[0] - 2, VAR4[1] - 2, 4, 4, 'fill="#000"');
     if (opts.nosbd) rect(VAR5[0] - 2, VAR5[1] - 2, 4, 4, 'fill="#000"');
     const n0 = o.length;            // từ đây trở đi là phần được giãn dọc (mẫu 4 chữ số)
-    if (opts.d4) T(92, 5.6, 4.6, title, 'text-anchor="middle" font-weight="700" letter-spacing="0.3"');
+    if (opts.d4) T(opts.nosbd ? 88 : 92, 5.6, Math.min(4.6, 70 / (String(opts.title || title).length * 0.66)), title, 'text-anchor="middle" font-weight="700" letter-spacing="0.3"');
     else T(ZW / 2 + 3, 5.2, 3.6, `${school} — ${title}`, 'text-anchor="middle" font-weight="700"');
 
     // khung các khối

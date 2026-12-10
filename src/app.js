@@ -141,7 +141,7 @@
     schedulePush();
     return saved;
   };
-  const APP_BUILD = 'v60';
+  const APP_BUILD = 'v61';
   const B = () => S.batches.find(b => b.id === S.cur);
   // ---- nhắc tải bảng điểm / ảnh phiếu sau mỗi phòng thi (ghi nhận trên từng thiết bị) ----
   const expKey = id => 'tn_exp_' + id, lastKey = id => 'tn_last_' + id;
@@ -2624,7 +2624,10 @@
       <button class="btn pri full" id="prGo" style="margin-top:10px">🖨 In / Lưu PDF</button>
       <h3>Xem trước</h3><div id="prPrev" style="background:#fff;border:1px solid var(--line);border-radius:10px;overflow:hidden"></div></div>`, (mb) => {
       const pages = (school) => {
-        const info = { grade: mb.querySelector('input[name=prGrade]:checked')?.value || '', essay4: mb.querySelector('#prEssay').checked, exam: mb.querySelector('#prExam').value, year: mb.querySelector('#prYear').value, subject: mb.querySelector('#prSubj').value };
+        const gradeV = mb.querySelector('input[name=prGrade]:checked')?.value || '';
+        // lớp 10, 11 (có tự luận): PHIẾU LÀM BÀI; lớp 12 (chỉ trắc nghiệm): PHIẾU TRẢ LỜI TRẮC NGHIỆM
+        const title = gradeV === '12' ? 'PHIẾU TRẢ LỜI TRẮC NGHIỆM' : gradeV ? 'PHIẾU LÀM BÀI' : undefined;
+        const info = { title, grade: gradeV, essay4: mb.querySelector('#prEssay').checked, exam: mb.querySelector('#prExam').value, year: mb.querySelector('#prYear').value, subject: mb.querySelector('#prSubj').value };
         const mode = mb.querySelector('input[name=prMode]:checked').value; const ph = /^phach/.test(mode) || mode === 'a3' || mode === 'a4book', back = ph && mb.querySelector('#prBack').checked; mb.querySelector('#prBack').disabled = !ph;
         if (mode === 'a3') return [L.a3SVG({ school, ...info })].concat(back ? [L.a3BackSVG({ school, ...info })] : []);
         if (mode === 'a4book') return L.bookA4({ school, ...info });
