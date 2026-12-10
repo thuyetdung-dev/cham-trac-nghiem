@@ -363,7 +363,7 @@
 
   // Trang A4: mode 'phach' (đầu phách + 1 phiếu + tự luận), 'single' (1 phiếu + tự luận) hoặc 'double' (2 phiếu/A4)
   function pageSVG(mode, opts = {}) {
-    if (mode === 'back' && opts.nosbd) return backNoteSVG();
+    if (mode === 'back' && opts.nosbd) return backNoteSVG(opts);
     const W = 210, H = 297, ox = 10;
     const g = (oy, o2 = opts) => `<g transform="translate(${ox},${oy})">${zoneSVG(o2)}</g>`;
     const ruled = (y0, y1) => { let s = ''; for (let y = y0; y <= y1; y += 7.2) s += `<line x1="${ox}" y1="${y}" x2="${W - ox}" y2="${y}" stroke="#888" stroke-width="0.2" stroke-dasharray="0.4,0.9"/>`; return s; };
@@ -454,11 +454,13 @@
   const darken = s => s.replace(/#d6336c/g, '#b0104f').replace(/fill="#(555|444|333)"/g, 'fill="#111"').replace(/stroke="#555"/g, 'stroke="#111"')
     .replace(/stroke-width="([0-9.]+)"/g, (m, v) => `stroke-width="${Math.min(0.75, Math.round(+v * 1.6 * 100) / 100)}"`);
   // Mặt sau A4 của phiếu không SBD: khung lưu ý (nằm sau phần làm bài nên rọc phách vẫn còn)
-  function backNoteSVG() {
+  function backNoteSVG(opts = {}) {
+    // đề không có tự luận thì bỏ dòng 8 (làm Phần IV trên giấy thi riêng)
+    const lines = NOTE_LINES(false).slice(0, opts.essay4 ? 9 : 8);
     const W = 210, H = 297, o = [], X = 22, Wb = W - 44;
-    o.push(`<rect x="${X}" y="92" width="${Wb}" height="112" rx="3" fill="none" stroke="#111" stroke-width="0.6" stroke-dasharray="2.2,1.2"/>`);
+    o.push(`<rect x="${X}" y="92" width="${Wb}" height="${lines.length * 10.4 + 18}" rx="3" fill="none" stroke="#111" stroke-width="0.6" stroke-dasharray="2.2,1.2"/>`);
     o.push(`<text x="${W / 2}" y="104" font-size="5" text-anchor="middle" font-weight="700">THÍ SINH LƯU Ý</text>`);
-    NOTE_LINES(false).forEach((t, i) => o.push(`<text x="${X + 6}" y="${117 + i * 10.4}" font-size="3.3" xml:space="preserve">${esc(t)}</text>`));
+    lines.forEach((t, i) => o.push(`<text x="${X + 6}" y="${117 + i * 10.4}" font-size="3.3" xml:space="preserve">${esc(t)}</text>`));
     return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}mm" height="${H}mm" viewBox="0 0 ${W} ${H}" font-family="Arial, 'Times New Roman', sans-serif"><rect width="${W}" height="${H}" fill="#fff"/>${o.join('')}</svg>`;
   }
   // Tờ A3 ngang: nửa trái = phiếu trắc nghiệm có phách không SBD, nửa phải = giấy làm Phần IV (tự luận)
