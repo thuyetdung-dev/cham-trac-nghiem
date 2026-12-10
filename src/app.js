@@ -141,7 +141,7 @@
     schedulePush();
     return saved;
   };
-  const APP_BUILD = 'v62';
+  const APP_BUILD = 'v63';
   const B = () => S.batches.find(b => b.id === S.cur);
   // ---- nhắc tải bảng điểm / ảnh phiếu sau mỗi phòng thi (ghi nhận trên từng thiết bị) ----
   const expKey = id => 'tn_exp_' + id, lastKey = id => 'tn_last_' + id;
@@ -2626,8 +2626,8 @@
       const pages = (school) => {
         const gradeV = mb.querySelector('input[name=prGrade]:checked')?.value || '';
         // lớp 10, 11 (có tự luận): PHIẾU LÀM BÀI; lớp 12 (chỉ trắc nghiệm): PHIẾU TRẢ LỜI TRẮC NGHIỆM
-        const kh = gradeV.replace(',', ' VÀ ');
-        const title = gradeV === '12' ? 'PHIẾU TRẢ LỜI TRẮC NGHIỆM KHỐI 12' : gradeV ? 'PHIẾU LÀM BÀI KHỐI ' + kh : undefined;
+        const kh = gradeV.replace(',', ' VÀ KHỐI ');
+        const title = gradeV === '12' ? 'PHIẾU TRẢ LỜI TRẮC NGHIỆM KHỐI 12' : gradeV ? 'GIẤY LÀM BÀI THI KHỐI ' + kh : undefined;
         const info = { title, grade: gradeV.includes(',') ? '' : gradeV, essay4: mb.querySelector('#prEssay').checked, exam: mb.querySelector('#prExam').value, year: mb.querySelector('#prYear').value, subject: mb.querySelector('#prSubj').value };
         const mode = mb.querySelector('input[name=prMode]:checked').value; const ph = /^phach/.test(mode) || mode === 'a3' || mode === 'a4book', back = ph && mb.querySelector('#prBack').checked; mb.querySelector('#prBack').disabled = !ph;
         if (mode === 'a3') return [L.a3SVG({ school, ...info })].concat(back ? [L.a3BackSVG({ school, ...info })] : []);

@@ -332,7 +332,7 @@ header.top .userchip{flex:none}
     if (opts.d4) rect(VAR4[0] - 2, VAR4[1] - 2, 4, 4, 'fill="#000"');
     if (opts.nosbd) rect(VAR5[0] - 2, VAR5[1] - 2, 4, 4, 'fill="#000"');
     const n0 = o.length;            // từ đây trở đi là phần được giãn dọc (mẫu 4 chữ số)
-    if (opts.d4) T(opts.nosbd ? 88 : 92, 5.6, Math.min(4.6, 70 / (String(opts.title || title).length * 0.66)), title, 'text-anchor="middle" font-weight="700" letter-spacing="0.3"');
+    if (opts.d4) T(opts.nosbd ? 85 : 92, 5.6, Math.min(4.6, 77 / (String(opts.title || title).length * 0.66)), title, 'text-anchor="middle" font-weight="700" letter-spacing="0.3"');
     else T(ZW / 2 + 3, 5.2, 3.6, `${school} — ${title}`, 'text-anchor="middle" font-weight="700"');
 
     // khung các khối
@@ -1731,7 +1731,7 @@ header.top .userchip{flex:none}
     schedulePush();
     return saved;
   };
-  const APP_BUILD = 'v62';
+  const APP_BUILD = 'v63';
   const B = () => S.batches.find(b => b.id === S.cur);
   // ---- nhắc tải bảng điểm / ảnh phiếu sau mỗi phòng thi (ghi nhận trên từng thiết bị) ----
   const expKey = id => 'tn_exp_' + id, lastKey = id => 'tn_last_' + id;
@@ -4216,8 +4216,8 @@ header.top .userchip{flex:none}
       const pages = (school) => {
         const gradeV = mb.querySelector('input[name=prGrade]:checked')?.value || '';
         // lớp 10, 11 (có tự luận): PHIẾU LÀM BÀI; lớp 12 (chỉ trắc nghiệm): PHIẾU TRẢ LỜI TRẮC NGHIỆM
-        const kh = gradeV.replace(',', ' VÀ ');
-        const title = gradeV === '12' ? 'PHIẾU TRẢ LỜI TRẮC NGHIỆM KHỐI 12' : gradeV ? 'PHIẾU LÀM BÀI KHỐI ' + kh : undefined;
+        const kh = gradeV.replace(',', ' VÀ KHỐI ');
+        const title = gradeV === '12' ? 'PHIẾU TRẢ LỜI TRẮC NGHIỆM KHỐI 12' : gradeV ? 'GIẤY LÀM BÀI THI KHỐI ' + kh : undefined;
         const info = { title, grade: gradeV.includes(',') ? '' : gradeV, essay4: mb.querySelector('#prEssay').checked, exam: mb.querySelector('#prExam').value, year: mb.querySelector('#prYear').value, subject: mb.querySelector('#prSubj').value };
         const mode = mb.querySelector('input[name=prMode]:checked').value; const ph = /^phach/.test(mode) || mode === 'a3' || mode === 'a4book', back = ph && mb.querySelector('#prBack').checked; mb.querySelector('#prBack').disabled = !ph;
         if (mode === 'a3') return [L.a3SVG({ school, ...info })].concat(back ? [L.a3BackSVG({ school, ...info })] : []);
