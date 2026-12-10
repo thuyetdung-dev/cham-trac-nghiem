@@ -318,6 +318,14 @@ header.top .userchip{flex:none}
   // ================= Vẽ phiếu (SVG) =================
   const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
   const PINK = '#d6336c';
+  // Ô tròn kiểu "sáng, không nhòe": viền xám đậm mảnh, chữ trong ô hồng nhạt, nhỏ (kênh đỏ gần như không thấy) – bút chì tô đè lên là che hết,
+  // ảnh chụp ô trống gần như trắng nên ô tô nổi rõ. Nét viết bằng style để không bị khâu "in đậm" làm dày thêm.
+  const BUB = { stroke: '#333', w: 0.2, text: '#e58aa6' };
+  const bubbleSVG = (b, k) => {
+    const fs = b.r * 0.95 * k;
+    return `<circle cx="${b.x}" cy="${b.y}" r="${b.r}" fill="none" stroke="${BUB.stroke}" style="stroke-width:${BUB.w}"/>` +
+      `<text x="${b.x}" y="${b.y + fs * 0.36}" font-size="${fs}" text-anchor="middle" style="fill:${BUB.text}">${esc(b.label)}</text>`;
+  };
 
   function zoneSVG(opts = {}) {
     const school = esc(opts.school || 'TRƯỜNG THPT PHAN ĐĂNG LƯU');
@@ -485,9 +493,7 @@ header.top .userchip{flex:none}
     for (const b of G.bubbles) {
       if (b.id.startsWith('p3_') && +b.id.split('_')[1] >= P3N) continue;
       if (opts.nosbd && b.id.startsWith('sbd_')) continue;
-      o.push(`<circle cx="${b.x}" cy="${b.y}" r="${b.r}" fill="none" stroke="${PINK}" stroke-width="0.28"/>`);
-      const fs = b.r * 1.05;
-      o.push(`<text x="${b.x}" y="${b.y + fs * 0.36}" font-size="${fs}" text-anchor="middle" fill="${PINK}">${esc(b.label)}</text>`);
+      o.push(bubbleSVG(b, 1.0));
     }
     return o.join('');
   }
@@ -811,9 +817,7 @@ header.top .userchip{flex:none}
       }
       for (const b of bb) {
         if (b.id.startsWith('p3_') && +b.id.split('_')[1] >= P3N) continue;
-        o.push(`<circle cx="${b.x}" cy="${b.y}" r="${b.r}" fill="none" stroke="${PINK}" stroke-width="0.32"/>`);
-        const fs = b.r * 1.1;
-        o.push(`<text x="${b.x}" y="${b.y + fs * 0.36}" font-size="${fs}" text-anchor="middle" fill="${PINK}">${esc(b.label)}</text>`);
+        o.push(bubbleSVG(b, 1.05));
       }
       return o.join('');
     };
