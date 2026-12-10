@@ -286,6 +286,8 @@
     const exam = up(opts.exam), year = String(opts.year || '').trim(), subj = up(opts.subject);
     const examLine = exam ? esc(/^(KỲ|KIỂM TRA|ĐỀ|THI)/.test(exam) ? exam : 'KỲ KIỂM TRA ' + exam) : 'KỲ KIỂM TRA ' + '.'.repeat(30);
     const yearLine = 'NĂM HỌC ' + (year ? esc(year.replace(/\s*[-–]\s*/, ' – ')) : '20....... – 20.......');
+    // khối lớp in sẵn sau chữ "Lớp:" (học sinh ghi tiếp tên lớp, VD 12A11)
+    const gr = String(opts.grade || '').trim(), lopTxt = n => gr ? `<tspan font-weight="700" font-size="1.25em">${esc(gr)}</tspan>` + '.'.repeat(Math.max(6, n - 6)) : '.'.repeat(n);
     const subjFs = (max, w) => Math.min(max, w / Math.max(1, subj.length * 0.62));
     if (opts.nosbd) {
       // đầu phách dạng bảng (theo mẫu Hội đồng thi): mọi thông tin nhận dạng thí sinh chỉ nằm ở phần này
@@ -299,7 +301,7 @@
       ln(X0, Y1, X1, Y1, 0.45); ln(XM, Y0, XM, Y1);
       const f = 2.6, dots = n => '.'.repeat(n);
       T(X0 + 1.5, 18, f, '1. Họ và tên thí sinh: ' + dots(62));
-      T(X0 + 1.5, 23.5, f, '2. Ngày sinh: ......./......./...........   3. Lớp: ' + dots(22));
+      T(X0 + 1.5, 23.5, f, '2. Ngày sinh: ......./......./...........   3. Lớp: ' + lopTxt(22));
       T(X0 + 1.5, 29, f, '4. Số báo danh: ' + dots(70));
       T(X0 + 1.5, 34.3, f, '5. Chữ ký thí sinh: ' + dots(64));
       T(XM + 1.5, 18, f, '6. Ngày thi: ' + dots(36));
@@ -327,7 +329,7 @@
     T(98, 14.6, 2.8, yearLine, 'text-anchor="middle" font-weight="700"');
     const f = 2.75, fy = [22.5, 28.5, 34.5, 40.5, 46.5, 52.5];
     T(L0, fy[0], f, 'Họ và tên thí sinh: ' + '.'.repeat(70));
-    T(L0, fy[1], f, 'Ngày sinh: ......../......../...............      Lớp: ' + '.'.repeat(26));
+    T(L0, fy[1], f, 'Ngày sinh: ......../......../...............      Lớp: ' + lopTxt(26));
     if (subj) { T(L0, fy[2], f, 'Môn: '); T(L0 + 7, fy[2], subjFs(3.1, 41), esc(subj), 'font-weight="700"'); T(L0 + 50, fy[2], f, 'Phòng thi: ' + '.'.repeat(16)); }
     else T(L0, fy[2], f, 'Môn: ' + '.'.repeat(42) + '   Phòng thi: ' + '.'.repeat(16));
     T(L0, fy[3], f, 'Số báo danh: ' + '.'.repeat(30) + '   Mã đề: ' + '.'.repeat(16));

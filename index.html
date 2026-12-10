@@ -504,6 +504,8 @@ header.top .userchip{flex:none}
     const exam = up(opts.exam), year = String(opts.year || '').trim(), subj = up(opts.subject);
     const examLine = exam ? esc(/^(KỲ|KIỂM TRA|ĐỀ|THI)/.test(exam) ? exam : 'KỲ KIỂM TRA ' + exam) : 'KỲ KIỂM TRA ' + '.'.repeat(30);
     const yearLine = 'NĂM HỌC ' + (year ? esc(year.replace(/\s*[-–]\s*/, ' – ')) : '20....... – 20.......');
+    // khối lớp in sẵn sau chữ "Lớp:" (học sinh ghi tiếp tên lớp, VD 12A11)
+    const gr = String(opts.grade || '').trim(), lopTxt = n => gr ? `<tspan font-weight="700" font-size="1.25em">${esc(gr)}</tspan>` + '.'.repeat(Math.max(6, n - 6)) : '.'.repeat(n);
     const subjFs = (max, w) => Math.min(max, w / Math.max(1, subj.length * 0.62));
     if (opts.nosbd) {
       // đầu phách dạng bảng (theo mẫu Hội đồng thi): mọi thông tin nhận dạng thí sinh chỉ nằm ở phần này
@@ -517,7 +519,7 @@ header.top .userchip{flex:none}
       ln(X0, Y1, X1, Y1, 0.45); ln(XM, Y0, XM, Y1);
       const f = 2.6, dots = n => '.'.repeat(n);
       T(X0 + 1.5, 18, f, '1. Họ và tên thí sinh: ' + dots(62));
-      T(X0 + 1.5, 23.5, f, '2. Ngày sinh: ......./......./...........   3. Lớp: ' + dots(22));
+      T(X0 + 1.5, 23.5, f, '2. Ngày sinh: ......./......./...........   3. Lớp: ' + lopTxt(22));
       T(X0 + 1.5, 29, f, '4. Số báo danh: ' + dots(70));
       T(X0 + 1.5, 34.3, f, '5. Chữ ký thí sinh: ' + dots(64));
       T(XM + 1.5, 18, f, '6. Ngày thi: ' + dots(36));
@@ -545,7 +547,7 @@ header.top .userchip{flex:none}
     T(98, 14.6, 2.8, yearLine, 'text-anchor="middle" font-weight="700"');
     const f = 2.75, fy = [22.5, 28.5, 34.5, 40.5, 46.5, 52.5];
     T(L0, fy[0], f, 'Họ và tên thí sinh: ' + '.'.repeat(70));
-    T(L0, fy[1], f, 'Ngày sinh: ......../......../...............      Lớp: ' + '.'.repeat(26));
+    T(L0, fy[1], f, 'Ngày sinh: ......../......../...............      Lớp: ' + lopTxt(26));
     if (subj) { T(L0, fy[2], f, 'Môn: '); T(L0 + 7, fy[2], subjFs(3.1, 41), esc(subj), 'font-weight="700"'); T(L0 + 50, fy[2], f, 'Phòng thi: ' + '.'.repeat(16)); }
     else T(L0, fy[2], f, 'Môn: ' + '.'.repeat(42) + '   Phòng thi: ' + '.'.repeat(16));
     T(L0, fy[3], f, 'Số báo danh: ' + '.'.repeat(30) + '   Mã đề: ' + '.'.repeat(16));
@@ -1729,7 +1731,7 @@ header.top .userchip{flex:none}
     schedulePush();
     return saved;
   };
-  const APP_BUILD = 'v59';
+  const APP_BUILD = 'v60';
   const B = () => S.batches.find(b => b.id === S.cur);
   // ---- nhắc tải bảng điểm / ảnh phiếu sau mỗi phòng thi (ghi nhận trên từng thiết bị) ----
   const expKey = id => 'tn_exp_' + id, lastKey = id => 'tn_last_' + id;
@@ -4192,6 +4194,9 @@ header.top .userchip{flex:none}
         <div><label class="f">Môn thi</label><input type="text" id="prSubj" placeholder="VD: TOÁN" value="${esc(S.set.prSubj ?? 'TOÁN')}"></div>
       </div>
       <div class="mute" style="margin-top:2px">Để trống ô nào thì phiếu in dòng chấm để ghi tay ô đó.</div>
+      <label class="f" style="margin-top:6px">Khối lớp <span class="mute">(in sẵn sau chữ “Lớp:”, tự chọn kiểu phiếu)</span></label>
+      <div class="row" style="gap:6px;flex-wrap:wrap">${[['10', 'Lớp 10 – có tự luận'], ['11', 'Lớp 11 – có tự luận'], ['12', 'Lớp 12 – không tự luận'], ['', 'Không ghi']].map(([v, t]) =>
+        `<label class="toggle" style="margin:0"><input type="radio" name="prGrade" value="${v}" ${(S.set.prGrade ?? '') === v ? 'checked' : ''}> <span>${t}</span></label>`).join('')}</div>
       <label class="f">Kiểu trang</label>
       <label class="toggle"><input type="radio" name="prMode" value="phachP" checked> <span><b>Có phách, phần làm bài KHÔNG có SBD</b> – mã đề 4 số, ô tô to, in đậm (A4; mặt sau in lưu ý)</span></label>
       <label class="toggle" style="margin-top:6px"><input type="radio" name="prMode" value="a3"> <span><b>Tờ A3 gấp đôi (4 trang): trang 1 phiếu trắc nghiệm, trang 2–4 giấy làm tự luận</b> – in 2 mặt khổ <b>A3 ngang</b>, lật theo <b>cạnh ngắn</b>, rồi gấp đôi</span></label>
@@ -4209,7 +4214,7 @@ header.top .userchip{flex:none}
       <button class="btn pri full" id="prGo" style="margin-top:10px">🖨 In / Lưu PDF</button>
       <h3>Xem trước</h3><div id="prPrev" style="background:#fff;border:1px solid var(--line);border-radius:10px;overflow:hidden"></div></div>`, (mb) => {
       const pages = (school) => {
-        const info = { essay4: mb.querySelector('#prEssay').checked, exam: mb.querySelector('#prExam').value, year: mb.querySelector('#prYear').value, subject: mb.querySelector('#prSubj').value };
+        const info = { grade: mb.querySelector('input[name=prGrade]:checked')?.value || '', essay4: mb.querySelector('#prEssay').checked, exam: mb.querySelector('#prExam').value, year: mb.querySelector('#prYear').value, subject: mb.querySelector('#prSubj').value };
         const mode = mb.querySelector('input[name=prMode]:checked').value; const ph = /^phach/.test(mode) || mode === 'a3' || mode === 'a4book', back = ph && mb.querySelector('#prBack').checked; mb.querySelector('#prBack').disabled = !ph;
         if (mode === 'a3') return [L.a3SVG({ school, ...info })].concat(back ? [L.a3BackSVG({ school, ...info })] : []);
         if (mode === 'a4book') return L.bookA4({ school, ...info });
@@ -4217,11 +4222,15 @@ header.top .userchip{flex:none}
         return [d4 ? 'phach' : mode].concat(back ? [/4$/.test(mode) ? 'back4' : 'back'] : []).map(m => L.pageSVG(m, { school, d4, nosbd, ...info }));
       };
       const prev = () => { mb.querySelector('#prPrev').innerHTML = pages(mb.querySelector('#prSchool').value).map(s => s.replace(/width="(210|420)mm" height="297mm"/, 'width="100%"')).join('<div style="border-top:2px dashed var(--line)"></div>'); };
+      // lớp 12: phiếu trắc nghiệm không tự luận; lớp 10, 11: tờ A3 gấp đôi có giấy làm tự luận
+      const byGrade = g => { if (!g) return; const m = g === '12' ? 'phachP' : 'a3'; mb.querySelector(`input[name=prMode][value=${m}]`).checked = true; mb.querySelector('#prEssay').checked = g !== '12'; mb.querySelector('#prBack').checked = true; };
+      if (S.set.prGrade) byGrade(S.set.prGrade);
       prev();
+      mb.addEventListener('change', e => { if (e.target.name === 'prGrade') byGrade(e.target.value); });
       mb.addEventListener('input', prev); mb.addEventListener('change', prev);
       mb.querySelector('#prGo').onclick = () => {
         S.set.school = mb.querySelector('#prSchool').value.trim() || S.set.school;
-        S.set.prExam = mb.querySelector('#prExam').value.trim(); S.set.prYear = mb.querySelector('#prYear').value.trim(); S.set.prSubj = mb.querySelector('#prSubj').value.trim(); S.set.prEssay = mb.querySelector('#prEssay').checked; save('set');
+        S.set.prExam = mb.querySelector('#prExam').value.trim(); S.set.prYear = mb.querySelector('#prYear').value.trim(); S.set.prSubj = mb.querySelector('#prSubj').value.trim(); S.set.prEssay = mb.querySelector('#prEssay').checked; S.set.prGrade = mb.querySelector('input[name=prGrade]:checked')?.value || ''; save('set');
         const pg = pages(S.set.school), a3 = pg.some(x => /width="420mm"/.test(x));
         $('#printArea').innerHTML = pg.map(s => `<div class="pg${/width="420mm"/.test(s) ? ' a3' : ''}">${s}</div>`).join('');
         // khổ giấy đặt cho cả lượt in (trình duyệt bỏ qua khổ riêng từng trang với vùng in đặt tuyệt đối → tờ A3 bị in thành A4, mất nửa phải)
