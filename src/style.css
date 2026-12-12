@@ -184,3 +184,16 @@ header.top h1{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 @media (max-width:640px){header.top,nav.tabs{--fz:1}header.top{gap:6px;padding:10px 10px}header.top .hbtn{padding:3px 7px}}
 @media (min-width:1000px){.wrap{padding-bottom:100px}}
 header.top .userchip{flex:none}
+
+nav.tabs button{position:relative}
+nav.tabs .nbadge{position:absolute;top:3px;left:calc(50% + 8px);min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:#dc2626;color:#fff;font-size:11px;line-height:18px;font-weight:700}
+@media (max-width:520px){nav.tabs button{font-size:11px;padding:7px 1px 8px}nav.tabs button .i{font-size:19px}}
+.flow{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 10px}
+.flow span{padding:4px 10px;border-radius:999px;background:#eef2ff;color:#334;font-size:calc(12.5px * var(--fz));font-weight:600}
+.flow span.on{background:var(--pri);color:#fff}
+.chk{display:flex;gap:10px;align-items:flex-start;padding:9px 0;border-bottom:1px solid var(--line);font-size:calc(14.5px * var(--fz))}
+.chk:last-child{border-bottom:0}
+.chk .ic{font-size:calc(20px * var(--fz));line-height:1.1}
+.failrow{display:flex;gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}
+.failrow img{width:64px;height:84px;object-fit:cover;border-radius:6px;border:1px solid var(--line);flex:none}
+.tissue{color:#b42318;font-size:calc(12px * var(--fz));font-weight:600;display:block;margin-top:2px}

@@ -199,6 +199,19 @@ header.top h1{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 @media (min-width:1000px){.wrap{padding-bottom:100px}}
 header.top .userchip{flex:none}
 
+nav.tabs button{position:relative}
+nav.tabs .nbadge{position:absolute;top:3px;left:calc(50% + 8px);min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:#dc2626;color:#fff;font-size:11px;line-height:18px;font-weight:700}
+@media (max-width:520px){nav.tabs button{font-size:11px;padding:7px 1px 8px}nav.tabs button .i{font-size:19px}}
+.flow{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 10px}
+.flow span{padding:4px 10px;border-radius:999px;background:#eef2ff;color:#334;font-size:calc(12.5px * var(--fz));font-weight:600}
+.flow span.on{background:var(--pri);color:#fff}
+.chk{display:flex;gap:10px;align-items:flex-start;padding:9px 0;border-bottom:1px solid var(--line);font-size:calc(14.5px * var(--fz))}
+.chk:last-child{border-bottom:0}
+.chk .ic{font-size:calc(20px * var(--fz));line-height:1.1}
+.failrow{display:flex;gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}
+.failrow img{width:64px;height:84px;object-fit:cover;border-radius:6px;border:1px solid var(--line);flex:none}
+.tissue{color:#b42318;font-size:calc(12px * var(--fz));font-weight:600;display:block;margin-top:2px}
+
 </style>
 <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js" crossorigin="anonymous" defer></script>
 <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js" crossorigin="anonymous" defer></script>
@@ -208,11 +221,12 @@ header.top .userchip{flex:none}
 <main class="wrap" id="main"></main>
 <button class="fab hidden" id="fab" title="Tạo đợt chấm mới">+</button>
 <nav class="tabs hidden" id="nav">
-  <button data-tab="cham"><span class="i">📷</span>Chấm bài</button>
   <button data-tab="key"><span class="i">📝</span>Đáp án</button>
   <button data-tab="stu"><span class="i">👥</span>Thí sinh</button>
+  <button data-tab="quet"><span class="i">📷</span>Quét ảnh</button>
+  <button data-tab="rs"><span class="i">🔍</span>Rà soát<b class="nbadge hidden" id="rsBadge"></b></button>
+  <button data-tab="cham"><span class="i">✅</span>Chấm bài</button>
   <button data-tab="res"><span class="i">📊</span>Kết quả</button>
-  <button data-tab="img"><span class="i">🖼</span>Ảnh phiếu</button>
 </nav>
 <div id="printArea"></div>
 <script>
@@ -1726,7 +1740,7 @@ header.top .userchip{flex:none}
   });
   let S = freshState();
   let RES = [];                 // kết quả của đợt đang mở
-  let view = 'home', tab = 'cham', keyIdx = 0, resSort = 'new', reviewOnly = false, stuFilter = '', lastResult = null;
+  let view = 'home', tab = 'quet', rsAll = false, keyIdx = 0, resSort = 'new', reviewOnly = false, stuFilter = '', lastResult = null;
   const save = (what) => {
     if (what === 'set') S.set.upd = Date.now();
     else if (view === 'batch' && B()) B().upd = Date.now();
@@ -1735,7 +1749,7 @@ header.top .userchip{flex:none}
     schedulePush();
     return saved;
   };
-  const APP_BUILD = 'v63';
+  const APP_BUILD = 'v65';
   const B = () => S.batches.find(b => b.id === S.cur);
   // ---- nhắc tải bảng điểm / ảnh phiếu sau mỗi phòng thi (ghi nhận trên từng thiết bị) ----
   const expKey = id => 'tn_exp_' + id, lastKey = id => 'tn_last_' + id;
@@ -1746,7 +1760,7 @@ header.top .userchip{flex:none}
   const needExport = id => lastGradedAt(id) > exportedAt(id);
   function exportReminderHTML(b) {
     if (!b || !RES.length) return '';
-    const exp = exportedAt(b.id), n = RES.filter(r => r.time > exp).length;
+    const exp = exportedAt(b.id), n = RES.filter(r => isGraded(r) && (r.gradedAt || r.time) > exp).length;
     if (!n) return '';
     return `<div class="warnbox remind"><b>📥 Có ${n} bài chấm chưa tải về máy.</b><br>
       Chấm xong mỗi phòng thi (mỗi lớp), thầy cô nhớ <b>tải bảng điểm và ảnh phiếu</b> để lưu hồ sơ${cloudOn() ? '' : ' – <b>đang dùng không đăng nhập nên dữ liệu chỉ nằm trên máy này</b>, xoá dữ liệu trình duyệt là mất'}.
@@ -1834,6 +1848,33 @@ header.top .userchip{flex:none}
   }
   const reviewSignature = (r, issues) => JSON.stringify([r.sbd, r.made, r.p1, r.p2, r.p3, issues]);
   const pendingReading = (r, issues) => issues.length > 0 && r.reviewedReading !== reviewSignature(r, issues);
+  // ---- quy trình: 1 Quét ảnh → 2 Rà soát → 3 Chấm bài → 4 Kết quả ----
+  // Bài quét từ ảnh (chọn ảnh có sẵn, chụp ảnh, Google Drive) có graded === false cho tới khi bấm "Chấm bài".
+  // Bài chấm bằng camera và bài chấm từ bản cũ không có cờ này nên vẫn tính là đã chấm.
+  const isGraded = r => r.graded !== false;
+  const FAILED = new Map();   // ảnh không đọc được trong phiên làm việc: batchId → [{ name, reason, url }]
+  function preIssues(b, r, groups) {
+    const out = [], group = groups && groups.get(gkey(r));
+    if (!normSbd(r.sbd)) out.push(isStt(b) ? 'Chưa có số thứ tự bài' : noSbd(r) ? 'Không có số báo danh' : 'Số báo danh đọc chưa đủ');
+    if (r.idCheck) out.push('Cần kiểm tra Số phách / STT');
+    if (group && group.needsChoice) out.push('Trùng ' + idName(b) + ' với bài khác');
+    if (!cleanMade(r.made)) out.push('Không tô mã đề');
+    else if (Object.keys(b.keys).length && !keyFor(b, r.made)) out.push('Mã đề ' + r.made + ' chưa có đáp án');
+    const iss = readingIssues(r, b);
+    if (pendingReading(r, iss)) out.push(...iss);
+    return out;
+  }
+  // lưu ý không chặn việc chấm (SBD đủ số nhưng không có trong danh sách)
+  function preNotes(b, r) {
+    if (isStt(b) || r.lay === 'std4p' || !b.students.length || !normSbd(r.sbd)) return [];
+    return studentOf(b, realSbd(b, r)) ? [] : [idName(b) + ' ' + r.sbd + ' không có trong danh sách'];
+  }
+  function reviewList(b = B()) {
+    const groups = paperGroups(b, RES);
+    return RES.filter(r => !isGraded(r)).map(r => ({ r, iss: preIssues(b, r, groups) })).filter(x => x.iss.length);
+  }
+  const flowHTML = step => `<div class="flow">${['1 · Quét ảnh', '2 · Rà soát', '3 · Chấm bài', '4 · Kết quả'].map((t, i) =>
+    `<span data-tab="${['quet', 'rs', 'cham', 'res'][i]}" style="cursor:pointer" class="${i + 1 === step ? 'on' : ''}">${t}</span>`).join('<span style="background:none;padding:4px 0">›</span>')}</div>`;
   const P2QC = [0, 0.1, 0.25, 0.5, 1];
   function grade(r, b) {
     const cfg = b.cfg, kf = keyFor(b, r.made), N = nums(b);
@@ -1899,7 +1940,7 @@ header.top .userchip{flex:none}
   };
   // số thứ tự tiếp theo trong phòng (mẫu có phách, không có SBD)
   const nextStt = (batchId, phach) => String(1 + RES.filter(x => x.batchId === batchId && normPhach(x.phach) === normPhach(phach)).reduce((m, x) => Math.max(m, +normSbd(x.sbd) || 0), 0)).padStart(2, '0');
-  async function gradeSource(src, w, h, batchId) {
+  async function gradeSource(src, w, h, batchId, review = false) {
     if (S.cur !== batchId || view !== 'batch') throw new Error('Đợt chấm đã thay đổi');
     const c = toCanvas(src, w, h, 2400);
     const img = c.getContext('2d').getImageData(0, 0, c.width, c.height);
@@ -1938,6 +1979,7 @@ header.top .userchip{flex:none}
       if (!normSbd(rec.sbd)) rec.sbd = r.layout === 'std4p' ? nextStt(batchId, rec.phach) : nextStt(batchId);
       if (sbdRead) rec.sbdRead = sbdRead;
     }
+    if (review) rec.graded = false;
     rec.synced = false;
     await resPut(rec);
     noteGraded(batchId, rec.time);
@@ -1984,7 +2026,7 @@ header.top .userchip{flex:none}
     ctx.setTransform(1, 0, 0, 1, 0, 0);
   }
   async function drawSheet(canvas, rec, b = B()) {
-    const g = grade(rec, b), kf = keyFor(b, rec.made), N = nums(b);
+    const g = grade(rec, b), kf = isGraded(rec) ? keyFor(b, rec.made) : null, N = nums(b);
     let bmp;
     if (rec.img) bmp = await createImageBitmap(rec.img);
     else if (rec.imgUrl) bmp = await createImageBitmap(await remoteImg(rec.imgUrl));
@@ -2785,9 +2827,13 @@ header.top .userchip{flex:none}
     let top = `<div class="card" style="background:var(--pri);color:#fff;padding:10px 12px;display:flex;align-items:center;gap:8px">
       <button class="btn sm" data-act="home" style="background:#ffffff22;color:#fff;border-color:#ffffff44">‹ Các đợt chấm</button>
       <b style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(b.name)}</b></div>`;
-    main.innerHTML = syncConflictNotice() + top + ({ cham: chamHTML, key: keyHTML, stu: stuHTML, res: resHTML, img: imgHTML })[tab]();
-    if (tab === 'img') paintThumbs();
-    if (tab === 'cham' && lastResult) paintLast();
+    if (tab === 'img') tab = 'rs';
+    nav.querySelectorAll('button').forEach(x => x.classList.toggle('on', x.dataset.tab === tab));
+    const bd = $('#rsBadge'), nrs = reviewList(b).length + (FAILED.get(b.id) || []).length;
+    if (bd) { bd.textContent = nrs; bd.classList.toggle('hidden', !nrs); }
+    main.innerHTML = syncConflictNotice() + top + ({ quet: quetHTML, rs: rsHTML, cham: gradeHTML, key: keyHTML, stu: stuHTML, res: resHTML })[tab]();
+    if (tab === 'rs') paintThumbs();
+    if (tab === 'quet' && lastResult) paintLast();
   }
 
   // ---------------- màn hình: các đợt ----------------
@@ -2810,20 +2856,99 @@ header.top .userchip{flex:none}
   }
 
   // ---------------- tab: chấm bài ----------------
-  function chamHTML() {
-    const b = B(), nk = Object.keys(b.keys).length;
-    let h = exportReminderHTML(b) + `<div class="card">
-      ${nk ? '' : `<div class="warnbox">Đợt này chưa có đáp án. Vẫn chấm được (lưu bài làm), nhập đáp án sau thì điểm tự tính lại.</div>`}
-      <button class="btn pri big" data-act="cam">📷 Chấm bằng camera</button>
-      <div class="grid2" style="margin-top:8px">
-        <label class="btn">📸 Chụp và chấm<input type="file" accept="image/*" capture="environment" class="hidden" data-file="one"></label>
-        <label class="btn">🖼 Chọn ảnh có sẵn<input type="file" accept="image/*" multiple class="hidden" data-file="many"></label>
+  function quetHTML() {
+    const b = B(), nk = Object.keys(b.keys).length, ung = RES.filter(r => !isGraded(r)).length;
+    return flowHTML(1) + `<div class="card">
+      <h2>Bước 1 · Quét ảnh phiếu</h2>
+      ${nk ? '' : `<div class="warnbox">Đợt này chưa có đáp án. Vẫn quét được, nhưng nên nhập đáp án (tab 📝 Đáp án) trước khi chấm.</div>`}
+      <div class="grid2" style="margin-top:6px">
+        <label class="btn pri big">🖼 Chọn ảnh có sẵn<input type="file" accept="image/*" multiple class="hidden" data-file="many"></label>
+        <label class="btn big">📸 Chụp ảnh<input type="file" accept="image/*" capture="environment" class="hidden" data-file="one"></label>
       </div>
       <button class="btn full" data-act="gdrive" style="margin-top:8px">☁️ Lấy ảnh từ Google Drive</button>
-      <div class="row" style="margin-top:8px"><button class="btn sm" data-act="print">🖨 In phiếu trả lời</button></div>
+      <div class="mute" style="margin-top:8px">Ở bước này app <b>chỉ đọc phiếu, chưa tính điểm</b>. Quét xong sang <b>2 · Rà soát</b> để sửa các phiếu đọc sai, rồi sang <b>3 · Chấm bài</b> bấm chấm một lần.</div>
+      ${ung ? `<div class="row" style="margin-top:10px"><button class="btn sm pri" data-tab="rs">🔍 Rà soát ${ung} phiếu chưa chấm ›</button></div>` : ''}
+    </div><div id="lastBox"></div>
+    <div class="card"><h2>Chấm nhanh bằng camera</h2>
+      <div class="mute" style="margin-bottom:8px">Đưa từng phiếu vào camera: app chấm và hiện điểm ngay, không qua bước rà soát.</div>
+      <button class="btn big full" data-act="cam">📷 Chấm bằng camera</button></div>
+    <div class="card"><div class="row" style="align-items:center"><button class="btn sm" data-act="print">🖨 In phiếu trả lời</button></div>
       <div class="mute" style="margin-top:8px">Đặt phiếu phẳng, đủ sáng, chụp thấy đủ <b>6 ô vuông đen</b> (4 góc + 2 giữa mép) của vùng tô. Không cần chụp phần tự luận.</div>
-    </div><div id="lastBox"></div>`;
+    </div>`;
+  }
+
+  // ---------------- bước 2: rà soát ảnh phiếu ----------------
+  function rsHTML() {
+    const b = B(), groups = paperGroups(b, RES), fails = FAILED.get(b.id) || [];
+    const items = RES.map(r => ({ r, iss: isGraded(r) ? [] : preIssues(b, r, groups), note: isGraded(r) ? [] : preNotes(b, r) }));
+    const need = items.filter(x => x.iss.length), ung = items.filter(x => !isGraded(x.r)).length;
+    let h = flowHTML(2) + `<div class="card"><h2>Bước 2 · Rà soát ảnh phiếu</h2>
+      <div class="stats" style="font-size:calc(14px * var(--fz))"><span>Đã quét <b>${RES.length}</b></span><span>Chưa chấm <b>${ung}</b></span><span style="color:#b42318">Cần rà soát <b>${need.length}</b></span>${fails.length ? `<span style="color:#b42318">Ảnh không đọc được <b>${fails.length}</b></span>` : ''}</div>
+      ${need.length ? `<div class="warnbox">Chạm vào từng phiếu có ghi lỗi màu đỏ, đối chiếu với ảnh rồi sửa (số báo danh, mã đề, ô tô…). Sửa xong, phiếu tự ra khỏi danh sách. Nếu app đọc đúng (học sinh tô 2 ô thật) thì bấm <b>Đã đối chiếu, giữ kết quả đọc</b>.</div>`
+        : ung ? `<div class="okbox">✔ Không còn phiếu cần rà soát. <button class="btn sm pri" data-tab="cham" style="margin-left:6px">Sang bước 3: Chấm bài ›</button></div>`
+        : `<div class="mute">Không có phiếu nào đang chờ chấm.${RES.length ? '' : ' Sang bước 1 để quét ảnh phiếu.'}</div>`}
+      <div class="row" style="margin-top:10px;align-items:center"><label class="toggle"><input type="checkbox" data-rsall ${rsAll ? 'checked' : ''}> Hiện tất cả ảnh (${RES.length})</label>
+        ${RES.length ? `<button class="btn sm" data-act="zipmarked">⬇ Tải tất cả ảnh</button><button class="btn sm" data-act="movepapers">↪ Chuyển phiếu sang đợt khác</button>` : ''}</div>
+      <div class="mute" style="margin-top:6px">Phiếu chưa chấm: vòng <b style="color:#7c3aed">tím</b> là ô app đọc được là đã tô, vòng <b style="color:#2563eb">xanh dương</b> là SBD, mã đề. Phiếu đã chấm: <b style="color:#16a34a">xanh</b> đúng, <b style="color:#dc2626">đỏ</b> sai. Chạm vào ảnh để xem lớn và sửa.</div></div>`;
+    if (fails.length) h += `<div class="card"><h2>Ảnh không đọc được (${fails.length})</h2>
+      <div class="mute">Các ảnh này không thấy đủ 6 ô vuông đen hoặc bị mờ, nghiêng. Chụp lại phiếu rồi quét lại ở bước 1.</div>
+      ${fails.map((f, i) => `<div class="failrow">${f.url ? `<img src="${f.url}" alt="">` : ''}<div style="flex:1;min-width:0"><b>${esc(f.name)}</b><span class="tissue">${esc(f.reason)}</span></div><button class="btn sm" data-act="dropfail" data-i="${i}">Bỏ qua</button></div>`).join('')}
+      <div class="row" style="margin-top:8px"><button class="btn sm" data-act="dropfail" data-i="all">Bỏ qua tất cả</button><button class="btn sm pri" data-tab="quet">📷 Quét lại ở bước 1</button></div></div>`;
+    const key = r => (+normSbd(r.sbd) || 1e12);
+    const show = (rsAll ? items : need).slice().sort((x, y) => (y.iss.length > 0) - (x.iss.length > 0) || key(x.r) - key(y.r));
+    if (show.length) h += `<div class="card"><div class="thumbs">${show.map(({ r, iss, note }) => {
+      const g = grade(r, b), s = studentOf(b, realSbd(b, r));
+      const sc = !isGraded(r) ? '<b style="color:var(--mute)">Chưa chấm</b>' : `<b>${g.has ? fmt(g.total) + (g.missing.length ? ' · Tạm tính' : '') : '—'}</b>`;
+      return `<div class="thumb" data-act="openres" data-id="${r.id}" ${iss.length ? 'style="border:2px solid #f04438"' : ''}><canvas data-th="${r.id}"></canvas><div class="tcap">${sc} <span>${s ? esc(s.name) : esc(idText(b, r))}</span>
+        <small>${esc(idText(b, r))} · Mã đề ${esc(r.made || '—')}</small>${iss.map(t => `<span class="tissue">⚠ ${esc(t)}</span>`).join('')}${note.map(t => `<span class="tissue" style="color:#b54708">ℹ ${esc(t)}</span>`).join('')}</div></div>`;
+    }).join('')}</div></div>`;
+    if (need.length) h += `<div class="card"><button class="btn full" data-tab="cham">Bỏ qua, sang bước 3: Chấm bài ›</button><div class="mute" style="margin-top:6px">Phiếu còn lỗi sẽ chưa được chấm cho tới khi rà soát xong.</div></div>`;
     return h;
+  }
+
+  // ---------------- bước 3: chấm một lần ----------------
+  function gradeHTML() {
+    const b = B(), fails = FAILED.get(b.id) || [], groups = paperGroups(b, RES);
+    const ung = RES.filter(r => !isGraded(r)), bad = ung.filter(r => preIssues(b, r, groups).length), ready = ung.length - bad.length;
+    const done = RES.length - ung.length, codes = Object.keys(b.keys).sort(), miss = codes.filter(c => missingKey(b, b.keys[c]).length);
+    const chk = (ok, t) => `<div class="chk"><span class="ic">${ok === true ? '✅' : ok === false ? '⚠️' : 'ℹ️'}</span><div style="flex:1">${t}</div></div>`;
+    let h = flowHTML(3) + `<div class="card"><h2>Bước 3 · Chấm bài</h2>
+      <div class="mute" style="margin-bottom:4px">Kiểm tra lần cuối rồi bấm chấm. App tính điểm <b>một lần</b> cho tất cả phiếu đã rà soát xong.</div>
+      ${chk(codes.length > 0 && !miss.length, codes.length ? `Đáp án: <b>${codes.length}</b> mã đề (${codes.map(esc).join(', ')})${miss.length ? ` – mã đề <b>${miss.map(esc).join(', ')}</b> còn thiếu đáp án <button class="btn sm" data-tab="key">Sửa đáp án</button>` : ''}` : `<b>Chưa nhập đáp án</b> <button class="btn sm" data-tab="key">Nhập đáp án</button>`)}
+      ${chk(b.students.length ? true : null, b.students.length ? `Danh sách: <b>${b.students.length}</b> thí sinh` : 'Chưa nhập danh sách thí sinh (không bắt buộc – bảng điểm sẽ không có họ tên)')}
+      ${chk(ung.length ? true : null, `Phiếu chờ chấm: <b>${ung.length}</b>${done ? ` · đã chấm trước đó: <b>${done}</b>` : ''}`)}
+      ${chk(!bad.length, bad.length ? `Còn <b>${bad.length}</b> phiếu cần rà soát (chưa được chấm) <button class="btn sm" data-tab="rs">Rà soát</button>` : 'Không còn phiếu cần rà soát')}
+      ${fails.length ? chk(false, `<b>${fails.length}</b> ảnh không đọc được – chụp lại và quét lại <button class="btn sm" data-tab="rs">Xem</button>`) : ''}
+      ${tlOn(b) ? chk(null, 'Đề có tự luận: chấm xong thì nhập điểm tự luận ở tab 📊 Kết quả hoặc 👥 Thí sinh.') : ''}
+    </div>`;
+    if (!codes.length) h += `<div class="card"><div class="warnbox">Nhập đáp án trước khi chấm.</div></div>`;
+    else if (!ung.length) h += `<div class="card">${RES.length ? `<div class="okbox">✔ Tất cả phiếu đã được chấm.</div><button class="btn pri full" data-tab="res" style="margin-top:8px">📊 Xem kết quả ›</button>`
+      : `<div class="mute">Chưa có phiếu nào.</div><button class="btn pri full" data-tab="quet" style="margin-top:8px">📷 Sang bước 1: Quét ảnh</button>`}</div>`;
+    else h += `<div class="card"><button class="btn pri big full" data-act="gradeall" ${ready ? '' : 'disabled'}>✅ Chấm ${ready} phiếu</button>
+      ${bad.length ? `<div class="mute" style="margin-top:6px">${bad.length} phiếu còn lỗi để lại, rà soát xong quay lại bấm chấm tiếp.</div>` : ''}</div>`;
+    return h;
+  }
+  let gradingAll = false;
+  async function gradeAll() {
+    if (gradingAll) return;
+    const b = B(), groups = paperGroups(b, RES);
+    const list = RES.filter(r => !isGraded(r) && !preIssues(b, r, groups).length);
+    if (!list.length) return;
+    const miss = Object.keys(b.keys).filter(c => missingKey(b, b.keys[c]).length);
+    if (miss.length && !confirm(`Đáp án mã đề ${miss.join(', ')} còn thiếu. Bài của các mã đề này sẽ chỉ có điểm tạm tính. Vẫn chấm?`)) return;
+    gradingAll = true;
+    const now = Date.now();
+    let fail = 0;
+    try {
+      toast(`Đang chấm ${list.length} phiếu…`, 2000);
+      for (const r of list) { r.graded = true; r.gradedAt = now; }
+      await Promise.all(list.map(r => commitResult(r, false).catch(() => { fail++; })));
+      noteGraded(b.id, now);
+    } finally { gradingAll = false; }
+    beep(true);
+    if (S.cur !== b.id || view !== 'batch') return;
+    tab = 'res'; window.scrollTo(0, 0); render();
+    toast(`Đã chấm ${list.length} phiếu` + (fail ? ` (${fail} phiếu chưa lưu được, app sẽ thử lại)` : ''), 4000);
   }
 
 
@@ -2972,14 +3097,16 @@ header.top .userchip{flex:none}
   // phiếu hoàn toàn không có SBD: không tô ô nào, không viết chữ số nào
   const noSbd = rec => !/[0-9?]/.test(String(rec.sbd || '')) && !(rec.hw && rec.hw.sbd && rec.hw.sbd.some(Boolean));
   function resultCardHTML(rec, compact) {
-    const b = B(), g = grade(rec, b), st = studentOf(b, realSbd(b, rec));
-    const sc = g.has ? `<div class="score-big">${fmt(g.total)}<small>/${fmt(g.max)}</small></div>` : `<div class="score-big" style="color:var(--mute);font-size:calc(28px * var(--fz))">Chưa có đáp án</div>`;
+    const b = B(), g0 = grade(rec, b), st = studentOf(b, realSbd(b, rec)), ungr = !isGraded(rec);
+    const g = ungr ? Object.assign({}, g0, { has: false }) : g0;
+    const sc = ungr ? `<div class="score-big" style="color:var(--mute);font-size:calc(26px * var(--fz))">Chưa chấm</div>` : g.has ? `<div class="score-big">${fmt(g.total)}<small>/${fmt(g.max)}</small></div>` : `<div class="score-big" style="color:var(--mute);font-size:calc(28px * var(--fz))">Chưa có đáp án</div>`;
     let h = `<div class="row" style="align-items:flex-start;gap:14px">${sc}<div style="flex:1;min-width:170px">
       ${g.has ? `${nums(b).n1 ? `<span class="pill">Phần I: ${fmt(g.p1)}</span>` : ''}${nums(b).n2 ? `<span class="pill">Phần II: ${fmt(g.p2)}</span>` : ''}${nums(b).n3 ? `<span class="pill">Phần III: ${fmt(g.p3)}</span>` : ''}${tlOn(b) ? `<span class="pill">Tự luận: ${g.tl != null ? fmt(g.tl) : '—'}</span>` : ''}
       <div class="mute">${[nums(b).n1 ? `Phần I đúng ${g.n1}/${g.c1.filter(x => x !== null).length}` : '', nums(b).n3 ? `Phần III đúng ${g.n3}/${g.c3.filter(x => x !== null).length}` : ''].filter(Boolean).join(' · ')}</div>` : ''}
       <div style="margin-top:4px"><b>${st ? esc(st.name) : !b.students.length && normSbd(rec.sbd) ? esc(idText(b, rec)) : '<span class="mute">(không có trong danh sách)</span>'}</b> ${st && st.cls ? '· ' + esc(st.cls) : ''}</div>
       </div></div>`;
-    if (g.missing.length) h += incompleteNotice(g.code, g.missing);
+    if (ungr) { const iss = preIssues(b, rec, paperGroups(b, RES)); h += iss.length ? `<div class="errbox"><b>Cần rà soát trước khi chấm:</b> ${iss.map(esc).join(' · ')}</div>` : `<div class="okbox">✔ Phiếu đọc ổn – sẽ được tính điểm khi bấm <b>Chấm bài</b> (bước 3).</div>`; }
+    if (g.missing.length && !ungr) h += incompleteNotice(g.code, g.missing);
     if (!keyFor(b, rec.made) && Object.keys(b.keys).length) h += `<div class="warnbox">Mã đề “${esc(rec.made)}” không khớp đề nào đã nhập.</div>`;
     const issues = readingIssues(rec, b);
     if (pendingReading(rec, issues)) h += `<div class="warnbox"><b>Cần đối chiếu ảnh phiếu. Điểm chỉ là tạm tính.</b><br>${issues.map(esc).join(' · ')}</div>`;
@@ -3011,10 +3138,19 @@ header.top .userchip{flex:none}
 
   async function paintLast() {
     const box = $('#lastBox'); if (!box || !lastResult) return;
+    let sumH = '';
+    if (lastResult.sum) {
+      const m = lastResult.sum;
+      sumH = `<div class="card"><h2>Đã quét ${m.n} ảnh</h2><div class="stats" style="font-size:calc(14px * var(--fz))"><span>Phiếu mới <b>${m.okN}</b></span>${m.dupN ? `<span>Đã có từ trước <b>${m.dupN}</b></span>` : ''}${m.bad ? `<span style="color:#b42318">Không đọc được <b>${m.bad}</b></span>` : ''}</div>
+        ${m.review || m.bad ? `<div class="warnbox" style="margin-top:8px">Có <b>${m.review}</b> phiếu cần rà soát${m.bad ? ` và <b>${m.bad}</b> ảnh không đọc được` : ''}.</div><button class="btn pri full" data-tab="rs" style="margin-top:8px">Sang bước 2: Rà soát ›</button>`
+          : `<div class="okbox" style="margin-top:8px">✔ Các phiếu đều đọc ổn.</div><button class="btn pri full" data-tab="cham" style="margin-top:8px">Sang bước 3: Chấm bài ›</button>`}
+        <div class="mute" style="margin-top:6px">Còn phiếu thì bấm <b>Chọn ảnh có sẵn</b> / <b>Chụp ảnh</b> ở trên để quét tiếp.</div></div>`;
+      if (m.multi || !lastResult.ok) { box.innerHTML = sumH; return; }
+    }
     if (!lastResult.ok) { box.innerHTML = `<div class="card"><div class="errbox">${esc(lastResult.reason || 'Không đọc được phiếu')}</div><div class="mute">Mẹo: chụp thẳng từ trên xuống, đủ sáng, không bị che ô vuông đen; phiếu không quăn gập.</div></div>`; return; }
     const rec = lastResult.rec;
-    box.innerHTML = (lastResult.errs ? `<div class="card"><div class="errbox">Không đọc được: ${esc(lastResult.errs.join(' · '))}</div></div>` : '') + `<div class="card" data-rec="${rec.id}">${resultCardHTML(rec)}
-      <div class="row" style="margin-top:10px"><button class="btn pri" data-act="nextsheet" style="flex:1">Chấm phiếu tiếp</button><button class="btn" data-act="openres" data-id="${rec.id}">Xem & sửa</button></div>
+    box.innerHTML = sumH + (lastResult.errs && !sumH ? `<div class="card"><div class="errbox">Không đọc được: ${esc(lastResult.errs.join(' · '))}</div></div>` : '') + `<div class="card" data-rec="${rec.id}">${resultCardHTML(rec)}
+      <div class="row" style="margin-top:10px"><button class="btn pri" data-act="nextsheet" style="flex:1">${isGraded(rec) ? 'Chấm phiếu tiếp' : 'Quét phiếu tiếp'}</button><button class="btn" data-act="openres" data-id="${rec.id}">Xem & sửa</button></div>
       <h3>Ảnh đã nhận diện</h3><canvas class="sheet" id="lastCanvas"></canvas>
       <div class="mute" style="margin-top:6px">Xanh lá = đúng · Đỏ = sai · Nét đứt = đáp án đúng ở câu làm sai/bỏ trống · Xanh dương = SBD, mã đề · Tím = câu chưa có đáp án.</div></div>`;
     drawSheet($('#lastCanvas'), rec).catch(() => toast('Chưa tải được ảnh phiếu'));
@@ -3022,23 +3158,30 @@ header.top .userchip{flex:none}
 
   async function handleFiles(files) {
     const box = $('#lastBox'), batchId = S.cur;
-    let okN = 0, dupN = 0, bad = 0, last = null, lastOk = null; const errs = [];
+    let okN = 0, dupN = 0, bad = 0, last = null, lastOk = null; const errs = [], fails = FAILED.get(batchId) || [];
     for (let i = 0; i < files.length; i++) {
-      if (box) box.innerHTML = `<div class="card mute">Đang chấm ${i + 1}/${files.length}…</div>`;
+      if (box) box.innerHTML = `<div class="card mute">Đang quét ${i + 1}/${files.length}…</div>`;
       await new Promise(r => setTimeout(r, 30));
+      let f = null;
       try {
-        const f = files[i].get ? await files[i].get() : files[i];
+        f = files[i].get ? await files[i].get() : files[i];
         const im = await loadImage(f);
-        const r = await gradeSource(im, im.naturalWidth, im.naturalHeight, batchId);
+        const r = await gradeSource(im, im.naturalWidth, im.naturalHeight, batchId, true);
         if (r.ok && files[i].done) files[i].done();
-        if (r.ok && r.dup) { dupN++; lastOk = r; } else if (r.ok) { okN++; lastOk = r; } else { bad++; errs.push(`${files[i].name}: ${r.reason}`); }
+        if (r.ok && r.dup) { dupN++; lastOk = r; } else if (r.ok) { okN++; lastOk = r; }
+        else { bad++; errs.push(`${files[i].name}: ${r.reason}`); fails.push({ name: files[i].name, reason: r.reason || 'Không đọc được phiếu', url: f ? URL.createObjectURL(f) : '' }); }
         last = r;
-      } catch (e) { bad++; errs.push(files[i].name + ': ' + e.message); last = { ok: false }; }
+      } catch (e) {
+        bad++; errs.push(files[i].name + ': ' + e.message); last = { ok: false };
+        if (!/Đợt chấm đã thay đổi/.test(e.message)) fails.push({ name: files[i].name, reason: e.message, url: f instanceof Blob ? URL.createObjectURL(f) : '' });
+      }
     }
+    FAILED.set(batchId, fails);
     if (S.cur !== batchId || view !== 'batch') return;
-    lastResult = lastOk || { ok: false, reason: errs.join(' · ') };
-    if (lastOk && errs.length) lastResult = Object.assign({}, lastOk, { errs });
-    if (files.length > 1 || dupN) toast(`Đã chấm ${okN} phiếu` + (dupN ? `, bỏ qua ${dupN} phiếu đã chấm rồi` : '') + (bad ? `, ${bad} ảnh không đọc được` : ''), 4000);
+    const review = reviewList(B()).length;
+    lastResult = { ok: !!lastOk, rec: lastOk && lastOk.rec, reason: errs.join(' · '), errs: errs.length ? errs : null,
+      sum: { n: files.length, okN, dupN, bad, review, multi: files.length > 1 } };
+    if (files.length > 1 || dupN) toast(`Đã quét ${okN} phiếu` + (dupN ? `, bỏ qua ${dupN} phiếu đã có` : '') + (bad ? `, ${bad} ảnh không đọc được` : ''), 4000);
     beep(!!(last && last.ok));
     render();
     if (lastOk && lastOk.rec && noSbd(lastOk.rec) && files.length === 1) toast('⚠ Phiếu không có số báo danh – để riêng bài này', 5000);
@@ -3136,7 +3279,7 @@ header.top .userchip{flex:none}
         `<div class="row" style="margin-top:8px"><button class="btn pri" id="camNext" style="flex:1">Chấm phiếu tiếp</button><button class="btn" id="camView">Xem ảnh</button></div>`;
       const next = () => { card.classList.add('hidden'); CAM.showing = false; CAM.stable = 0; clearTimeout(CAM.nextT); };
       card.querySelector('#camNext').onclick = () => { next(); CAM.armed = true; };
-      card.querySelector('#camView').onclick = () => { closeCam(); tab = 'cham'; render(); };
+      card.querySelector('#camView').onclick = () => { closeCam(); tab = 'quet'; render(); };
       if (S.set.autoNext) CAM.nextT = setTimeout(next, 2000);   // ẩn kết quả; chỉ chấm tiếp khi phiếu cũ đã rời khỏi khung
       $('#camMsg').textContent = S.set.autoNext ? 'Bỏ phiếu này ra, đưa phiếu tiếp theo vào' : 'Bấm "Chấm phiếu tiếp"';
     } catch (e) { msg.textContent = 'Lỗi: ' + e.message; }
@@ -3326,6 +3469,7 @@ header.top .userchip{flex:none}
     if (hasBatchConflict(b)) return 'Cần xử lý xung đột đồng bộ';
     if (group?.needsChoice) return 'Cần xác nhận';
     if (!paper) return 'Chưa chấm';
+    if (!isGraded(paper)) return 'Chưa chấm (chưa bấm Chấm bài)';
     if (!normSbd(paper.sbd)) return noSbd(paper) ? 'Không có số báo danh – đối chiếu phách' : 'Cần kiểm tra số báo danh';
     if (paper.idCheck) return 'Cần kiểm tra Số phách / STT';
     if (group?.paper && group.paper.id !== paper.id) return 'Phiếu đối chiếu';
@@ -3493,18 +3637,6 @@ header.top .userchip{flex:none}
 
   // ---------------- tab: kết quả ----------------
   // ---------------- tab: ảnh phiếu ----------------
-  function imgHTML() {
-    const b = B();
-    if (!RES.length) return `<div class="card"><h2>Ảnh phiếu đã chấm</h2><div class="mute">Đợt này chưa có bài nào.</div></div>`;
-    const a = RES.slice().sort((x, y) => (+normSbd(x.sbd) || 1e12) - (+normSbd(y.sbd) || 1e12));
-    return `<div class="card"><div class="row" style="align-items:center"><h2 style="margin:0;flex:1">Ảnh phiếu đã chấm (${a.length})</h2><button class="btn sm pri" data-act="zipmarked">⬇ Tải tất cả ảnh đã chấm</button><button class="btn sm" data-act="movepapers">↪ Chuyển phiếu sang đợt khác</button></div>
-      <div class="mute">Ảnh phiếu lưu riêng theo từng đợt chấm. Phiếu chấm nhầm đợt thì bấm <b>Chuyển phiếu sang đợt khác</b>.</div>
-      <div class="mute">Xếp theo ${isStt(b) ? 'số thứ tự' : 'số báo danh'}. Vòng <b style="color:#16a34a">xanh</b>: tô đúng · <b style="color:#dc2626">đỏ</b>: tô sai · <b style="color:#16a34a">xanh nét đứt</b>: đáp án đúng mà học sinh không tô. Chạm vào ảnh để xem lớn và sửa.</div>
-      <div class="thumbs">${a.map(r => {
-        const g = grade(r, b), s = studentOf(b, realSbd(b, r));
-        return `<div class="thumb" data-act="openres" data-id="${r.id}"><canvas data-th="${r.id}"></canvas><div class="tcap"><b>${g.has ? fmt(g.total) + (g.missing.length ? ' · Tạm tính' : '') : '—'}</b> <span>${s ? esc(s.name) : esc(idText(b, r))}</span><small>${esc(idText(b, r))} · Mã đề ${esc(r.made)}</small></div></div>`;
-      }).join('')}</div></div>`;
-  }
   let thumbObs = null;
   function paintThumbs() {
     if (thumbObs) thumbObs.disconnect();
@@ -3527,7 +3659,9 @@ header.top .userchip{flex:none}
     return a;
   }
   function resHTML() {
-    const b = B();
+    const b = B(), nUng = RES.filter(r => !isGraded(r)).length;
+    const ungH = nUng ? `<div class="warnbox">Còn <b>${nUng}</b> phiếu chưa chấm (chờ rà soát / chưa bấm Chấm bài) – chưa có trong kết quả. <button class="btn sm pri" data-tab="cham" style="margin-left:6px">Sang Chấm bài ›</button></div>` : '';
+    if (RES.length && nUng === RES.length) return flowHTML(4) + `<div class="card"><h2>Kết quả đã lưu</h2>${ungH}</div>`;
     if (!RES.length) return `<div class="card"><h2>Kết quả đã lưu</h2><div class="mute">Đợt này chưa có bài nào. Chấm một phiếu, điểm sẽ tự lưu vào đợt “${esc(b.name)}”.</div></div>`;
     const groups = paperGroups(b, RES);
     const gs = [...groups.values()].filter(group => !scoreStatus(b, group.paper, group))
@@ -3543,11 +3677,11 @@ header.top .userchip{flex:none}
     }
     const toReview = [...groups.values()].filter(group => group.needsChoice).length;
     const statuses = new Map(RES.map(r => [r.id, scoreStatus(b, r, groups.get(gkey(r)))]));
-    const needsReview = status => status && status !== 'Phiếu đối chiếu';
+    const needsReview = status => status && status !== 'Phiếu đối chiếu' && !status.startsWith('Chưa chấm');
     const pending = [...statuses.values()].filter(needsReview).length;
     const signatures = RES.map(resSig).filter(Boolean);
     const nDup = signatures.length - new Set(signatures).size;
-    let h = exportReminderHTML(b) + `<div class="card"><h2>Kết quả đã lưu</h2>${st}
+    let h = flowHTML(4) + exportReminderHTML(b) + `<div class="card"><h2>Kết quả đã lưu</h2>${ungH}${st}
       ${toReview ? `<div class="warnbox">Có <b>${toReview}</b> số báo danh cần xác nhận phiếu chính thức.</div>` : ''}
       ${nDup ? `<div class="warnbox" style="margin-top:8px">Có <b>${nDup}</b> bài bị chấm trùng (cùng một phiếu chấm nhiều lần). <button class="btn sm" data-act="dedupres" style="margin-left:6px">Xoá bài trùng</button></div>` : ''}
       <div class="row" style="margin-top:10px;align-items:center;${isPhach(b) ? 'display:none' : ''}"><span class="mute">Bảng điểm ghi theo:</span><select data-idcols style="width:auto">${Object.entries(ID_MODES).map(([k, t]) => `<option value="${k}" ${idMode(b) === k ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
@@ -3555,7 +3689,7 @@ header.top .userchip{flex:none}
       <div class="row" style="margin-top:10px"><button class="btn sm pri" data-act="exportres">⬇ Tải bảng điểm Excel</button><button class="btn sm pri" data-act="printscores">📄 Tải bảng điểm PDF</button><button class="btn sm" data-act="zipimg">🗂 Tải tất cả ảnh phiếu (ZIP)</button><button class="btn sm" data-act="regrade" title="Đọc lại tất cả ảnh đã lưu bằng bộ đọc mới nhất">🔄 Chấm lại từ ảnh đã lưu</button><button class="btn sm" data-act="xferout" data-id="${b.id}">📤 Chuyển sang máy khác</button><button class="btn sm danger" data-act="clearres">Xoá tất cả</button></div></div>
       <div class="card"><div class="row"><span class="mute">Sắp xếp:</span><select data-sort style="width:auto"><option value="new" ${resSort === 'new' ? 'selected' : ''}>Mới chấm trước</option><option value="sbd" ${resSort === 'sbd' ? 'selected' : ''}>Theo số báo danh</option><option value="score" ${resSort === 'score' ? 'selected' : ''}>Điểm cao trước</option></select>
       <label class="toggle"><input type="checkbox" data-review-only ${reviewOnly ? 'checked' : ''}> Cần xử lý (${pending})</label></div>
-      <div style="margin-top:6px">${reviewOnly && !pending ? '<div class="mute">Không có phiếu cần xử lý.</div>' : ''}${sortedRes().filter(r => !reviewOnly || needsReview(statuses.get(r.id))).map(r => {
+      <div style="margin-top:6px">${reviewOnly && !pending ? '<div class="mute">Không có phiếu cần xử lý.</div>' : ''}${sortedRes().filter(r => isGraded(r) && (!reviewOnly || needsReview(statuses.get(r.id)))).map(r => {
         const g = grade(r, b), s = studentOf(b, realSbd(b, r)), group = groups.get(gkey(r));
         const status = statuses.get(r.id);
         return `<div class="res" data-act="openres" data-id="${r.id}"><div class="sc">${g.has && !status ? fmt(g.total) : '—'}</div><div class="who"><b>${s ? esc(s.name) : esc(idText(b, r))}</b>
@@ -3600,12 +3734,18 @@ header.top .userchip{flex:none}
         <button class="btn danger sm" data-act="delres" data-id="${rec.id}" style="margin-top:10px">Xoá bài này</button></div>
         <div class="card"><h3 style="margin-top:0">Ảnh phiếu</h3><canvas class="sheet" id="detCanvas"></canvas></div>`;
     };
-    modal('Xem và sửa bài', `<div id="detBody" data-rec="${rec.id}"></div>`, (mb, close) => {
+    modal('Xem và sửa bài', `<div id="detBody" data-rec="${rec.id}"></div>${!isGraded(rec) ? `<div class="row" style="margin-top:12px"><button class="btn pri full" data-act="nextreview">Phiếu cần rà soát tiếp theo ›</button></div>` : ''}`, (mb, close) => {
       const paint = () => { mb.querySelector('#detBody').innerHTML = body(); drawSheet(mb.querySelector('#detCanvas'), rec).catch(() => toast('Chưa tải được ảnh phiếu')); drawIdCrop(mb.querySelector('[data-idcrop]'), rec).catch(() => { }); };
       const commit = () => commitResult(rec);
       paint();
       mb.addEventListener('click', async e => {
         const t = e.target.closest('button'); if (!t) return;
+        if (t.dataset.act === 'nextreview') {
+          const nx = reviewList(b).map(x => x.r).filter(x => x.id !== rec.id).sort((x, y) => (+normSbd(x.sbd) || 1e12) - (+normSbd(y.sbd) || 1e12))[0];
+          close();
+          if (nx) setTimeout(() => openResult(nx.id), 50); else toast('Đã rà soát xong – sang bước 3: Chấm bài', 3500);
+          return;
+        }
         if (t.dataset.act === 'idok') { delete rec.idCheck; commit(); paint(); return; }
         if (t.dataset.act === 'idphach') { rec.phach = t.dataset.v; delete rec.idCheck; commit(); paint(); return; }
         if (t.dataset.r1 !== undefined) {
@@ -4011,8 +4151,9 @@ header.top .userchip{flex:none}
       ${st(2, 'Tạo đợt chấm', 'Bấm dấu <span class="plusdot">+</span> màu xanh ở góc dưới bên phải, đặt tên (ví dụ: <i>KTTX đợt 2 – 12A11</i>). Mỗi lớp / mỗi phòng thi nên tạo một đợt riêng.')}
       ${st(3, 'Nhập đáp án (tab 📝 Đáp án)', 'Bấm <b>⬇ Tải file mẫu</b> → điền đáp án từng mã đề vào Excel → <b>📥 Nhập từ file Excel</b>. Hoặc bấm <b>+ Thêm mã đề</b> để gõ trực tiếp. Chọn số câu mỗi phần trước khi tải mẫu; có tự luận thì nhập điểm tối đa phần tự luận.')}
       ${st(4, 'Nhập danh sách thí sinh (tab 👥 Thí sinh)', 'Chọn file Excel có SBD, họ tên, lớp. Nếu chưa có SBD: chọn file gồm <b>STT, Họ tên, Lớp</b> – app tự tạo SBD (ví dụ 12A11 STT 1 → 121101), rồi in/xuất danh sách SBD gửi học sinh trước khi kiểm tra.')}
-      ${st(5, 'Chấm bài (tab 📷 Chấm bài)', '<b>📷 Chấm bằng camera</b>: đặt phiếu trên nền phẳng, đủ sáng, đưa điện thoại sao cho thấy đủ 6 ô vuông đen – app tự chụp và chấm, nghe tiếng "bíp" là xong, chuyển sang phiếu tiếp theo.<br><b>🖼 Chọn ảnh có sẵn</b>: chọn nhiều ảnh đã chụp/scan cùng lúc. App tự nhận mẫu thường hay khổ lớn.<br><b>☁️ Lấy ảnh từ Google Drive</b>: chia sẻ thư mục ảnh ở chế độ "Bất kỳ ai có đường liên kết", dán link vào app → app tự lấy và chấm; lần sau chỉ chấm ảnh mới thêm vào.')}
-      ${st(6, 'Kiểm tra lại (tab 🖼 Ảnh phiếu)', 'Xem ảnh từng phiếu có khoanh đúng/sai. Trong tab <b>Kết quả</b>, bật <b>Cần xử lý</b> rồi mở ảnh để sửa hoặc xác nhận ô tô. Nếu thí sinh thật sự tô hai ô, giữ kết quả đọc và xác nhận sau khi đã đối chiếu. Bài chấm trùng sẽ được báo ở tab 📊 Kết quả – dùng <b>Xoá bài trùng</b>.')}
+      ${st(5, 'Quét ảnh phiếu (tab 📷 Quét ảnh)', '<b>🖼 Chọn ảnh có sẵn</b>: chọn cùng lúc nhiều ảnh đã chụp/scan, hoặc <b>📸 Chụp ảnh</b>, <b>☁️ Lấy ảnh từ Google Drive</b>. Ở bước này app <b>chỉ đọc phiếu, chưa tính điểm</b>.<br><b>📷 Chấm bằng camera</b> (chấm nhanh): đưa từng phiếu vào khung, thấy đủ 6 ô vuông đen là app tự chụp, chấm và hiện điểm ngay – không qua bước rà soát.')}
+      ${st(6, 'Rà soát (tab 🔍 Rà soát)', 'Tab hiện các phiếu cần xem lại (viền đỏ, ghi lỗi): thiếu số báo danh, mã đề chưa có đáp án, tô 2 ô, trùng bài… và các ảnh không đọc được. Chạm vào phiếu, đối chiếu ảnh rồi sửa; bấm <b>Phiếu cần rà soát tiếp theo ›</b> để sang phiếu sau. Sửa xong, phiếu tự ra khỏi danh sách. Bật <b>Hiện tất cả ảnh</b> để xem lại mọi phiếu.')}
+      ${st('6b', 'Chấm bài (tab ✅ Chấm bài)', 'Xem lại danh sách kiểm tra (đáp án đủ chưa, còn phiếu lỗi không) rồi bấm <b>✅ Chấm … phiếu</b>. App tính điểm một lần cho mọi phiếu đã rà soát và chuyển sang tab <b>📊 Kết quả</b>. Quét thêm phiếu thì lặp lại các bước trên.')}
       ${st(7, 'Nhập điểm tự luận (nếu có)', 'Gõ điểm tự luận ngay dưới kết quả vừa chấm, hoặc ở tab 👥 Thí sinh (ô bên cạnh từng em, bấm Enter để xuống em tiếp theo); tổng điểm tự cộng.')}
       ${st(8, 'Tải kết quả (tab 📊 Kết quả)', '<b>⬇ Bảng điểm Excel</b>, <b>📄 Bảng điểm PDF</b>, tải ZIP ảnh phiếu và ảnh đã chấm. <b style="color:#b42318">Chấm xong mỗi phòng thi nhớ tải bảng điểm ngay</b> – dữ liệu chỉ lưu trong trình duyệt của máy đang dùng.')}
       ${st(9, 'Chuyển sang máy khác', 'Ở màn hình chính bấm <b>📤 Chuyển sang máy khác</b> trên đợt chấm → gửi tệp qua Zalo/email → máy kia bấm <b>📥 Nhận đợt chấm từ tệp</b>.')}
@@ -4266,7 +4407,7 @@ header.top .userchip{flex:none}
       k.p2[q][i] = k.p2[q][i] === v ? '' : v; save(); render(); return;
     }
     const act = t.dataset.act, id = t.dataset.id;
-    if (act === 'open') { reviewOnly = false; S.cur = id; RES = []; view = 'batch'; tab = 'cham'; lastResult = null; await pullState(true); if (!B()) { view = 'home'; render(); return; } await loadResults(id); render(); }
+    if (act === 'open') { reviewOnly = false; S.cur = id; RES = []; view = 'batch'; tab = 'quet'; lastResult = null; await pullState(true); if (!B()) { view = 'home'; render(); return; } if (!Object.keys(B().keys).length) tab = 'key'; await loadResults(id); render(); }
     else if (act === 'home') { view = 'home'; lastResult = null; render(); pullState(); }
     else if (act === 'rename') { const x = S.batches.find(z => z.id === id); const n = prompt('Tên đợt chấm', x.name); if (n && n.trim()) { x.name = n.trim(); x.upd = Date.now(); save(); render(); } }
     else if (act === 'delbatch') {
@@ -4293,6 +4434,8 @@ header.top .userchip{flex:none}
     else if (act === 'localmode') { LS.set('tn_mode', 'local'); await openDB('cham-tn-pdl'); await loadLocal(); view = 'home'; render(); }
     else if (act === 'cam') openCam();
     else if (act === 'nextsheet') { lastResult = null; render(); }
+    else if (act === 'gradeall') gradeAll();
+    else if (act === 'dropfail') { const a = FAILED.get(S.cur) || [], i = t.dataset.i; (i === 'all' ? a.splice(0) : a.splice(+i, 1)).forEach(f => f.url && URL.revokeObjectURL(f.url)); render(); }
     else if (act === 'choosepaper') showPaperChoices(normSbd(t.dataset.sbd));
     else if (act === 'openres') { if (e.target.closest('.x')) return; openResult(id); }
     else if (act === 'delres') { e.stopPropagation(); if (confirm('Xoá bài này? Không hoàn tác được.')) delRes(id); }
@@ -4401,6 +4544,7 @@ header.top .userchip{flex:none}
     }
     if (t.dataset.set === 'thr') { S.set.thr = +t.value; save('set'); return; }
     if (t.dataset.reviewOnly !== undefined) { reviewOnly = t.checked; render(); return; }
+    if (t.dataset.rsall !== undefined) { rsAll = t.checked; render(); return; }
     if (t.dataset.sort !== undefined) { resSort = t.value; render(); return; }
     if (t.dataset.k3 !== undefined) {
       const k = b.keys[Object.keys(b.keys).sort()[keyIdx]], q = +t.dataset.k3, v = n2(t.value);

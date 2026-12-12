@@ -59,9 +59,12 @@ App cài được như một phần mềm: có biểu tượng **Chấm TN** tr�
    - Điền đáp án cho mọi câu trong phạm vi đã chọn. Phần II cần đủ bốn ý. Thiếu đáp án thì app hiện điểm tạm tính trên phiếu và ghi **Đáp án chưa hoàn tất** khi xuất bảng điểm. Với đợt cũ chưa từng đặt số câu cho một phần, ô đáp án trống hoàn toàn trong phần đó vẫn được bỏ qua theo cách chấm trước đây.
    - Ở tab này cũng chỉnh được điểm từng phần và cách tính Phần II (theo quy chế 10% · 25% · 50% · 100%, hoặc chia đều mỗi ý 1/4 điểm câu).
 4. **Nhập danh sách** (tab Thí sinh, không bắt buộc): file Excel 3 cột: Số báo danh, Họ và tên, Lớp.
-5. **Chấm** (tab Chấm bài):
-   - **Chấm bằng camera:** đưa phiếu vào khung. Khi app thấy đủ 6 ô vuông đen, giữ yên khoảng nửa giây là app tự chấm và kêu bíp. Sau đó đổi sang phiếu tiếp theo.
-   - **Chụp và chấm**, hoặc **Chọn ảnh có sẵn** (chọn nhiều ảnh một lúc).
+5. **Quét ảnh → Rà soát → Chấm bài** (từ v65, thanh tab xếp theo thứ tự làm: Đáp án · Thí sinh · Quét ảnh · Rà soát · Chấm bài · Kết quả):
+   - **📷 Quét ảnh:** bấm **Chọn ảnh có sẵn** (chọn nhiều ảnh một lúc), **Chụp ảnh** hoặc **Lấy ảnh từ Google Drive**. Ở bước này app chỉ đọc phiếu, **chưa tính điểm**.
+   - **🔍 Rà soát:** tab hiện các phiếu cần xem lại (viền đỏ, ghi rõ lỗi): thiếu SBD/STT, không tô mã đề, mã đề chưa có đáp án, tô 2 ô, trùng SBD, Số phách/STT chưa chắc, và danh sách **ảnh không đọc được**. Mở phiếu để sửa, bấm **Phiếu cần rà soát tiếp theo ›** để đi tiếp. Số trên biểu tượng tab là số phiếu còn phải rà soát.
+   - **✅ Chấm bài:** danh sách kiểm tra (đáp án đủ chưa, còn phiếu lỗi không) và nút **Chấm … phiếu**. App tính điểm một lần cho mọi phiếu đã rà soát xong, phiếu còn lỗi để lại chấm sau.
+   - **Chấm bằng camera** (ở tab Quét ảnh) vẫn chấm nhanh như cũ: đưa phiếu vào khung, thấy đủ 6 ô vuông đen, giữ yên khoảng nửa giây là app tự chấm, kêu bíp và hiện điểm ngay, không qua bước rà soát.
+   - Bài chấm trước v65 coi như đã chấm.
 6. **Kết quả:**
    - Bật **Cần xử lý** để tìm phiếu thiếu số báo danh, chưa khớp mã đề, thiếu đáp án hoặc điểm tự luận, và phiếu cần xem lại ảnh. Mở phiếu để sửa chỗ máy đọc sai. Nếu thấy kết quả đọc đã đúng, bấm **Đã đối chiếu, giữ kết quả đọc**. Ô tô nhiều phương án vẫn được chấm theo quy tắc hiện hành sau khi xác nhận.
    - Nếu có tự luận, nhập cả điểm 0 cho bài được 0 điểm. Khi ô điểm tự luận còn trống, điểm toàn bài chỉ xuất hiện dưới dạng tạm tính khi mở phiếu.
