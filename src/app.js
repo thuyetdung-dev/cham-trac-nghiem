@@ -141,7 +141,7 @@
     schedulePush();
     return saved;
   };
-  const APP_BUILD = 'v66';
+  const APP_BUILD = 'v67';
   const B = () => S.batches.find(b => b.id === S.cur);
   // ---- nhắc tải bảng điểm / ảnh phiếu sau mỗi phòng thi (ghi nhận trên từng thiết bị) ----
   const expKey = id => 'tn_exp_' + id, lastKey = id => 'tn_last_' + id;
@@ -1280,8 +1280,8 @@
         : ung ? `<div class="okbox">✔ Không còn phiếu cần rà soát. <button class="btn sm pri" data-tab="cham" style="margin-left:6px">Sang bước 3: Chấm bài ›</button></div>`
         : `<div class="mute">Không có phiếu nào đang chờ chấm.${RES.length ? '' : ' Sang bước 1 để quét ảnh phiếu.'}</div>`}
       <div class="row" style="margin-top:10px;align-items:center"><label class="toggle"><input type="checkbox" data-rsall ${rsAll ? 'checked' : ''}> Hiện tất cả ảnh (${RES.length})</label>
-        ${RES.length ? `<button class="btn sm" data-act="regrade" title="Đọc lại tất cả ảnh đã lưu bằng bộ đọc mới nhất">🔄 Đọc lại tất cả ảnh</button><button class="btn sm" data-act="zipmarked">⬇ Tải tất cả ảnh</button><button class="btn sm" data-act="movepapers">↪ Chuyển phiếu sang đợt khác</button>` : ''}</div>
-      <div class="mute" style="margin-top:6px">Phiếu chưa chấm: vòng <b style="color:#7c3aed">tím</b> là ô app đọc được là đã tô, vòng <b style="color:#2563eb">xanh dương</b> là SBD, mã đề. Phiếu đã chấm: <b style="color:#16a34a">xanh</b> đúng, <b style="color:#dc2626">đỏ</b> sai. Chạm vào ảnh để xem lớn và sửa.</div></div>`;
+        ${RES.length ? `<button class="btn sm" data-act="regrade" title="Đọc lại tất cả ảnh đã lưu bằng bộ đọc mới nhất">🔄 Đọc lại tất cả ảnh</button><button class="btn sm" data-act="zipmarked">⬇ Tải tất cả ảnh</button><button class="btn sm" data-act="movepapers">↪ Chuyển phiếu sang đợt khác</button><button class="btn sm danger" data-act="clearres">🗑 Xoá tất cả ảnh</button>` : ''}</div>
+      <div class="mute" style="margin-top:6px">Bấm <b>🗑</b> ở góc ảnh để xoá ảnh đó (ảnh chụp hỏng, chụp trùng, nhầm lớp…). Phiếu chưa chấm: vòng <b style="color:#7c3aed">tím</b> là ô app đọc được là đã tô, vòng <b style="color:#2563eb">xanh dương</b> là SBD, mã đề. Phiếu đã chấm: <b style="color:#16a34a">xanh</b> đúng, <b style="color:#dc2626">đỏ</b> sai. Chạm vào ảnh để xem lớn và sửa.</div></div>`;
     if (fails.length) h += `<div class="card"><h2>Ảnh không đọc được (${fails.length})</h2>
       <div class="mute">Các ảnh này không thấy đủ 6 ô vuông đen hoặc bị mờ, nghiêng. Chụp lại phiếu rồi quét lại ở bước 1.</div>
       ${fails.map((f, i) => `<div class="failrow">${f.url ? `<img src="${f.url}" alt="">` : ''}<div style="flex:1;min-width:0"><b>${esc(f.name)}</b><span class="tissue">${esc(f.reason)}</span></div><button class="btn sm" data-act="dropfail" data-i="${i}">Bỏ qua</button></div>`).join('')}
@@ -1291,7 +1291,7 @@
     if (show.length) h += `<div class="card"><div class="thumbs">${show.map(({ r, iss, note }) => {
       const g = grade(r, b), s = studentOf(b, realSbd(b, r));
       const sc = !isGraded(r) ? '<b style="color:var(--mute)">Chưa chấm</b>' : `<b>${g.has ? fmt(g.total) + (g.missing.length ? ' · Tạm tính' : '') : '—'}</b>`;
-      return `<div class="thumb" data-act="openres" data-id="${r.id}" ${iss.length ? 'style="border:2px solid #f04438"' : ''}><canvas data-th="${r.id}"></canvas><div class="tcap">${sc} <span>${s ? esc(s.name) : esc(idText(b, r))}</span>
+      return `<div class="thumb" data-act="openres" data-id="${r.id}" ${iss.length ? 'style="border:2px solid #f04438"' : ''}><button class="tdel" data-act="delres" data-id="${r.id}" title="Xoá ảnh này">🗑</button><canvas data-th="${r.id}"></canvas><div class="tcap">${sc} <span>${s ? esc(s.name) : esc(idText(b, r))}</span>
         <small>${esc(idText(b, r))} · Mã đề ${esc(r.made || '—')}</small>${iss.map(t => `<span class="tissue">⚠ ${esc(t)}</span>`).join('')}${note.map(t => `<span class="tissue" style="color:#b54708">ℹ ${esc(t)}</span>`).join('')}</div></div>`;
     }).join('')}</div></div>`;
     if (need.length) h += `<div class="card"><button class="btn full" data-tab="cham">Bỏ qua, sang bước 3: Chấm bài ›</button><div class="mute" style="margin-top:6px">Phiếu còn lỗi sẽ chưa được chấm cho tới khi rà soát xong.</div></div>`;
@@ -2831,7 +2831,7 @@
     else if (act === 'choosepaper') showPaperChoices(normSbd(t.dataset.sbd));
     else if (act === 'openres') { if (e.target.closest('.x')) return; openResult(id); }
     else if (act === 'delres') { e.stopPropagation(); if (confirm('Xoá bài này? Không hoàn tác được.')) delRes(id); }
-    else if (act === 'clearres') { if (confirm(`Xoá toàn bộ ${RES.length} bài đã chấm của đợt này? Nên xuất Excel trước.`)) { await deleteResults(S.cur, RES.map(r => r.id)); render(); } }
+    else if (act === 'clearres') { if (confirm(`Xoá toàn bộ ${RES.length} ảnh / bài của đợt này? Không hoàn tác được.${RES.some(r => r.graded !== false) ? ' Nên tải bảng điểm trước.' : ''}`)) { await deleteResults(S.cur, RES.map(r => r.id)); render(); } }
     else if (act === 'dedupres') {
       const seen = new Set(), del = [];
       const isSelected = r => b.official?.[gkey(r)]?.id === r.id;

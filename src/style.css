@@ -197,3 +197,7 @@ nav.tabs .nbadge{position:absolute;top:3px;left:calc(50% + 8px);min-width:18px;h
 .failrow{display:flex;gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}
 .failrow img{width:64px;height:84px;object-fit:cover;border-radius:6px;border:1px solid var(--line);flex:none}
 .tissue{color:#b42318;font-size:calc(12px * var(--fz));font-weight:600;display:block;margin-top:2px}
+
+.thumb{position:relative}
+.thumb .tdel{position:absolute;top:6px;right:6px;z-index:2;border:1px solid #fecaca;background:#fff;color:#b42318;border-radius:8px;padding:4px 8px;font-size:calc(15px * var(--fz));cursor:pointer;box-shadow:0 1px 4px #0002}
+.thumb .tdel:hover{background:#fee2e2}
