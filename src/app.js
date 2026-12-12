@@ -141,7 +141,7 @@
     schedulePush();
     return saved;
   };
-  const APP_BUILD = 'v68';
+  const APP_BUILD = 'v69';
   const B = () => S.batches.find(b => b.id === S.cur);
   // ---- nhắc tải bảng điểm / ảnh phiếu sau mỗi phòng thi (ghi nhận trên từng thiết bị) ----
   const expKey = id => 'tn_exp_' + id, lastKey = id => 'tn_last_' + id;
@@ -1240,7 +1240,7 @@
     }
     h += `<div class="card"><h2>🔁 Chuyển đợt chấm giữa các máy</h2><div class="mute">Không cần tài khoản. Trên máy này bấm <b>📤 Chuyển sang máy khác</b> ở đợt cần chuyển → gửi tệp qua Zalo/email. Trên máy kia bấm nút dưới đây và chọn tệp vừa nhận.</div>
       <label class="btn pri full" style="margin-top:10px">📥 Nhận đợt chấm từ tệp<input type="file" accept=".json,application/json,.chamtn" class="hidden" data-imp="batch"></label></div>`;
-    h += `<div class="card"><div class="row" style="align-items:center;justify-content:space-between"><h2 style="margin:0">Phiếu trả lời</h2><button class="btn sm pri" data-act="sheets">📄 Tải tất cả mẫu phiếu chấm</button></div><div class="mute" style="margin-top:6px">App chấm được phiếu in từ chính app (12 · 4 · 6) và phiếu trả lời trắc nghiệm của Bộ GD&ĐT (40 · 8 · 6, mã đề 4 số, có cả mẫu có phách 2 mặt). Chọn loại phiếu ở tab Đáp án của mỗi đợt.</div>
+    h += `<div class="card"><div class="row" style="align-items:center;justify-content:space-between"><h2 style="margin:0">Phiếu trả lời</h2><div class="row" style="gap:6px"><button class="btn sm" data-act="bgd25dl">⬇ Phiếu của Bộ mẫu 2025</button><button class="btn sm pri" data-act="sheets">📄 Tải tất cả mẫu phiếu chấm</button></div></div><div class="mute" style="margin-top:6px">App chấm được phiếu in từ chính app (12 · 4 · 6) và phiếu trả lời trắc nghiệm của Bộ GD&ĐT (40 · 8 · 6, mã đề 4 số, có cả mẫu có phách 2 mặt). Chọn loại phiếu ở tab Đáp án của mỗi đợt.</div>
       <div style="margin-top:10px"><button class="btn pri full" data-act="print">🖨 In / lưu PDF phiếu trả lời</button></div></div>
       ${installHTML()}
       <div class="card mute" style="font-size:calc(12.5px * var(--fz))">${cloudOn() ? 'Đợt chấm, đáp án, ảnh phiếu và điểm được lưu trong tài khoản – mở trên máy khác (đăng nhập cùng email) sẽ thấy như nhau. Ảnh được nhận diện ngay trên máy, sau đó mới gửi lên.' : 'Ảnh và điểm chỉ lưu trong trình duyệt của máy này, không gửi lên mạng. Đừng xoá dữ liệu duyệt web; nhớ xuất Excel sau mỗi đợt chấm.'}</div>`;
@@ -1690,7 +1690,7 @@
       <div class="mute" style="margin-top:6px">${used ? 'Đợt đã có bài chấm nên không đổi loại phiếu được. Muốn chấm loại phiếu khác thì tạo đợt mới.' :
         sheetOf(b) === 'pdlp' ? 'Phiếu có phách in từ app, phần làm bài KHÔNG có số báo danh: mỗi đợt chấm là <b>một phòng thi</b>. Xếp bài theo STT (ghi ở ô Số phách | STT) rồi chấm lần lượt – app tự đánh STT 01, 02, 03… theo thứ tự chấm; sửa được STT khi mở từng bài. Phiếu A3 chỉ cần chụp nửa trái (phần trắc nghiệm).' :
         isStt(b) ? 'Mẫu có phách không có ô tô số báo danh: mỗi đợt chấm là <b>một phòng thi (một số phách)</b>. Xếp bài theo số thứ tự rồi chấm lần lượt – app tự đánh STT 01, 02, 03… theo thứ tự chấm; sửa được STT khi mở từng bài.' :
-        isBgd(b) ? 'Phiếu của Bộ có số báo danh 8 chữ số và mã đề 4 chữ số. Số báo danh trong danh sách thí sinh (ví dụ 121101) vẫn khớp với số tô có các số 0 ở đầu (00121101).' :
+        isBgd(b) ? 'Phiếu của Bộ có số báo danh 8 chữ số và mã đề 4 chữ số. Số báo danh trong danh sách thí sinh (ví dụ 121101) vẫn khớp với số tô có các số 0 ở đầu (00121101). App tự nhận mẫu 2025 hay mẫu cũ.' + bgd25Box('margin-top:8px') :
         'Phiếu in từ app hoặc tải ở mục “Tải tất cả mẫu phiếu chấm”.'}</div></div>
       <div class="card"><h2>Nhập đáp án</h2>
       <div class="mute">File Excel: hàng đầu là các mã đề, cột đầu là số câu (${N.n1 + N.n2 + N.n3} dòng: ${N.n1} câu Phần I → ${N.n2} câu Phần II → ${N.n3} câu Phần III, theo số câu đặt ở mục “Số câu mỗi phần”). Phần I ghi A–D; Phần II ghi 4 chữ Đ/S, ví dụ ĐSSĐ; Phần III ghi số, ví dụ -1,5.</div>
@@ -2495,6 +2495,7 @@
 
   // ---- Tải các mẫu phiếu (PDF có sẵn trên máy chủ) ----
   const SHEETS = [
+    ['Phieu_TLTN_BGD_2025_40-8-6_SBD_8_so_ma_de_4_so.pdf', '★ Phiếu của Bộ GD&ĐT – MẪU 2025 (năm nay trường dùng) · 40·8·6, SBD 8 số, mã đề 4 số, không phách', 'Mẫu M.2025.40.8.6 của Bộ, 2 trang: mặt trước phiếu, mặt sau hướng dẫn tô. Photo 2 mặt khổ A4, giữ đúng tỉ lệ 100%. Khi chấm: đợt chấm chọn loại “Phiếu của Bộ GD&ĐT” ở tab Đáp án'],
     ['Phieu_TN_kho_lon_12-4-6_co_phach.pdf', 'Khổ lớn 12·4·6 – ô tô to, kín trang A4 (khuyên dùng)', 'Trang 1: phiếu trắc nghiệm có đầu phách · Trang 2: giấy tự luận'],
     ['Phieu_TN_kho_lon_12-4-4_tu_luan_co_phach.pdf', 'Khổ lớn 12·4·4 + tự luận 2 câu', 'Có dòng ghi chú cơ cấu điểm · Trang 2: phần tự luận có đầu phách'],
     ['Phieu_TN_12-4-6_co_phach.pdf', 'Mẫu thường 12·4·6 có đầu phách', 'Ô tô nhỏ hơn, còn chỗ trống phía dưới'],
@@ -2503,7 +2504,6 @@
     ['Phieu_TN_12-4-6_ma_de_4_so_co_phach.pdf', 'Mẫu thường 12·4·6 có đầu phách – MÃ ĐỀ 4 CHỮ SỐ', 'Dùng khi đề có mã 4 số (ví dụ 0101). App tự nhận ra mẫu 3 số hay 4 số'],
     ['Phieu_TN_12-4-4_tu_luan_2cau_co_phach.pdf', 'Mẫu thường 12·4·4 + tự luận 2 câu', 'Có đầu phách, trang tự luận riêng'],
     ['Phieu_TN_12-4-6_2phieu_A4.pdf', 'Mẫu tiết kiệm: 2 phiếu trên 1 tờ A4', 'Không có đầu phách – dùng cho kiểm tra thường xuyên, cắt đôi tờ giấy'],
-    ['Phieu_TLTN_BGD_2025_40-8-6_SBD_8_so_ma_de_4_so.pdf', 'Phiếu của Bộ GD&ĐT – MẪU 2025 (40·8·6, SBD 8 số, mã đề 4 số, không phách)', 'Đợt chấm chọn loại phiếu “Phiếu của Bộ GD&ĐT” ở tab Đáp án. App tự nhận mẫu 2025 hay mẫu cũ'],
     ['Phieu_TLTN_BGD_40-8-6_ma_de_4_so.pdf', 'Phiếu của Bộ GD&ĐT 40·8·6 (SBD 8 số, mã đề 4 số)', 'Đợt chấm chọn loại phiếu “Phiếu của Bộ GD&ĐT” ở tab Đáp án'],
     ['Phieu_TN_co_phach_2_mat_40-8-6.pdf', 'Mẫu có phách 2 mặt 40·8·6 (mã đề 4 số)', 'Mặt trước: phách + trắc nghiệm · Mặt sau: tự luận. Mỗi phòng thi một đợt, chọn loại “Phiếu có phách 2 mặt”'],
   ];
@@ -2516,6 +2516,11 @@
         if (t.dataset.act === 'sheetdl') dlSheet(+t.dataset.i); else if (t.dataset.act === 'sheetzip') zipSheets(); });
     });
   }
+  const BGD25_SHEET = SHEETS.findIndex(s => s[0].startsWith('Phieu_TLTN_BGD_2025'));
+  // ô tải nhanh phiếu Bộ mẫu 2025 (dùng ở hộp In phiếu, tab Đáp án, thẻ Phiếu trả lời)
+  const bgd25Box = (extra = '') => `<div class="okbox" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;${extra}"><div style="flex:1;min-width:220px"><b>📄 Phiếu trả lời trắc nghiệm của Bộ GD&ĐT – mẫu 2025</b><div class="mute" style="font-size:calc(12.5px * var(--fz))">40 · 8 · 6, SBD 8 số, mã đề 4 số, không phách · tải PDF về photo 2 mặt A4, giữ tỉ lệ 100%</div></div><button class="btn pri" data-act="bgd25dl">⬇ Tải PDF phiếu của Bộ</button></div>`;
+  // nút tải phiếu Bộ 2025 dùng được ở mọi nơi, kể cả trong hộp thoại (trình xử lý chung bỏ qua các cú bấm trong hộp thoại)
+  document.addEventListener('click', e => { if (e.target.closest('[data-act="bgd25dl"]')) dlSheet(BGD25_SHEET); });
   async function getSheet(i) { const [f] = SHEETS[i], r = await fetch('/' + f, { cache: 'no-cache' }); if (!r.ok) throw new Error(r.status); return new File([await r.blob()], f, { type: 'application/pdf' }); }
   async function dlSheet(i) {
     try { toast('Đang tải mẫu phiếu…'); await deliverFile(await getSheet(i), 'mẫu phiếu'); }
@@ -2724,7 +2729,8 @@
   // ---------------- in phiếu ----------------
   const schoolYear = () => { const d = new Date(), y = d.getFullYear() - (d.getMonth() < 7 ? 1 : 0); return `${y} – ${y + 1}`; };
   function openPrint() {
-    modal('In phiếu trả lời', `<div class="card">
+    modal('In phiếu trả lời', `${bgd25Box('margin-bottom:10px')}<div class="card">
+      <div class="mute" style="margin-bottom:6px">Hoặc in phiếu do app tạo (có phách, khổ lớn, A3…):</div>
       <label class="f">Tên trường in trên phiếu</label><input type="text" id="prSchool" value="${esc(S.set.school)}">
       <div class="grid2" style="grid-template-columns:2fr 1fr 1fr;margin-top:6px">
         <div><label class="f">Kỳ kiểm tra</label><input type="text" id="prExam" placeholder="VD: CUỐI HỌC KÌ I" value="${esc(S.set.prExam || '')}"></div>
