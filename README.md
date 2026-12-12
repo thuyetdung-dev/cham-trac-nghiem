@@ -93,6 +93,13 @@ Tab **Kết quả** → mục **Bảng điểm ghi theo**: *Số báo danh*, *S�
 
 Tab **Thí sinh** → **📄 Bảng điểm PDF theo danh sách**: đủ mọi học sinh theo thứ tự danh sách (em chưa chấm vẫn có dòng); trang sau liệt kê các bài **trùng SBD** hoặc **không có trong danh sách** để đối chiếu. Khi hai bài cùng một SBD, app không tự chọn bài nào – mở bài sửa SBD cho đúng.
 
+## Bộ đọc ô tô (từ v66)
+
+- App đo **phần sáng nhất bên trong ô** thay cho độ đậm trung bình. Ô trống vẫn còn giấy trắng quanh chữ in (A, B, Đ, S, số…), còn ô đã tô (kể cả tô bút chì nhạt) thì không. Nhờ vậy app nhận được ô tô nhạt mà trước đây bị sót.
+- Mỗi ô được so với mức tô thường của chính học sinh đó **trong cùng khung** (SBD, mã đề, mỗi khối Phần I, mỗi câu Phần II/III). Vết tẩy còn lại bị loại; câu nào chỉ có một vết quá mờ thì app báo *"ô … tô rất mờ"* ở tab Rà soát.
+- Lưới ô tự nắn theo các ô đã tô, kể cả khi ảnh chụp nghiêng hoặc giấy cong.
+- Đợt đã quét bằng bản cũ: vào tab **Rà soát** bấm **🔄 Đọc lại tất cả ảnh** (bài thầy cô đã sửa tay được giữ nguyên).
+
 ## Lưu ý cho học sinh
 
 - Tô kín ô bằng bút chì, hoặc bút mực xanh/đen. **Không tô bằng bút đỏ**, vì app không nhận màu đỏ.

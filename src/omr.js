@@ -236,6 +236,17 @@
   }
 
   // Độ sáng giấy quanh ô (phân vị 80 trong cửa sổ ~6mm)
+  // độ sáng ở phân vị p (0–1) của các điểm ảnh trong hình tròn bán kính r: ô trống vẫn còn giấy trắng giữa các nét chữ in,
+  // ô đã tô (kể cả tô bút chì nhạt) thì phần sáng nhất bên trong cũng xám
+  function pctAt(G, x, y, r, p) {
+    const { g, w, h } = G, r2 = r * r, v = [];
+    for (let yy = Math.max(0, Math.floor(y - r)); yy <= Math.min(h - 1, Math.ceil(y + r)); yy++)
+      for (let xx = Math.max(0, Math.floor(x - r)); xx <= Math.min(w - 1, Math.ceil(x + r)); xx++)
+        if ((xx - x) ** 2 + (yy - y) ** 2 <= r2) v.push(g[yy * w + xx]);
+    if (!v.length) return 255;
+    v.sort((a, c) => a - c);
+    return v[Math.min(v.length - 1, Math.floor(p * v.length))];
+  }
   function paperAt(G, x, y, half) {
     const { g, w, h } = G; const hist = new Uint32Array(256); let n = 0;
     const step = Math.max(1, Math.floor(half / 12));
@@ -448,7 +459,7 @@
 
   // ---------- đọc toàn bộ phiếu ----------
   function readSheet(img, opts = {}) {
-    const thr = opts.thr ?? 0.22;
+    const thr = opts.thr ?? 0.22, thrS = 0.55 * thr;
     const F = opts.frame || findSheet(img, opts);
     if (!F.ok) return F;
     const L = F.layout || LDEF;
@@ -480,7 +491,7 @@
             const v = dAt(q, cx + dx, cy + dy); if (v > best) { best = v; bx = dx; by = dy; }
           }
           // chỉ tin ô tô đậm rõ, và tâm đậm nhất nằm bên trong vùng dò (không phải vệt ô bên cạnh ở mép)
-          if (best - base0 > Math.max(0.3, 2 * thr) && Math.hypot(bx, by) < 0.8 * rr) found.push({ q, ex: q.ox + bx, ey: q.oy + by });
+          if (best - base0 > Math.max(0.2, thr) && Math.hypot(bx, by) < 0.8 * rr) found.push({ q, ex: q.ox + bx, ey: q.oy + by });
         }
         if (found.length < 3) break;
         const wmed = (arr) => { arr.sort((a, c) => a[0] - c[0]); const tot = arr.reduce((t, a) => t + a[1], 0); let c = 0; for (const a of arr) { c += a[1]; if (c >= tot / 2) return a[0]; } return 0; };
@@ -498,8 +509,13 @@
     }
     for (const q of P) {
       const x = q.x + q.ox, y = q.y + q.oy, d = dAt(q, x, y), b = q.b;
-      marks[b.id] = { x: x / sc, y: y / sc, r: b.r * q.s / sc, d };
-      (groups[b.g] = groups[b.g] || []).push(d);
+      // dò quanh tâm ±0,3 bán kính ô (lưới còn lệch ít do giấy cong) – vòng đo vẫn nằm gọn trong viền ô
+      const rr = b.r * q.s, P2 = opts.p2 ?? 0.6;
+      let d2 = 0;
+      for (const [ox, oy] of [[0, 0], [0.3, 0], [-0.3, 0], [0, 0.3], [0, -0.3], [0.21, 0.21], [-0.21, 0.21], [0.21, -0.21], [-0.21, -0.21]])
+        d2 = Math.max(d2, (q.paper - pctAt(G, x + ox * rr, y + oy * rr, 0.6 * rr, P2)) / q.paper);
+      marks[b.id] = { x: x / sc, y: y / sc, r: b.r * q.s / sc, d, d2 };
+      (groups[b.g] = groups[b.g] || []).push(d2);
     }
     // trừ nền của nhóm (đa số ô để trống)
     // Nền mỗi nhóm lấy ở mức thấp, và không được cao hơn nền chung của cả phiếu quá nhiều:
@@ -508,7 +524,10 @@
     const all = Object.values(groups).flat().sort((x, y) => x - y), gBase = all[Math.floor(all.length * 0.4)];
     const base = {};
     for (const g in groups) { const a = groups[g].slice().sort((x, y) => x - y); base[g] = Math.min(a[Math.floor(a.length * 0.4)], a[Math.floor(a.length * 0.25)], gBase + 0.08); }
-    for (const b of L.bubbles) { const m = marks[b.id]; m.s = m.d - base[b.g]; m.on = m.s > thr; }
+    // Độ tô s tính theo phần sáng nhất trong ô (d2) thay cho độ đậm trung bình (d): ô trống có chữ in A/B/Đ/S… vẫn còn giấy trắng
+    // nên d2 ≈ 0, ô tô bút chì nhạt d2 ≈ 0,15–0,3 – trước đây bị lẫn với ô trống vì nét chữ in kéo độ đậm trung bình lên.
+    // Ngưỡng thrS ứng với độ nhạy thr cũ (mặc định 22% → 0,12).
+    for (const b of L.bubbles) { const m = marks[b.id]; m.s = m.d2 - base[b.g]; m.on = m.s > thrS; }
 
     // ---- ô bị gạch bỏ: học sinh tô (hoặc lỡ tô) rồi gạch chéo / gạch X để chọn ô khác ----
     // Nét gạch luôn chạy xuyên qua ô và thò ra ngoài vành ở HAI phía đối diện, còn tô lem chỉ phình ra một phía.
@@ -529,7 +548,7 @@
       }
       const dark = (th, rho) => {
         const lx = cx + rho * b.r * Math.cos(th), ly = cy + rho * b.r * Math.sin(th);
-        if (nbs.some(o => Math.hypot(lx - o.x, ly - o.y) < (marks[o.id].s > thr ? 1.8 : 1.3) * o.r)) return null;   // vùng ô bên cạnh (ô đã tô thì mực lem rộng hơn) – không xét
+        if (nbs.some(o => Math.hypot(lx - o.x, ly - o.y) < (marks[o.id].s > thrS ? 1.8 : 1.3) * o.r)) return null;   // vùng ô bên cạnh (ô đã tô thì mực lem rộng hơn) – không xét
         const p = map(lx, ly);
         return Math.max(0, (q.paper - meanAt(G, p[0] + q.ox, p[1] + q.oy, sr)) / q.paper);
       };
@@ -578,14 +597,33 @@
     const fillRef = onS.length >= 5 ? onS[Math.floor(onS.length / 2)] : 0;
 
     // chọn trong một tập ô: trả về chỉ số ô được tô (bỏ vết tẩy mờ, bỏ ô bị gạch)
-    const pick = (ids, label) => {
+    // Mức tô thường của học sinh trong từng khung (SBD, mã đề, mỗi khối Phần I, mỗi câu Phần II/III): phân vị 75% các ô đã tô.
+    // Vết tẩy còn lại (xám nhạt) thường chỉ bằng 1/5–1/3 mức này, còn học sinh tô bút chì nhạt thì cả khung đều nhạt.
+    const famOf = id => /^(sbd|made)_/.test(id) ? id.split('_')[0] : L.byId[id].g;
+    const famRef = {};
+    for (const b of L.bubbles) { const m = marks[b.id]; if (m.on) (famRef[famOf(b.id)] = famRef[famOf(b.id)] || []).push(m.s); }
+    for (const k in famRef) { const a = famRef[k].sort((x, y) => x - y); famRef[k] = a[Math.min(a.length - 1, Math.floor(a.length * 0.75))]; }
+    const faint = [];
+    const pick = (ids, label, name) => {
       const ss = ids.map(id => marks[id].s);
-      let on = ids.map((id, i) => i).filter(i => ss[i] > thr).sort((a, b) => ss[b] - ss[a]);
+      const ref = famRef[famOf(ids[0])] || fillRef || 0;
+      let on = ids.map((id, i) => i).filter(i => ss[i] > thrS).sort((a, b) => ss[b] - ss[a]);
+      // nhiều ô: ô nhạt hẳn so với ô đậm nhất trong câu (dưới 60%) là vết tẩy
+      if (on.length > 1) {
+        const top = ss[on[0]], drop = on.filter(i => ss[i] < 0.6 * top || ss[i] < 0.4 * ref);
+        if (drop.length && drop.length < on.length) { for (const i of drop) marks[ids[i]].on = false; on = on.filter(i => !drop.includes(i)); }
+      }
       if (on.length > 1 && ss[on[0]] >= 2.2 * ss[on[1]]) { for (const i of on.slice(1)) marks[ids[i]].on = false; return [on[0]]; }
-      // tô bút chì nhạt hơn ngưỡng: nhận ô nổi bật hẳn trong câu và đậm cỡ các ô khác học sinh này đã tô
-      if (!on.length && fillRef) {
+      // một ô duy nhất nhưng quá mờ so với các ô học sinh đã tô trong cùng khung: coi là vết tẩy, báo để giáo viên xem lại
+      if (on.length === 1 && ref && ss[on[0]] < 0.5 * ref) {
+        marks[ids[on[0]]].on = false;
+        if (name) faint.push(name(on[0]));
+        return [];
+      }
+      // tô bút chì nhạt hơn ngưỡng: nhận ô nổi bật hẳn trong câu và đậm cỡ các ô khác học sinh này đã tô trong khung
+      if (!on.length && ref) {
         const o = ids.map((id, i) => i).sort((a, b) => ss[b] - ss[a]), t = o[0], t2 = ss[o[1]] ?? 0;
-        if (ss[t] >= Math.max(0.6 * fillRef, 0.6 * thr) && ss[t] >= 2.5 * Math.max(t2, 0.03)) { marks[ids[t]].on = true; return [t]; }
+        if (ss[t] >= Math.max(0.5 * ref, 0.6 * thrS) && ss[t] >= 3 * Math.max(t2, 0.025)) { marks[ids[t]].on = true; return [t]; }
       }
       // SBD / mã đề: khung in sát ô ở hàng 0 và 9 dễ bị nhận nhầm là nét gạch – không dò, để chữ viết tay và giáo viên xử lý
       if (on.length > 1 && opts.cross !== false && !/^(sbd|made)_/.test(ids[0])) {
@@ -603,7 +641,7 @@
       let s = '';
       for (let c = 0; c < ncol; c++) {
         const ids = [...Array(10).keys()].map(d => `${pre}_${c}_${d}`);
-        const on = pick(ids, x => `${pre === 'sbd' ? 'SBD' : 'Mã đề'} cột ${c + 1}: gạch bỏ ${x.join(', ')}`);
+        const on = pick(ids, x => `${pre === 'sbd' ? 'SBD' : 'Mã đề'} cột ${c + 1}: gạch bỏ ${x.join(', ')}`, i => `${pre === 'sbd' ? 'SBD' : 'Mã đề'} cột ${c + 1}: ô ${i} tô rất mờ`);
         s += on.length === 1 ? String(on[0]) : on.length === 0 ? '_' : '?';
       }
       return s;
@@ -611,12 +649,12 @@
     const ST = L.structure || { p1: 12, p2: 4, p3: 6, sbd: 6, made: 3 };
     const sbd = digits('sbd', ST.sbd), made = digits('made', ST.made);
     const p1 = [];
-    for (let q = 0; q < ST.p1; q++) p1.push(pick([0, 1, 2, 3].map(j => `p1_${q}_${j}`), x => `Câu I.${q + 1}: gạch bỏ ${x.map(j => 'ABCD'[j]).join(', ')}`).map(j => 'ABCD'[j]).join(''));
+    for (let q = 0; q < ST.p1; q++) p1.push(pick([0, 1, 2, 3].map(j => `p1_${q}_${j}`), x => `Câu I.${q + 1}: gạch bỏ ${x.map(j => 'ABCD'[j]).join(', ')}`, j => `Câu I.${q + 1}: ô ${'ABCD'[j]} tô rất mờ`).map(j => 'ABCD'[j]).join(''));
     const p2 = [];
     for (let q = 0; q < ST.p2; q++) {
       const row = [];
       for (let i = 0; i < 4; i++) {
-        const on = pick([`p2_${q}_${i}_T`, `p2_${q}_${i}_F`], x => `Câu II.${q + 1}${'abcd'[i]}: gạch bỏ ${x.map(j => j ? 'S' : 'Đ').join(', ')}`);
+        const on = pick([`p2_${q}_${i}_T`, `p2_${q}_${i}_F`], x => `Câu II.${q + 1}${'abcd'[i]}: gạch bỏ ${x.map(j => j ? 'S' : 'Đ').join(', ')}`, j => `Câu II.${q + 1}${'abcd'[i]}: ô ${j ? 'S' : 'Đ'} tô rất mờ`);
         row.push(on.length === 1 ? (on[0] === 0 ? 'Đ' : 'S') : on.length === 0 ? '' : 'X');
       }
       p2.push(row);
@@ -627,7 +665,7 @@
       for (let j = 0; j < 4; j++) {
         const ids = [], syms = [];
         for (let k = 0; k < 12; k++) { const id = `p3_${q}_${j}_${k}`; if (L.byId[id]) { ids.push(id); syms.push(L.P3_SYM[k]); } }
-        const on = pick(ids, x => `Câu III.${q + 1} cột ${j + 1}: gạch bỏ ${x.map(i => syms[i]).join(', ')}`);
+        const on = pick(ids, x => `Câu III.${q + 1} cột ${j + 1}: gạch bỏ ${x.map(i => syms[i]).join(', ')}`, i => `Câu III.${q + 1} cột ${j + 1}: ô ${syms[i]} tô rất mờ`);
         if (on.length === 1) s += syms[on[0]] === '−' ? '-' : syms[on[0]];
         else s += on.length > 1 ? '?' : '_';
       }
@@ -649,6 +687,7 @@
     const warn = [];
     if (!F.orientOk) warn.push('Không thấy ô chỉ hướng – kiểm tra phiếu có bị ngược không');
     if (F.mids < 2) warn.push('Thiếu ô neo giữa mép – độ chính xác có thể giảm');
+    warn.push(...faint);
     return {
       ok: true, sbd, made, p1, p2, p3, warn, hw, cancelled, ids: idr,
       frame: F, marks, layout: L.name || 'std',

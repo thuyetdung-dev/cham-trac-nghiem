@@ -141,7 +141,7 @@
     schedulePush();
     return saved;
   };
-  const APP_BUILD = 'v65';
+  const APP_BUILD = 'v66';
   const B = () => S.batches.find(b => b.id === S.cur);
   // ---- nhắc tải bảng điểm / ảnh phiếu sau mỗi phòng thi (ghi nhận trên từng thiết bị) ----
   const expKey = id => 'tn_exp_' + id, lastKey = id => 'tn_last_' + id;
@@ -1280,7 +1280,7 @@
         : ung ? `<div class="okbox">✔ Không còn phiếu cần rà soát. <button class="btn sm pri" data-tab="cham" style="margin-left:6px">Sang bước 3: Chấm bài ›</button></div>`
         : `<div class="mute">Không có phiếu nào đang chờ chấm.${RES.length ? '' : ' Sang bước 1 để quét ảnh phiếu.'}</div>`}
       <div class="row" style="margin-top:10px;align-items:center"><label class="toggle"><input type="checkbox" data-rsall ${rsAll ? 'checked' : ''}> Hiện tất cả ảnh (${RES.length})</label>
-        ${RES.length ? `<button class="btn sm" data-act="zipmarked">⬇ Tải tất cả ảnh</button><button class="btn sm" data-act="movepapers">↪ Chuyển phiếu sang đợt khác</button>` : ''}</div>
+        ${RES.length ? `<button class="btn sm" data-act="regrade" title="Đọc lại tất cả ảnh đã lưu bằng bộ đọc mới nhất">🔄 Đọc lại tất cả ảnh</button><button class="btn sm" data-act="zipmarked">⬇ Tải tất cả ảnh</button><button class="btn sm" data-act="movepapers">↪ Chuyển phiếu sang đợt khác</button>` : ''}</div>
       <div class="mute" style="margin-top:6px">Phiếu chưa chấm: vòng <b style="color:#7c3aed">tím</b> là ô app đọc được là đã tô, vòng <b style="color:#2563eb">xanh dương</b> là SBD, mã đề. Phiếu đã chấm: <b style="color:#16a34a">xanh</b> đúng, <b style="color:#dc2626">đỏ</b> sai. Chạm vào ảnh để xem lớn và sửa.</div></div>`;
     if (fails.length) h += `<div class="card"><h2>Ảnh không đọc được (${fails.length})</h2>
       <div class="mute">Các ảnh này không thấy đủ 6 ô vuông đen hoặc bị mờ, nghiêng. Chụp lại phiếu rồi quét lại ở bước 1.</div>
