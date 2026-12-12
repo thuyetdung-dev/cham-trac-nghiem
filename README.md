@@ -22,6 +22,7 @@ Việc nhận diện phiếu chạy ngay trên điện thoại hoặc máy tính
 | `Phieu_TN_12-4-6_ma_de_4_so_co_phach.pdf` | Như mẫu trên nhưng **mã đề 4 chữ số** (có thêm ô vuông nhỏ cạnh ô chỉ hướng để app tự nhận ra mẫu 4 số) |
 | `Phieu_TN_12-4-6_co_tu_luan.pdf` | Phiếu in sẵn: 1 phiếu/A4, nửa dưới kẻ dòng cho phần tự luận |
 | `Phieu_TN_12-4-6_2phieu_A4.pdf` | Phiếu in sẵn: 2 phiếu/A4, cắt đôi (chỉ trắc nghiệm) |
+| `Phieu_TLTN_BGD_2025_40-8-6_SBD_8_so_ma_de_4_so.pdf` | **Phiếu trả lời trắc nghiệm Bộ GD&ĐT – mẫu 2025** (M.2025.40.8.6): 40 · 8 · 6, SBD 8 số, mã đề 4 số, không phách. App tự nhận (8 ô vuông neo 3 mm, vạch định vị bên phải cột SBD) |
 | `Phieu_TLTN_BGD_40-8-6_ma_de_4_so.pdf` | **Phiếu trả lời trắc nghiệm của Bộ GD&ĐT**: 40 · 8 · 6, SBD 8 số, mã đề 4 số |
 | `Phieu_TN_co_phach_2_mat_40-8-6.pdf` | Mẫu **có phách 2 mặt** (bố cục như phiếu Bộ, mã đề 4 số, không có ô SBD); mặt sau là giấy tự luận |
 | `src/`, `build.py` | Mã nguồn để sửa app về sau (không cần đụng tới) |

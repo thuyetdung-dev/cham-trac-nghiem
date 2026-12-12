@@ -28,18 +28,18 @@
   const sheetOf = b => ['bgd', 'bgdp', 'pdlp'].includes(b?.cfg?.sheet) ? b.cfg.sheet : 'pdl';
   const isBgd = b => ['bgd', 'bgdp'].includes(sheetOf(b));
   const isStt = b => ['bgdp', 'pdlp'].includes(sheetOf(b));
-  const SHEET_NAME = { pdl: 'Phiếu in từ app (12 · 4 · 6)', pdlp: 'Phiếu có phách KHÔNG SBD in từ app (12 · 4 · 6, mã đề 4 số; A4 hoặc A3)', bgd: 'Phiếu của Bộ GD&ĐT (40 · 8 · 6, SBD 8 số, mã đề 4 số)', bgdp: 'Phiếu có phách 2 mặt (40 · 8 · 6, mã đề 4 số, không có SBD)' };
+  const SHEET_NAME = { pdl: 'Phiếu in từ app (12 · 4 · 6)', pdlp: 'Phiếu có phách KHÔNG SBD in từ app (12 · 4 · 6, mã đề 4 số; A4 hoặc A3)', bgd: 'Phiếu của Bộ GD&ĐT (40 · 8 · 6, SBD 8 số, mã đề 4 số – mẫu 2025 và mẫu cũ)', bgdp: 'Phiếu có phách 2 mặt (40 · 8 · 6, mã đề 4 số, không có SBD)' };
   const nmaxOf = b => isBgd(b) ? { n1: 40, n2: 8, n3: 6 } : { n1: 12, n2: 4, n3: 6 };
   const layOfRec = rec => (rec && L.byName[rec.lay]) || L;
   // bố cục để lưu vết tô: mẫu khổ lớn dùng chung mã ô và thứ tự với mẫu thường nên lưu như mẫu thường
-  const layOfRead = r => ['bgd', 'std4', 'std4p'].includes(r.layout) ? L.byName[r.layout] : L;
+  const layOfRead = r => ['bgd', 'bgd25', 'std4', 'std4p'].includes(r.layout) ? L.byName[r.layout] : L;
   // mọi đợt đều nhận đủ các mẫu (phiếu in từ app 3/4 số, khổ lớn, phiếu Bộ); loại phiếu của đợt chỉ quyết định số câu tối đa và cách đánh STT
-  const readOpts = b => ({ layouts: isBgd(b) ? [L.bgd, L, L.big, L.std4, L.std4p] : [L, L.big, L.std4, L.std4p, L.bgd] });
+  const readOpts = b => ({ layouts: isBgd(b) ? [L.bgd25, L.bgd, L, L.big, L.std4, L.std4p] : [L, L.big, L.std4, L.std4p, L.bgd25, L.bgd] });
   const idLabel = b => isStt(b) ? 'STT' : 'SBD';
   // nhãn nhận dạng bài: phiếu có phách không SBD → "Phách 4852 · STT 05"
   const idText = (b, r) => r && r.lay === 'std4p' ? `Phách ${r.phach || '?'} · STT ${r.sbd || '_'}` : idLabel(b) + ' ' + (r && r.sbd || '_');
   // SBD học sinh tô trên phiếu khi đợt đánh STT (mẫu có phách): phiếu Bộ phải đủ 8 số, phiếu in từ app chỉ cần có số
-  const readSbdOf = r => (r.layout === 'bgd' ? /^[0-9]{8}$/.test(r.sbd) : /[0-9]/.test(r.sbd || '')) ? r.sbd : '';
+  const readSbdOf = r => (['bgd', 'bgd25'].includes(r.layout) ? /^[0-9]{8}$/.test(r.sbd) : /[0-9]/.test(r.sbd || '')) ? r.sbd : '';
   // SBD thật của bài (để tra danh sách học sinh) và số thứ tự bài trong đợt
   const realSbd = (b, r) => isStt(b) ? (r?.sbdRead || '') : (r?.sbd || '');
   function sttRank(b) {
@@ -141,7 +141,7 @@
     schedulePush();
     return saved;
   };
-  const APP_BUILD = 'v67';
+  const APP_BUILD = 'v68';
   const B = () => S.batches.find(b => b.id === S.cur);
   // ---- nhắc tải bảng điểm / ảnh phiếu sau mỗi phòng thi (ghi nhận trên từng thiết bị) ----
   const expKey = id => 'tn_exp_' + id, lastKey = id => 'tn_last_' + id;
@@ -2503,6 +2503,7 @@
     ['Phieu_TN_12-4-6_ma_de_4_so_co_phach.pdf', 'Mẫu thường 12·4·6 có đầu phách – MÃ ĐỀ 4 CHỮ SỐ', 'Dùng khi đề có mã 4 số (ví dụ 0101). App tự nhận ra mẫu 3 số hay 4 số'],
     ['Phieu_TN_12-4-4_tu_luan_2cau_co_phach.pdf', 'Mẫu thường 12·4·4 + tự luận 2 câu', 'Có đầu phách, trang tự luận riêng'],
     ['Phieu_TN_12-4-6_2phieu_A4.pdf', 'Mẫu tiết kiệm: 2 phiếu trên 1 tờ A4', 'Không có đầu phách – dùng cho kiểm tra thường xuyên, cắt đôi tờ giấy'],
+    ['Phieu_TLTN_BGD_2025_40-8-6_SBD_8_so_ma_de_4_so.pdf', 'Phiếu của Bộ GD&ĐT – MẪU 2025 (40·8·6, SBD 8 số, mã đề 4 số, không phách)', 'Đợt chấm chọn loại phiếu “Phiếu của Bộ GD&ĐT” ở tab Đáp án. App tự nhận mẫu 2025 hay mẫu cũ'],
     ['Phieu_TLTN_BGD_40-8-6_ma_de_4_so.pdf', 'Phiếu của Bộ GD&ĐT 40·8·6 (SBD 8 số, mã đề 4 số)', 'Đợt chấm chọn loại phiếu “Phiếu của Bộ GD&ĐT” ở tab Đáp án'],
     ['Phieu_TN_co_phach_2_mat_40-8-6.pdf', 'Mẫu có phách 2 mặt 40·8·6 (mã đề 4 số)', 'Mặt trước: phách + trắc nghiệm · Mặt sau: tự luận. Mỗi phòng thi một đợt, chọn loại “Phiếu có phách 2 mặt”'],
   ];

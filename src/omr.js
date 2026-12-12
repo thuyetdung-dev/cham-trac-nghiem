@@ -1,7 +1,7 @@
 /* ===== Bộ đọc phiếu trắc nghiệm (OMR) – chạy hoàn toàn trên máy, không gửi ảnh đi đâu ===== */
 (function (root) {
   const LDEF = (typeof module !== 'undefined') ? require('./layout.js') : root.LAYOUT;
-  const LAYOUTS = [LDEF, LDEF.big, LDEF.std4, LDEF.std4p].filter(Boolean);
+  const LAYOUTS = [LDEF, LDEF.big, LDEF.std4, LDEF.std4p, LDEF.bgd25].filter(Boolean);
 
   // ---------- tiện ích ảnh ----------
   // Lấy kênh đỏ: nét in màu hồng/đỏ gần như biến mất, nét bút chì / mực xanh / đen vẫn đậm.
@@ -136,7 +136,7 @@
     for (const c of comps) {
       const bw = c.x1 - c.x0 + 1, bh = c.y1 - c.y0 + 1;
       const asp = bw / bh, fill = c.n / (bw * bh);
-      if (Math.min(bw, bh) < Math.max(5, long / 160) || Math.max(bw, bh) > long / 6) continue;
+      if (Math.min(bw, bh) < Math.max(5, long / 200) || Math.max(bw, bh) > long / 6) continue;
       if (asp < 0.6 || asp > 1.65 || fill < 0.55) continue;
       // hình đặc, gần vuông/tròn: kiểm bằng mô-men (không phụ thuộc góc xoay)
       const mx = c.sx / c.n, my = c.sy / c.n;
@@ -152,7 +152,13 @@
     }
     if (cand.length < 4) return { ok: false, reason: 'Không thấy đủ 4 ô vuông đen ở góc phiếu', nCand: cand.length };
     cand.sort((a, b) => b.a - a.a);
+    // 14 vết lớn nhất + các vết nằm ngoài cùng theo 8 hướng: ô neo của mẫu Bộ 2025 chỉ 3 mm, nhỏ hơn ô SBD đã tô,
+    // nên có thể không lọt vào nhóm lớn nhất – nhưng ô neo luôn nằm ở góc / mép ngoài cùng của phiếu.
     const top = cand.slice(0, 14);
+    for (const [dx, dy] of [[1, 1], [1, -1], [-1, 1], [-1, -1], [1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const ext = cand.slice().sort((p, q2) => (q2.x * dx + q2.y * dy) - (p.x * dx + p.y * dy));
+      for (const p of ext.slice(0, dx && dy ? 2 : 3)) if (!top.includes(p)) top.push(p);
+    }
     let bestAll = null;
     for (const L of (opts.layout ? [opts.layout] : opts.layouts || LAYOUTS)) {
     const M = L.markers, ratio0 = (M.tr[0] - M.tl[0]) / (M.bl[1] - M.tl[1]);
@@ -199,11 +205,11 @@
         }
         // ô chỉ hướng
         const po = apply(H, oc[0], oc[1]), pw = apply(H, wref[0], wref[1]);
-        const vo = meanAt(G, po[0], po[1], 1.1 * pxmm), vw = meanAt(G, pw[0], pw[1], 1.1 * pxmm);
+        const vo = meanAt(G, po[0], po[1], (L.orient.r || 1.1) * pxmm), vw = meanAt(G, pw[0], pw[1], 1.1 * pxmm);
         const orientOk = vo < vw * 0.6;
         if (mids < 2 || !orientOk) continue;
         // phân biệt các mẫu cùng vị trí ô neo (mã đề 3 / 4 chữ số) bằng ô nhận dạng
-        const at = q => { const pp = apply(H, q[0], q[1]); return meanAt(G, pp[0], pp[1], 0.8 * pxmm); };
+        const at = q => { const pp = apply(H, q[0], q[1]); return meanAt(G, pp[0], pp[1], (q[2] || 0.8) * pxmm); };
         if ((L.darkAt || []).some(q => at(q) > vw * 0.6) || (L.whiteAt || []).some(q => at(q) < vw * 0.75)) continue;
         if (wd < long * 0.25) continue;
         // phiếu thật chiếm phần lớn ảnh: ưu tiên tứ giác lớn, tránh chọn nhầm 4 ô đã tô ở giữa phiếu
@@ -454,7 +460,7 @@
       return o;
     });
     const st = L.structure || { sbd: 6, made: 3 };
-    return { sbd: conv(hwStrip(G, map, hw.sbd, st.sbd, hw.dx, hw.y, hw.h)), made: conv(hwStrip(G, map, hw.made, st.made, hw.dx, hw.y, hw.h)) };
+    return { sbd: conv(hwStrip(G, map, hw.sbd, st.sbd, hw.dx, hw.y, hw.h)), made: conv(hwStrip(G, map, hw.made, st.made, hw.dxMade || hw.dx, hw.y, hw.h)) };
   }
 
   // ---------- đọc toàn bộ phiếu ----------
