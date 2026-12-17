@@ -1832,7 +1832,7 @@ nav.tabs .nbadge{position:absolute;top:3px;left:calc(50% + 8px);min-width:18px;h
     schedulePush();
     return saved;
   };
-  const APP_BUILD = 'v79';
+  const APP_BUILD = 'v80';
   const B = () => S.batches.find(b => b.id === S.cur);
   // ---- nhắc tải bảng điểm / ảnh phiếu sau mỗi phòng thi (ghi nhận trên từng thiết bị) ----
   const expKey = id => 'tn_exp_' + id, lastKey = id => 'tn_last_' + id;
@@ -2460,6 +2460,13 @@ nav.tabs .nbadge{position:absolute;top:3px;left:calc(50% + 8px);min-width:18px;h
           const uploaded = await api('upload', 'POST', { id: draft.id, batch: draft.batchId, b64 });
           url = uploaded.url;
           if (!sameAccount()) return;
+          draft.imgUrl = url;
+          // ghi ngay đường dẫn ảnh vào máy: lần gửi điểm sau có lỗi thì lần thử lại không tải ảnh lên thêm lần nữa
+          try {
+            await new Promise((ok, no) => { const t = store.transaction('res', 'readwrite'), os = t.objectStore('res'), g = os.get(rec.id);
+              g.onsuccess = () => { const v = g.result; if (v && !v.imgUrl) { v.imgUrl = url; os.put(v); } }; t.oncomplete = ok; t.onabort = () => no(t.error); });
+            const vis = RES.find(r => r.id === rec.id); if (vis && !vis.imgUrl) vis.imgUrl = url;
+          } catch (e) { }
         }
         const pub = pubData(draft);
         if (url) pub.imgUrl = url;
@@ -3901,7 +3908,7 @@ nav.tabs .nbadge{position:absolute;top:3px;left:calc(50% + 8px);min-width:18px;h
           const [q, i] = t.dataset.r2.split('_').map(Number), v = t.dataset.v;
           rec.p2[q][i] = rec.p2[q][i] === v ? '' : v; commit(); paint();
         } else if (t.dataset.act === 'confirm-reading') {
-          if (B()?.id !== rec.batchId || !RES.includes(rec)) return;
+          if (!fresh() || B()?.id !== rec.batchId) return;
           const issues = readingIssues(rec, b);
           if (!pendingReading(rec, issues)) return;
           const previous = rec.reviewedReading;
@@ -3917,7 +3924,7 @@ nav.tabs .nbadge{position:absolute;top:3px;left:calc(50% + 8px);min-width:18px;h
             toast('Lỗi lưu: ' + e.message);
           }
         } else if (t.dataset.act === 'official-paper') {
-          if (B()?.id !== rec.batchId || !RES.includes(rec)) return toast('Phiếu đã thay đổi. Mở lại phiếu để chọn.');
+          if (!fresh() || B()?.id !== rec.batchId) return toast('Phiếu đã thay đổi. Mở lại phiếu để chọn.');
           const signature = resSig(rec);
           if (!signature) return;
           const current = B(), sbd = gkey(rec);

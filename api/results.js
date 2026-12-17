@@ -2,10 +2,12 @@
 import { redis, handler, httpErr, auth, readBody, blobDel, ownsBlob } from './_lib.js';
 
 const textArray = (a, n) => Array.isArray(a) && a.length === n && a.every(v => typeof v === 'string');
-// phiếu in từ app: 12 · 4 · 6; phiếu của Bộ GD&ĐT (lay = 'bgd'): 40 · 8 · 6
+// phiếu in từ app: 12 · 4 · 6; phiếu của Bộ GD&ĐT (lay = 'bgd', mẫu 2025 'bgd25'): 40 · 8 · 6
+// (trước đây thiếu 'bgd25' nên máy chủ từ chối mọi bài chấm trên phiếu Bộ 2025 → lỗi đồng bộ, ảnh bị tải lên lặp lại)
+const BIG40 = new Set(['bgd', 'bgd25']), LAYS = new Set([undefined, 'bgd', 'bgd25', 'std4', 'std4p']);
 const shapeOk = r => {
-  const [n1, n2, n3] = r.lay === 'bgd' ? [40, 8, 6] : [12, 4, 6];
-  return (r.lay === undefined || r.lay === 'bgd' || r.lay === 'std4' || r.lay === 'std4p') && textArray(r.p1, n1) && textArray(r.p3, n3) &&
+  const [n1, n2, n3] = BIG40.has(r.lay) ? [40, 8, 6] : [12, 4, 6];
+  return LAYS.has(r.lay) && textArray(r.p1, n1) && textArray(r.p3, n3) &&
     Array.isArray(r.p2) && r.p2.length === n2 && r.p2.every(row => textArray(row, 4));
 };
 const okId = s => /^[a-z0-9]{4,40}$/i.test(String(s || ''));
