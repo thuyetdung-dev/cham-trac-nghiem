@@ -145,7 +145,7 @@
     schedulePush();
     return saved;
   };
-  const APP_BUILD = 'v73';
+  const APP_BUILD = 'v74';
   const B = () => S.batches.find(b => b.id === S.cur);
   // ---- nhắc tải bảng điểm / ảnh phiếu sau mỗi phòng thi (ghi nhận trên từng thiết bị) ----
   const expKey = id => 'tn_exp_' + id, lastKey = id => 'tn_last_' + id;
@@ -1357,8 +1357,8 @@
       const step = async () => {
         while (next < n) {
           const r = list[next++];
-          r.graded = true; r.gradedAt = now;
-          await commitResult(r, false).catch(() => { fail++; });
+          r.graded = true; r.gradedAt = now; r.synced = false;
+          try { await resPut(r); syncRec(r).catch(() => { }); } catch (e) { fail++; }   // lưu trên máy xong là tính đã chấm; đồng bộ chạy nền
           done++; progBox("Đang chấm bài…", done, n);
           if (done % 3 === 0) await nextFrame();
         }
@@ -1889,18 +1889,32 @@
     });
   }
 
+  // Lý do viết cho người đọc bảng điểm (giáo viên giải thích được với học sinh)
+  function plainIssue(t) {
+    let m;
+    if ((m = t.match(/^(Số báo danh|Số phách|STT|Số thứ tự|Mã đề) (\S+) lấy theo chữ viết tay \(phần tô: ([^)]*)\)/)))
+      return `${m[1]} tô không rõ / sai (ô tô đọc được ${m[3].replace(/_/g, '·')}, chữ viết ${m[2]})`;
+    if (t === 'Không tô mã đề') return 'Không tô (hoặc tô thiếu) mã đề';
+    if (t === 'Số báo danh đọc chưa đủ') return 'Số báo danh tô thiếu';
+    return t;
+  }
+  const plainIssues = iss => [...new Set(iss.map(plainIssue))].join('; ');
   function scoreStatus(b, paper, group) {
     if (hasBatchConflict(b)) return 'Cần xử lý xung đột đồng bộ';
-    if (group?.needsChoice) return 'Cần xác nhận';
+    if (group?.needsChoice) return 'Cần xác nhận: có ' + (group.records?.length || 2) + ' bài cùng ' + idName(b).toLowerCase() + (group.records?.[0]?.sbd ? ' ' + group.records[0].sbd : '') + ' – chọn bài chính thức';
     if (!paper) return 'Chưa chấm';
-    if (!isGraded(paper)) return 'Chưa chấm (chưa bấm Chấm bài)';
+    if (!isGraded(paper)) {
+      const iss = preIssues(b, paper, { get: () => group });
+      return iss.length ? 'Chưa chấm – ' + plainIssues(iss) : 'Chưa chấm (chưa bấm Chấm bài)';
+    }
     if (!normSbd(paper.sbd)) return noSbd(paper) ? 'Không có số báo danh – đối chiếu phách' : 'Cần kiểm tra số báo danh';
     if (paper.idCheck) return 'Cần kiểm tra Số phách / STT';
     if (group?.paper && group.paper.id !== paper.id) return 'Phiếu đối chiếu';
     const g = grade(paper, b);
     if (g.missing.length) return 'Đáp án chưa hoàn tất';
     if (!g.has) return 'Chưa có đáp án khớp';
-    if (pendingReading(paper, readingIssues(paper, b))) return 'Cần đối chiếu ảnh phiếu';
+    const rIss = readingIssues(paper, b);
+    if (pendingReading(paper, rIss)) return 'Cần đối chiếu ảnh phiếu' + (rIss.length ? ': ' + plainIssues(rIss) : '');
     return g.tlMissing ? 'Chưa nhập điểm tự luận' : '';
   }
 
@@ -2317,14 +2331,14 @@
     const v = x => x === '' || x === undefined || x === null ? '' : typeof x === 'number' ? fmt(x) : String(x);
     const anyStatus = rows.some(r => r[iS]);
     const SHORT = { 'Số báo danh': 'SBD', 'STT bài': 'STT bài', 'Tổng điểm': 'Tổng' };
-    const WID = { TT: 4.5, STT: 4.5, SBD: 8.5, 'Số phách': 8.5, 'STT bài': 6, 'Họ và tên': 22, 'Ghi chú': 21 };
+    const WID = { TT: 4.5, STT: 4.5, SBD: 8.5, 'Số phách': 8.5, 'STT bài': 6, 'Họ và tên': 20, 'Ghi chú': 34 };
     const head = [...scoreHead(b).map(h => SHORT[h] || h), ...(anyStatus ? ['Ghi chú'] : [])];
     const widths = head.map(h => WID[h] || 6.5);
     const left = new Set([head.indexOf('Họ và tên'), ...(anyStatus ? [head.length - 1] : [])]);
     const body = rows.map(r => [...r.slice(0, H).map((x, i) => i === 0 ? String(x) : v(x)), ...(anyStatus ? [v(r[iS])] : [])]);
     const info = `Số bài có điểm: ${ok.length}` + (mx ? ` · Điểm tối đa${TL ? '' : ' phần trắc nghiệm'}: ${fmt(mx)}` : '') +
       (tot.length ? ` · Trung bình: ${fmt(Math.round(avg * 100) / 100)} · Cao nhất: ${fmt(Math.max(...tot))} · Thấp nhất: ${fmt(Math.min(...tot))}` : '');
-    return { title: o.title || (TL ? 'BẢNG ĐIỂM' : 'BẢNG ĐIỂM TRẮC NGHIỆM'), subtitle: b.name + (o.sub ? ' · ' + o.sub : ''), info: o.noStat ? `Số bài: ${rows.length}` : info, head, widths, left, bold: head.indexOf('Tổng'), rows: body, sign: !o.noStat };
+    return { title: o.title || (TL ? 'BẢNG ĐIỂM' : 'BẢNG ĐIỂM TRẮC NGHIỆM'), subtitle: b.name + (o.sub ? ' · ' + o.sub : ''), info: o.noStat ? `Số bài: ${rows.length}` : info, head, widths, left, bold: head.indexOf('Tổng'), rows: body, sign: !o.noStat, wrapCol: anyStatus ? head.length - 1 : -1 };
   }
 
   // ---- Tạo tệp PDF thật (vẽ bằng canvas, ghép thành PDF) – chạy được cả trong app cài trên iPhone ----
@@ -2360,13 +2374,21 @@
       if (sec.subtitle) { font(27, true); ctx.fillText(fit(sec.subtitle, tw), W / 2, y); y += 40; }
       if (sec.info) { font(22); for (const l of wrap(sec.info, tw)) { ctx.fillText(l, W / 2, y); y += 32; } y += 8; }
       thead();
-      const rh = 42;
       for (const row of sec.rows) {
+        // cột Ghi chú: xuống dòng cho đủ lý do (không cắt bớt), hàng cao theo số dòng
+        let lines = null;
+        if (sec.wrapCol >= 0 && row[sec.wrapCol]) {
+          const txt = String(row[sec.wrapCol]), cwn = cw[sec.wrapCol] - 14;
+          font(20); if (ctx.measureText(txt).width > cwn) { lines = wrap(txt, cwn).slice(0, 6); }
+        }
+        const rh = lines ? Math.max(42, lines.length * 25 + 14) : 42;
         if (y + rh > Hh - M) { newPage(); ctx.lineWidth = 1.4; header(); thead(); }
         let x = M;
         row.forEach((c, i) => {
           ctx.strokeRect(x, y, cw[i], rh); ctx.textAlign = sec.left.has(i) ? 'left' : 'center';
-          ctx.fillText(cell(c, cw[i] - 10, 22, i === sec.bold), sec.left.has(i) ? x + 8 : x + cw[i] / 2, y + rh / 2); x += cw[i];
+          if (i === sec.wrapCol && lines) { font(20); lines.forEach((l, k) => ctx.fillText(l, x + 8, y + rh / 2 + (k - (lines.length - 1) / 2) * 25)); }
+          else ctx.fillText(cell(c, cw[i] - 10, i === sec.wrapCol ? 20 : 22, i === sec.bold), sec.left.has(i) ? x + 8 : x + cw[i] / 2, y + rh / 2);
+          x += cw[i];
         });
         y += rh;
       }
