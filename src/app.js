@@ -145,7 +145,7 @@
     schedulePush();
     return saved;
   };
-  const APP_BUILD = 'v77';
+  const APP_BUILD = 'v78';
   const B = () => S.batches.find(b => b.id === S.cur);
   // ---- nhắc tải bảng điểm / ảnh phiếu sau mỗi phòng thi (ghi nhận trên từng thiết bị) ----
   const expKey = id => 'tn_exp_' + id, lastKey = id => 'tn_last_' + id;
@@ -767,7 +767,7 @@
       while (sameAccount() && !deleting.has(rec.id)) {
         const draft = await current();
         if (!draft || draft.synced || !sameAccount() || deleting.has(rec.id)) return;
-        if (!url && draft.img) {
+        if (!url && draft.img && !S.set.noImg) {   // tuỳ chọn "chỉ đồng bộ điểm": ảnh giữ trên máy, không tốn lượt lưu ảnh (Blob)
           const b64 = await blobToB64(draft.img);
           if (!sameAccount() || deleting.has(rec.id)) return;
           const uploaded = await api('upload', 'POST', { id: draft.id, batch: draft.batchId, b64 });
@@ -1127,6 +1127,9 @@
     modal('Tài khoản', `<div class="card"><b style="font-size:calc(16px * var(--fz))">${esc(u.name)}</b><div class="mute">${esc(u.email)}${u.admin ? ' · quản trị' : ''}</div>
       <div class="mute" style="margin-top:6px" id="accSt">${statusHTML()}</div>
       <div class="mute" style="font-size:calc(12px * var(--fz));margin-top:4px">Phiên bản app: ${APP_BUILD}</div><button class="btn sm pri" id="accQr" style="margin-top:10px">📱 Đăng nhập máy khác bằng QR</button><div class="row" style="margin-top:10px"><button class="btn sm" id="accSync">⟳ Đồng bộ ngay</button><button class="btn sm danger" id="accOut">Đăng xuất</button></div></div>
+      <div class="card"><h3 style="margin-top:0">Ảnh phiếu</h3>
+        <label class="toggle" style="align-items:flex-start"><input type="checkbox" id="accNoImg" ${S.set.noImg ? 'checked' : ''} style="margin-top:4px"> <span><b>Chỉ đồng bộ điểm, không tải ảnh phiếu lên tài khoản</b></span></label>
+        <div class="mute" style="margin-top:4px">Bật lên để tiết kiệm lượt lưu ảnh miễn phí trên Vercel. Điểm, đáp án, kết quả đọc vẫn đồng bộ giữa máy tính và điện thoại; <b>ảnh phiếu chỉ nằm trên máy đã chấm</b> – máy khác xem được điểm nhưng không xem được ảnh, không rà soát / đọc lại ảnh đó được. Ảnh đã tải lên trước đây vẫn giữ nguyên.</div></div>
       <div class="card"><h3 style="margin-top:0">Đổi mật khẩu</h3>
       <label class="f">Mật khẩu hiện tại</label>${pwField('cpOld', 'Mật khẩu hiện tại', 'current-password')}
       <label class="f">Mật khẩu mới</label>${pwField('cpNew', 'Ít nhất 6 ký tự', 'new-password')}
@@ -1136,6 +1139,7 @@
       <label class="f">Mật khẩu mới</label>${pwField('rsPw', 'Ít nhất 6 ký tự', 'new-password')}
       <button class="btn pri sm" id="rsGo" style="margin-top:10px">Đặt lại mật khẩu</button><div id="rsMsg"></div></div>` : ''}`, async (mb, close) => {
       mb.querySelector('#accOut').onclick = () => { close(); doLogout(false); };
+      mb.querySelector('#accNoImg').onchange = e => { S.set.noImg = e.target.checked; save('set'); toast(e.target.checked ? 'Từ giờ chỉ đồng bộ điểm, ảnh phiếu giữ trên máy này' : 'Đã bật lại tải ảnh phiếu lên tài khoản', 3500); if (!e.target.checked) (async () => { for (const r of await resAll()) if (r.img && !r.imgUrl && r.synced) { r.synced = false; await resPut(r); const v = RES.find(x => x.id === r.id); if (v) v.synced = false; } syncNow().catch(() => { }); })().catch(() => { }); };
       mb.querySelector('#accQr').onclick = () => { close(); openQrLogin(); };
       mb.querySelector('#accSync').onclick = async () => { if (openConflicts().length) { close(); showSyncConflicts(); return; } await syncNow(); mb.querySelector('#accSt').innerHTML = statusHTML(); };
       mb.querySelector('#cpGo').onclick = async () => {
@@ -2177,7 +2181,7 @@
         ${N.n3 ? `<h3>Phần III</h3><div class="p3grid">${rec.p3.slice(0, N.n3).map((v, q) => `<div><label class="f">Câu ${q + 1} ${g.c3[q] === true ? '✅' : g.c3[q] === false ? '❌ <span class="mute">(đáp án ' + esc(k.p3[q]) + ')</span>' : ''}</label><input type="text" data-r3="${q}" value="${esc(v)}"></div>`).join('')}</div>` : ''}
         <div class="mute" style="margin-top:8px">Màu: xanh = đúng, đỏ = sai, viền nét đứt = đáp án đúng. ${new Date(rec.time).toLocaleString('vi-VN')}</div>
         <button class="btn danger sm" data-act="delres" data-id="${rec.id}" style="margin-top:10px">Xoá bài này</button></div>
-        <div class="card"><h3 style="margin-top:0">Ảnh phiếu</h3><canvas class="sheet" id="detCanvas"></canvas></div>`;
+        <div class="card"><h3 style="margin-top:0">Ảnh phiếu</h3>${!rec.img && !rec.imgUrl ? '<div class="mute">Ảnh phiếu chỉ lưu trên máy đã chấm bài này (đang bật “Chỉ đồng bộ điểm”). Mở trên máy đó để xem ảnh.</div>' : ''}<canvas class="sheet" id="detCanvas"></canvas></div>`;
     };
     modal('Xem và sửa bài', `<div id="detBody" data-rec="${rec.id}"></div>${!isGraded(rec) ? `<div class="row" style="margin-top:12px"><button class="btn pri full" data-act="nextreview">Phiếu cần rà soát tiếp theo ›</button></div>` : ''}`, (mb, close) => {
       const paint = () => { mb.querySelector('#detBody').innerHTML = body(); drawSheet(mb.querySelector('#detCanvas'), rec).catch(() => toast('Chưa tải được ảnh phiếu')); drawIdCrop(mb.querySelector('[data-idcrop]'), rec).catch(() => { }); };
