@@ -145,7 +145,7 @@
     schedulePush();
     return saved;
   };
-  const APP_BUILD = 'v81';
+  const APP_BUILD = 'v82';
   const B = () => S.batches.find(b => b.id === S.cur);
   // ---- nhắc tải bảng điểm / ảnh phiếu sau mỗi phòng thi (ghi nhận trên từng thiết bị) ----
   const expKey = id => 'tn_exp_' + id, lastKey = id => 'tn_last_' + id;
@@ -1581,6 +1581,16 @@
     }
     if (!compact && rec.lay !== 'std4p') h += `<div class="grid2" style="margin-top:8px"><div><label class="f">${idName(b)}</label><input type="text" inputmode="numeric" data-edit="sbd" value="${esc(rec.sbd)}"></div>${isStt(b) ? `<div><label class="f">Số báo danh (tô trên phiếu)</label><input type="text" inputmode="numeric" data-edit="sbdRead" value="${esc(rec.sbdRead || '')}"></div>` : ''}
       <div><label class="f">Mã đề</label><input type="text" inputmode="numeric" data-edit="made" value="${esc(rec.made)}"></div></div>`;
+    // tên trên danh sách không khớp họ tên viết trên phiếu (học sinh tô nhầm SBD của bạn) → chọn đúng em theo tên
+    if (!compact && rec.lay !== 'std4p' && !isStt(b) && b.students.length) {
+      const has = new Set(RES.filter(r => r.id !== rec.id).map(r => normSbd(r.sbd)).filter(Boolean)), cur = normSbd(rec.sbd);
+      const list = b.students.filter(s2 => normSbd(s2.sbd)).map(s2 => ({ s2, free: !has.has(normSbd(s2.sbd)) && normSbd(s2.sbd) !== cur }))
+        .sort((x, y) => (y.free - x.free) || String(x.s2.name).split(' ').pop().localeCompare(String(y.s2.name).split(' ').pop(), 'vi') || String(x.s2.name).localeCompare(String(y.s2.name), 'vi'));
+      const nFree = list.filter(x => x.free).length;
+      h += `<div style="margin-top:8px"><label class="f">Họ tên viết trên phiếu không khớp? Chọn đúng học sinh để sửa số báo danh</label>
+        <select data-pick="sbd"><option value="">— Chọn học sinh (${nFree} em chưa có bài ở trên cùng) —</option>${list.map(({ s2, free }) =>
+          `<option value="${esc(s2.sbd)}" ${normSbd(s2.sbd) === cur ? 'disabled' : ''}>${esc(s2.name)} – ${esc(s2.sbd)}${s2.cls ? ' – ' + esc(s2.cls) : ''}${free ? ' (chưa có bài)' : normSbd(s2.sbd) === cur ? ' (đang gán)' : ''}</option>`).join('')}</select></div>`;
+    }
     if (!compact && rec.lay === 'std4p') h += `<div style="margin-top:8px;max-width:200px"><label class="f">Mã đề</label><input type="text" inputmode="numeric" data-edit="made" value="${esc(rec.made)}"></div>`;
     return h;
   }
