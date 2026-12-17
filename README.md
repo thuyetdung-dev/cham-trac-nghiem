@@ -76,7 +76,7 @@ App cài được như một phần mềm: có biểu tượng **Chấm TN** tr�
 ## Chấm phiếu của Bộ GD&ĐT (40 · 8 · 6)
 
 Ở tab **Đáp án**, mục **Loại phiếu**, chọn trước khi chấm (đợt đã có bài thì không đổi được):
-- **Phiếu của Bộ GD&ĐT**: số báo danh 8 chữ số, mã đề 4 chữ số. SBD trong danh sách (ví dụ 121101) vẫn khớp với số tô 00121101.
+- **Phiếu của Bộ GD&ĐT**: số báo danh 8 chữ số, mã đề 4 chữ số. App tạo SBD 8 chữ số từ danh sách lớp (12A11, STT 1 → 00121101) và in/xuất bảng điểm với SBD đủ 8 số; danh sách cũ có SBD 6 số (121101) vẫn khớp. Phiếu in từ app có 6 cột SBD: học sinh tô 6 số cuối.
 - **Phiếu có phách 2 mặt**: không có ô tô SBD. Mỗi đợt chấm là **một phòng thi (một số phách, 24 bài)**. Xếp bài theo số thứ tự rồi chấm lần lượt; app tự đánh **STT 01, 02, 03…** theo thứ tự chấm, bảng điểm xuất theo STT. Chấm sai thứ tự thì mở bài để sửa STT.
 - Chọn **Số câu mỗi phần** theo đề (mặc định 12 · 4 · 6, tối đa 40 · 8 · 6). Mã đề nhập 1–4 chữ số, ví dụ 0101.
 

@@ -16,6 +16,10 @@
     return pattern.test(s) ? s : '';
   };
   const normSbd = s => digitsOnly(s, /^[0-9]{1,8}$/).replace(/^0+(?=[0-9])/, '');
+  // SBD hiển thị / in / xuất luôn đủ 8 chữ số (thêm 0 ở đầu): 121101 → 00121101 (khớp phiếu Bộ GD&ĐT 2025)
+  const sbd8 = v => { const t = String(v ?? '').trim(); return /^[0-9]{1,8}$/.test(t) ? t.padStart(8, '0') : t; };
+  // đưa SBD trong danh sách về đúng số cột tô của phiếu (bỏ các số 0 thừa ở đầu): 00121101 → 121101 khi phiếu có 6 cột
+  const fitCode = (c, n) => { let t = String(c).padStart(n, '0'); while (t.length > n && t[0] === '0') t = t.slice(1); return t; };
   const cleanMade = s => digitsOnly(s, /^[0-9]{1,4}$/);
   // khoá nhận bài: SBD (phiếu có SBD) hoặc Số phách + STT (phiếu có phách không SBD)
   const normPhach = s => String(s ?? '').replace(/[^0-9]/g, '').replace(/^0+(?=\d)/, '');
@@ -56,7 +60,7 @@
   const idHead = b => ({ sbd: ['Số báo danh'], both: ['Số báo danh', 'STT bài'], stt: ['STT bài'], phach: ['Số phách', 'STT'] })[idMode(b)];
   const idVals = (b, r, rank, sbdFallback = '') => {
     if (idMode(b) === 'phach') return [r ? r.phach || '' : '', r ? r.sbd || '' : ''];
-    const sb = r ? realSbd(b, r) : sbdFallback, st = sttOf(b, r, rank);
+    const sb = sbd8(r ? realSbd(b, r) : sbdFallback), st = sttOf(b, r, rank);
     return ({ sbd: [sb], both: [sb, st], stt: [st] })[idMode(b)];
   };
   // nhóm bài theo SBD thật; một SBD có nhiều nhóm = trùng SBD (đợt đánh STT: học sinh tô nhầm SBD của bạn)
@@ -141,7 +145,7 @@
     schedulePush();
     return saved;
   };
-  const APP_BUILD = 'v69';
+  const APP_BUILD = 'v70';
   const B = () => S.batches.find(b => b.id === S.cur);
   // ---- nhắc tải bảng điểm / ảnh phiếu sau mỗi phòng thi (ghi nhận trên từng thiết bị) ----
   const expKey = id => 'tn_exp_' + id, lastKey = id => 'tn_last_' + id;
@@ -1382,7 +1386,7 @@
     const read = String(rec[kind] || ''), n = layOfRec(rec).structure[kind];
     if (read.length !== n || !codes.length) return [];
     const cells = rec.hw && rec.hw[kind], alt = colDigits(rec, kind, n);
-    const sc = codes.map(c => ({ code: c, s: hwScore(read, alt, cells, String(c).padStart(n, '0')) })).sort((a, c) => c.s - a.s);
+    const sc = codes.map(c => ({ code: c, s: hwScore(read, alt, cells, fitCode(c, n)) })).sort((a, c) => c.s - a.s);
     const m = sc[0].s, z = sc.reduce((t, x) => t + Math.exp(x.s - m), 0);
     return sc.map(x => ({ code: x.code, conf: Math.exp(x.s - m) / z }));
   }
@@ -1418,12 +1422,14 @@
       } else pick = hwDigits(rec, kind);
       if (!pick) continue;
       rec.hwFix = Object.assign({}, rec.hwFix, { [kind]: { read, conf: Math.round(pick.conf * 100) / 100 } });
-      rec[kind] = String(pick.code);
+      rec[kind] = kind === 'sbd' ? fitCode(pick.code, read.length) : String(pick.code);
     }
   }
   // chữ viết tay khác hẳn số đã tô rõ ràng → nhắc giáo viên đối chiếu
   function hwConflict(rec, kind) {
-    const read = String(rec[kind] || ''), cells = rec.hw && rec.hw[kind];
+    const cells = rec.hw && rec.hw[kind];
+    let read = String(rec[kind] || '');
+    if (cells && /^[0-9]+$/.test(read) && read.length > cells.length) read = fitCode(read, cells.length);
     if (!cells || !/^[0-9]+$/.test(read) || (rec.hwFix && rec.hwFix[kind])) return false;
     for (let i = 0; i < read.length; i++) {
       const p = cells[i]; if (!p) continue;
@@ -1459,7 +1465,7 @@
     }
     if (/[0-9]/.test(read)) {
       const alt = colDigits(rec, 'sbd', read.length);
-      const sc = b.students.map(s => ({ s, m: mismatch(read, alt, String(s.sbd).padStart(read.length, '0')) }));
+      const sc = b.students.map(s => ({ s, m: mismatch(read, alt, fitCode(s.sbd, read.length)) }));
       const best = Math.min(...sc.map(x => x.m));
       if (best <= 1) near = sc.filter(x => x.m === best).map(x => x.s).slice(0, 5);
     }
@@ -1475,10 +1481,10 @@
       <div class="mute">Đối chiếu mã đề học sinh viết tay ở đầu phiếu trước khi chọn.</div></div>`;
     const ss = sbdSuggest(rec, b);
     if (ss && (ss.near.length || ss.free.length || ss.hwTop.length)) {
-      const opt = s => `<option value="${esc(s.sbd)}">${esc(s.sbd)} – ${esc(s.name)}${s.cls ? ' (' + esc(s.cls) + ')' : ''}</option>`;
+      const opt = s => `<option value="${esc(s.sbd)}">${esc(sbd8(s.sbd))} – ${esc(s.name)}${s.cls ? ' (' + esc(s.cls) + ')' : ''}</option>`;
       h += `<div class="warnbox"><b>Chọn học sinh cho phiếu này:</b>
         <select data-pick="sbd" style="margin-top:6px"><option value="">— chọn theo số báo danh / họ tên —</option>
-        ${ss.hwTop.length ? `<optgroup label="Theo chữ viết tay">${ss.hwTop.map(x => `<option value="${esc(x.sbd)}">${esc(x.sbd)} – ${esc(x.name)} (${Math.round(x.conf * 100)}%)</option>`).join('')}</optgroup>` : ''}
+        ${ss.hwTop.length ? `<optgroup label="Theo chữ viết tay">${ss.hwTop.map(x => `<option value="${esc(x.sbd)}">${esc(sbd8(x.sbd))} – ${esc(x.name)} (${Math.round(x.conf * 100)}%)</option>`).join('')}</optgroup>` : ''}
         ${ss.near.length ? `<optgroup label="Gần với số đã tô">${ss.near.map(opt).join('')}</optgroup>` : ''}
         ${ss.free.length ? `<optgroup label="Chưa có bài (${ss.free.length})">${ss.free.map(opt).join('')}</optgroup>` : ''}</select>
         <div class="mute">Xem số báo danh / họ tên học sinh viết tay ở đầu phiếu (phần phách) rồi chọn.</div></div>`;
@@ -1690,7 +1696,7 @@
       <div class="mute" style="margin-top:6px">${used ? 'Đợt đã có bài chấm nên không đổi loại phiếu được. Muốn chấm loại phiếu khác thì tạo đợt mới.' :
         sheetOf(b) === 'pdlp' ? 'Phiếu có phách in từ app, phần làm bài KHÔNG có số báo danh: mỗi đợt chấm là <b>một phòng thi</b>. Xếp bài theo STT (ghi ở ô Số phách | STT) rồi chấm lần lượt – app tự đánh STT 01, 02, 03… theo thứ tự chấm; sửa được STT khi mở từng bài. Phiếu A3 chỉ cần chụp nửa trái (phần trắc nghiệm).' :
         isStt(b) ? 'Mẫu có phách không có ô tô số báo danh: mỗi đợt chấm là <b>một phòng thi (một số phách)</b>. Xếp bài theo số thứ tự rồi chấm lần lượt – app tự đánh STT 01, 02, 03… theo thứ tự chấm; sửa được STT khi mở từng bài.' :
-        isBgd(b) ? 'Phiếu của Bộ có số báo danh 8 chữ số và mã đề 4 chữ số. Số báo danh trong danh sách thí sinh (ví dụ 121101) vẫn khớp với số tô có các số 0 ở đầu (00121101). App tự nhận mẫu 2025 hay mẫu cũ.' + bgd25Box('margin-top:8px') :
+        isBgd(b) ? 'Phiếu của Bộ có số báo danh 8 chữ số và mã đề 4 chữ số. Số báo danh app tạo có 8 chữ số (ví dụ 00121101) – học sinh tô đủ 8 số, kể cả hai số 0 ở đầu. Danh sách cũ có SBD 6 số (121101) vẫn khớp. App tự nhận mẫu 2025 hay mẫu cũ.' + bgd25Box('margin-top:8px') :
         'Phiếu in từ app hoặc tải ở mục “Tải tất cả mẫu phiếu chấm”.'}</div></div>
       <div class="card"><h2>Nhập đáp án</h2>
       <div class="mute">File Excel: hàng đầu là các mã đề, cột đầu là số câu (${N.n1 + N.n2 + N.n3} dòng: ${N.n1} câu Phần I → ${N.n2} câu Phần II → ${N.n3} câu Phần III, theo số câu đặt ở mục “Số câu mỗi phần”). Phần I ghi A–D; Phần II ghi 4 chữ Đ/S, ví dụ ĐSSĐ; Phần III ghi số, ví dụ -1,5.</div>
@@ -1883,16 +1889,16 @@
       <details style="margin-top:8px"><summary class="mute" style="cursor:pointer">Hoặc dán danh sách từ Excel</summary><textarea id="stuPaste" placeholder="Dán các dòng: SBD [tab] Họ tên [tab] Lớp"></textarea><button class="btn sm" data-act="stupaste" style="margin-top:6px">Thêm các dòng đã dán</button></details>
     </div>`;
     h += `<div class="card"><h2>🔢 Tạo số báo danh tự động</h2>
-      <div class="mute">Chưa có số báo danh? Chỉ cần file Excel 3 cột: <b>STT, Họ và tên, Lớp</b>. App tự tạo số báo danh 6 chữ số theo thứ tự trong file, rồi thầy cô in hoặc gửi danh sách cho học sinh <b>trước khi kiểm tra</b> để các em tô đúng số báo danh.</div>
-      <div class="mute" style="margin-top:6px">Cách đánh mặc định <b>theo lớp</b>: <b>khối + số lớp + STT</b>. Ví dụ lớp <b>12A11</b>: học sinh STT 1 → <b>121101</b>, STT 25 → <b>121125</b>; lớp 11B2, STT 7 → <b>110207</b>.</div>
-      <div class="row" style="margin-top:10px;align-items:flex-end"><div><label class="f">Cách đánh số</label><select id="sbdMode" style="width:auto"><option value="class">Theo lớp (12A11 → 1211xx)</option><option value="seq">Liên tục từ một số</option></select></div>
+      <div class="mute">Chưa có số báo danh? Chỉ cần file Excel 3 cột: <b>STT, Họ và tên, Lớp</b>. App tự tạo số báo danh <b>8 chữ số</b> (khớp 8 cột SBD của phiếu Bộ GD&ĐT 2025) theo thứ tự trong file, rồi thầy cô in hoặc gửi danh sách cho học sinh <b>trước khi kiểm tra</b> để các em tô đúng số báo danh.</div>
+      <div class="mute" style="margin-top:6px">Cách đánh mặc định <b>theo lớp</b>: <b>khối + số lớp + STT</b>. Ví dụ lớp <b>12A11</b>: học sinh STT 1 → <b>00121101</b>, STT 25 → <b>00121125</b>; lớp 11B2, STT 7 → <b>00110207</b>. Phiếu in từ app chỉ có 6 cột SBD: học sinh tô 6 số cuối (121101), app vẫn nhận đúng.</div>
+      <div class="row" style="margin-top:10px;align-items:flex-end"><div><label class="f">Cách đánh số</label><select id="sbdMode" style="width:auto"><option value="class">Theo lớp (12A11 → 001211xx)</option><option value="seq">Liên tục từ một số</option></select></div>
         <div id="sbdStartBox" class="hidden"><label class="f">Bắt đầu từ</label><input type="number" id="sbdStart" min="1" max="999999" value="${nextSbd(b)}" style="width:120px"></div>
         <label class="btn pri" style="flex:1">📥 Chọn file (STT, Họ tên, Lớp)<input type="file" accept=".xlsx,.xls,.csv" class="hidden" data-file="stugen"></label><button class="btn" data-act="stugentpl">⬇ File mẫu</button></div>
       ${b.students.length ? `<div class="row" style="margin-top:10px"><button class="btn sm pri" data-act="sbdpdf">📄 In / lưu PDF danh sách SBD</button><button class="btn sm" data-act="sbdxlsx">⬇ Excel danh sách SBD</button></div>` : ''}
     </div>`;
     if (b.students.length) {
       const f = stuFilter.toLowerCase();
-      const list = b.students.filter(s => !f || (s.sbd + ' ' + s.name + ' ' + s.cls).toLowerCase().includes(f));
+      const list = b.students.filter(s => !f || (sbd8(s.sbd) + ' ' + s.sbd + ' ' + s.name + ' ' + s.cls).toLowerCase().includes(f));
       h += `<div class="card"><div class="row"><span class="chip" style="background:#e8f7ee;color:var(--ok)">Đã chấm ${done}</span><span class="chip" style="background:#fdecec;color:var(--bad)">Chưa chấm ${b.students.length - done}</span><span style="flex:1"></span>
         <button class="btn sm pri" data-act="exportlist">⬇ Xuất Excel danh sách có điểm</button><button class="btn sm pri" data-act="printlist">📄 Bảng điểm PDF theo danh sách</button></div>
         <input type="search" placeholder="Tìm theo tên, lớp, số báo danh" data-filter value="${esc(stuFilter)}" style="margin:10px 0">
@@ -1901,7 +1907,7 @@
           const grs = real.get(normSbd(s.sbd)) || [], dup = grs.length > 1;
           const group = dup ? undefined : grs[0], r = dup ? (grs[0].paper || grs[0].records[0]) : group?.paper;
           const status = dup ? dupNote(b, grs, rank) : scoreStatus(b, r, group);
-          return `<div class="stu"><span class="sbd">${esc(s.sbd)}</span><span class="nm">${esc(s.name)} <span class="mute">${esc(s.cls)}</span>
+          return `<div class="stu"><span class="sbd">${esc(sbd8(s.sbd))}</span><span class="nm">${esc(s.name)} <span class="mute">${esc(s.cls)}</span>
             ${group?.needsChoice ? `<button class="btn sm" data-act="choosepaper" data-sbd="${esc(s.sbd)}">Cần xác nhận</button>` :
               group?.records.length > 1 ? `<button class="btn sm" data-act="choosepaper" data-sbd="${esc(s.sbd)}">Xem các phiếu</button>` : ''}
             ${r ? `<small class="warnl" data-stu-status ${status ? '' : 'hidden'}>${esc(status)}</small>` : ''}</span>
@@ -1966,7 +1972,7 @@
       const seen = new Map();
       for (const x of plan) {
         const o = seen.get(x.n) || used.get(x.n);
-        if (o && !same(o, x.name, x.cls)) errs.push(`SBD ${String(x.n).padStart(6, '0')} bị trùng: “${o.name}” (${o.cls}) và “${x.name}” (${x.cls})`);
+        if (o && !same(o, x.name, x.cls)) errs.push(`SBD ${String(x.n).padStart(8, '0')} bị trùng: “${o.name}” (${o.cls}) và “${x.name}” (${x.cls})`);
         seen.set(x.n, x);
       }
       if (errs.length) throw new Error(errs.slice(0, 4).join(' · ') + (errs.length > 4 ? ` · và ${errs.length - 4} lỗi khác` : ''));
@@ -1975,19 +1981,19 @@
       for (const it of items) {
         if (b.students.some(s => same(s, it.name, it.cls))) { plan.push({ ...it, keep: true }); continue; }
         while (used.has(next) || plan.some(x => x.n === next)) next++;
-        if (next > 999999) throw new Error('Hết dải số báo danh 6 chữ số');
+        if (next > 999999) throw new Error('Hết dải số báo danh (tối đa 999999)');
         plan.push({ ...it, n: next++ });
       }
     }
     let added = 0, kept = 0; const nums = [];
     for (const x of plan) {
       if (x.keep || b.students.some(s => same(s, x.name, x.cls))) { kept++; continue; }
-      b.students.push({ sbd: String(x.n).padStart(6, '0'), name: x.name, cls: x.cls, stt: x.stt });
+      b.students.push({ sbd: String(x.n).padStart(8, '0'), name: x.name, cls: x.cls, stt: x.stt });
       nums.push(x.n); added++;
     }
     b.students.sort((a, c) => (+normSbd(a.sbd) || 0) - (+normSbd(c.sbd) || 0));
     save();
-    const f = n => String(n).padStart(6, '0');
+    const f = n => String(n).padStart(8, '0');
     return { added, kept, first: nums.length ? f(Math.min(...nums)) : '', last: nums.length ? f(Math.max(...nums)) : '' };
   }
   const byClass = b => {
@@ -1999,7 +2005,7 @@
     const b = B(); if (!window.XLSX) return toast('Chưa tải được thư viện Excel');
     const wb = XLSX.utils.book_new();
     const all = [['STT', 'Số báo danh', 'Họ và tên', 'Lớp']];
-    b.students.forEach((s, i) => all.push([i + 1, s.sbd, s.name, s.cls]));
+    b.students.forEach((s, i) => all.push([i + 1, sbd8(s.sbd), s.name, s.cls]));
     const ws = XLSX.utils.aoa_to_sheet(all); ws['!cols'] = [{ wch: 5 }, { wch: 12 }, { wch: 28 }, { wch: 9 }];
     for (let i = 2; i <= all.length; i++) { const c = ws['B' + i]; if (c) { c.t = 's'; c.v = String(c.v); } }
     XLSX.utils.book_append_sheet(wb, ws, 'Danh sach SBD');
@@ -2009,9 +2015,9 @@
     const b = B(); if (!b.students.length) return toast('Chưa có danh sách thí sinh');
     const secs = [...byClass(b)].map(([cls, list]) => ({
       title: 'DANH SÁCH SỐ BÁO DANH', subtitle: `Lớp ${cls} · ${list.length} học sinh`, right: b.name,
-      info: 'Học sinh ghi và tô đủ 6 chữ số số báo danh vào phiếu trả lời (kể cả các số 0 ở đầu).',
+      info: 'Học sinh ghi và tô đủ 8 chữ số số báo danh vào phiếu trả lời của Bộ (kể cả các số 0 ở đầu). Phiếu in từ app có 6 cột: tô 6 số cuối.',
       head: ['STT', 'Số báo danh', 'Họ và tên', 'Lớp'], widths: [8, 18, 52, 14], left: new Set([2]), bold: 1,
-      rows: list.map((s, i) => [String(i + 1), s.sbd, s.name, s.cls]),
+      rows: list.map((s, i) => [String(i + 1), sbd8(s.sbd), s.name, s.cls]),
     }));
     makePdf(secs, 'danh_sach_SBD_' + b.name);
   }
@@ -2185,7 +2191,7 @@
         const t = e.target;
         if (t.dataset.r3 !== undefined) { rec.p3[+t.dataset.r3] = t.value.trim().replace(/−/g, '-').replace('.', ','); commit(); paint(); }
         else if (t.dataset.edit) { rec[t.dataset.edit] = t.value.trim(); if (rec.hwFix) delete rec.hwFix[t.dataset.edit]; if (t.dataset.edit === 'phach' || (t.dataset.edit === 'sbd' && rec.lay === 'std4p')) delete rec.idCheck; commit(); paint(); }
-        else if (t.dataset.pick && t.value) { rec[t.dataset.pick] = t.value; if (rec.hwFix) delete rec.hwFix[t.dataset.pick]; commit(); paint(); }
+        else if (t.dataset.pick && t.value) { rec[t.dataset.pick] = t.dataset.pick === 'sbd' ? fitCode(t.value, layOfRec(rec).structure.sbd) : t.value; if (rec.hwFix) delete rec.hwFix[t.dataset.pick]; commit(); paint(); }
       });
       const obs = new MutationObserver(() => { if (!document.body.contains(mb)) { obs.disconnect(); render(); } });
       obs.observe(document.body, { childList: true });
@@ -2548,7 +2554,7 @@
       ${st(1, 'In phiếu trả lời', 'Ở màn hình chính bấm <b>📄 Tải tất cả mẫu phiếu chấm</b> (có sẵn PDF) hoặc <b>🖨 In / lưu PDF phiếu trả lời</b> (đổi được tên trường, tiêu đề). Nên dùng mẫu <b>Khổ lớn</b>. In/photo khổ A4, tỉ lệ 100%. Học sinh <b>không viết, vẽ vào 6 ô vuông đen</b>.')}
       ${st(2, 'Tạo đợt chấm', 'Bấm dấu <span class="plusdot">+</span> màu xanh ở góc dưới bên phải, đặt tên (ví dụ: <i>KTTX đợt 2 – 12A11</i>). Mỗi lớp / mỗi phòng thi nên tạo một đợt riêng.')}
       ${st(3, 'Nhập đáp án (tab 📝 Đáp án)', 'Bấm <b>⬇ Tải file mẫu</b> → điền đáp án từng mã đề vào Excel → <b>📥 Nhập từ file Excel</b>. Hoặc bấm <b>+ Thêm mã đề</b> để gõ trực tiếp. Chọn số câu mỗi phần trước khi tải mẫu; có tự luận thì nhập điểm tối đa phần tự luận.')}
-      ${st(4, 'Nhập danh sách thí sinh (tab 👥 Thí sinh)', 'Chọn file Excel có SBD, họ tên, lớp. Nếu chưa có SBD: chọn file gồm <b>STT, Họ tên, Lớp</b> – app tự tạo SBD (ví dụ 12A11 STT 1 → 121101), rồi in/xuất danh sách SBD gửi học sinh trước khi kiểm tra.')}
+      ${st(4, 'Nhập danh sách thí sinh (tab 👥 Thí sinh)', 'Chọn file Excel có SBD, họ tên, lớp. Nếu chưa có SBD: chọn file gồm <b>STT, Họ tên, Lớp</b> – app tự tạo SBD 8 chữ số (ví dụ 12A11 STT 1 → 00121101), rồi in/xuất danh sách SBD gửi học sinh trước khi kiểm tra.')}
       ${st(5, 'Quét ảnh phiếu (tab 📷 Quét ảnh)', '<b>🖼 Chọn ảnh có sẵn</b>: chọn cùng lúc nhiều ảnh đã chụp/scan, hoặc <b>📸 Chụp ảnh</b>, <b>☁️ Lấy ảnh từ Google Drive</b>. Ở bước này app <b>chỉ đọc phiếu, chưa tính điểm</b>.<br><b>📷 Chấm bằng camera</b> (chấm nhanh): đưa từng phiếu vào khung, thấy đủ 6 ô vuông đen là app tự chụp, chấm và hiện điểm ngay – không qua bước rà soát.')}
       ${st(6, 'Rà soát (tab 🔍 Rà soát)', 'Tab hiện các phiếu cần xem lại (viền đỏ, ghi lỗi): thiếu số báo danh, mã đề chưa có đáp án, tô 2 ô, trùng bài… và các ảnh không đọc được. Chạm vào phiếu, đối chiếu ảnh rồi sửa; bấm <b>Phiếu cần rà soát tiếp theo ›</b> để sang phiếu sau. Sửa xong, phiếu tự ra khỏi danh sách. Bật <b>Hiện tất cả ảnh</b> để xem lại mọi phiếu.')}
       ${st('6b', 'Chấm bài (tab ✅ Chấm bài)', 'Xem lại danh sách kiểm tra (đáp án đủ chưa, còn phiếu lỗi không) rồi bấm <b>✅ Chấm … phiếu</b>. App tính điểm một lần cho mọi phiếu đã rà soát và chuyển sang tab <b>📊 Kết quả</b>. Quét thêm phiếu thì lặp lại các bước trên.')}
@@ -2976,7 +2982,7 @@
       save(); render(); return;
     }
     if (t.dataset.edit && lastResult && lastResult.rec && t.closest('#lastBox')) { const r = lastResult.rec; r[t.dataset.edit] = t.value.trim(); if (r.hwFix) delete r.hwFix[t.dataset.edit]; commitResult(r); render(); }
-    if (t.dataset.pick && t.value && lastResult && lastResult.rec && t.closest('#lastBox')) { const r = lastResult.rec; r[t.dataset.pick] = t.value; if (r.hwFix) delete r.hwFix[t.dataset.pick]; commitResult(r); render(); }
+    if (t.dataset.pick && t.value && lastResult && lastResult.rec && t.closest('#lastBox')) { const r = lastResult.rec; r[t.dataset.pick] = t.dataset.pick === 'sbd' ? fitCode(t.value, layOfRec(r).structure.sbd) : t.value; if (r.hwFix) delete r.hwFix[t.dataset.pick]; commitResult(r); render(); }
   });
   document.addEventListener('input', e => {
     const t = e.target;
