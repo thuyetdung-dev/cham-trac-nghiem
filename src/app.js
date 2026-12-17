@@ -145,7 +145,7 @@
     schedulePush();
     return saved;
   };
-  const APP_BUILD = 'v70';
+  const APP_BUILD = 'v71';
   const B = () => S.batches.find(b => b.id === S.cur);
   // ---- nhắc tải bảng điểm / ảnh phiếu sau mỗi phòng thi (ghi nhận trên từng thiết bị) ----
   const expKey = id => 'tn_exp_' + id, lastKey = id => 'tn_last_' + id;
@@ -1156,6 +1156,20 @@
   }
 
   // ---------------- giao diện chung ----------------
+  // ---- hộp tiến độ lớn giữa màn hình: "Đang chấm 12 / 41" ----
+  function progBox(title, done, total) {
+    let el = document.getElementById('progBox');
+    if (!el) {
+      el = document.createElement('div'); el.id = 'progBox';
+      el.innerHTML = '<div class="pbin"><div class="pbt"></div><div class="pbn"></div><div class="pbbar"><i></i></div></div>';
+      document.body.appendChild(el);
+    }
+    el.querySelector('.pbt').textContent = title;
+    el.querySelector('.pbn').textContent = `${done} / ${total}`;
+    el.querySelector('.pbbar i').style.width = (total ? Math.round(done * 100 / total) : 0) + '%';
+  }
+  function progClose(ms = 0) { setTimeout(() => document.getElementById('progBox')?.remove(), ms); }
+  const nextFrame = () => new Promise(ok => requestAnimationFrame(() => setTimeout(ok, 0)));
   function toast(msg, ms = 2600) {
     const t = document.createElement('div'); t.className = 'toast'; t.textContent = msg;
     document.body.appendChild(t); setTimeout(() => t.remove(), ms);
@@ -1283,6 +1297,7 @@
       ${need.length ? `<div class="warnbox">Chạm vào từng phiếu có ghi lỗi màu đỏ, đối chiếu với ảnh rồi sửa (số báo danh, mã đề, ô tô…). Sửa xong, phiếu tự ra khỏi danh sách. Nếu app đọc đúng (học sinh tô 2 ô thật) thì bấm <b>Đã đối chiếu, giữ kết quả đọc</b>.</div>`
         : ung ? `<div class="okbox">✔ Không còn phiếu cần rà soát. <button class="btn sm pri" data-tab="cham" style="margin-left:6px">Sang bước 3: Chấm bài ›</button></div>`
         : `<div class="mute">Không có phiếu nào đang chờ chấm.${RES.length ? '' : ' Sang bước 1 để quét ảnh phiếu.'}</div>`}
+      ${need.length || fails.length ? `<div class="row" style="margin-top:10px"><button class="btn pri" data-act="zipreview" title="Tải về máy các ảnh cần rà soát; tên mỗi ảnh ghi rõ lỗi">⬇ Tải ${need.length + fails.length} ảnh cần rà soát (tên ảnh ghi lỗi)</button></div>` : ''}
       <div class="row" style="margin-top:10px;align-items:center"><label class="toggle"><input type="checkbox" data-rsall ${rsAll ? 'checked' : ''}> Hiện tất cả ảnh (${RES.length})</label>
         ${RES.length ? `<button class="btn sm" data-act="regrade" title="Đọc lại tất cả ảnh đã lưu bằng bộ đọc mới nhất">🔄 Đọc lại tất cả ảnh</button><button class="btn sm" data-act="zipmarked">⬇ Tải tất cả ảnh</button><button class="btn sm" data-act="movepapers">↪ Chuyển phiếu sang đợt khác</button><button class="btn sm danger" data-act="clearres">🗑 Xoá tất cả ảnh</button>` : ''}</div>
       <div class="mute" style="margin-top:6px">Bấm <b>🗑</b> ở góc ảnh để xoá ảnh đó (ảnh chụp hỏng, chụp trùng, nhầm lớp…). Phiếu chưa chấm: vòng <b style="color:#7c3aed">tím</b> là ô app đọc được là đã tô, vòng <b style="color:#2563eb">xanh dương</b> là SBD, mã đề. Phiếu đã chấm: <b style="color:#16a34a">xanh</b> đúng, <b style="color:#dc2626">đỏ</b> sai. Chạm vào ảnh để xem lớn và sửa.</div></div>`;
@@ -1336,11 +1351,22 @@
     const now = Date.now();
     let fail = 0;
     try {
-      toast(`Đang chấm ${list.length} phiếu…`, 2000);
-      for (const r of list) { r.graded = true; r.gradedAt = now; }
-      await Promise.all(list.map(r => commitResult(r, false).catch(() => { fail++; })));
+      const n = list.length;
+      let done = 0, next = 0;
+      progBox('Đang chấm bài…', 0, n); await nextFrame();
+      const step = async () => {
+        while (next < n) {
+          const r = list[next++];
+          r.graded = true; r.gradedAt = now;
+          await commitResult(r, false).catch(() => { fail++; });
+          done++; progBox("Đang chấm bài…", done, n);
+          if (done % 3 === 0) await nextFrame();
+        }
+      };
+      await Promise.all([step(), step(), step()]);
+      progBox('✔ Đã chấm xong', n, n);
       noteGraded(b.id, now);
-    } finally { gradingAll = false; }
+    } finally { gradingAll = false; progClose(900); }
     beep(true);
     if (S.cur !== b.id || view !== 'batch') return;
     tab = 'res'; window.scrollTo(0, 0); render();
@@ -2569,6 +2595,61 @@
         <li>Khi photo phiếu nên chọn chế độ <b>Văn bản (Text)</b>, độ đậm vừa phải.</li></ul></div>`);
   }
 
+  // ---- Tải các ảnh cần rà soát, tên ảnh ghi lỗi (nguyên nhân) ----
+  let zippingReview = false;
+  async function zipReview() {
+    if (zippingReview) return;
+    if (!window.JSZip) return toast('Chưa tải được thư viện ZIP – kiểm tra mạng');
+    const b0 = B(), b = structuredClone(b0), need = reviewList(b0), fails = (FAILED.get(b0.id) || []).slice();
+    const total = need.length + fails.length;
+    if (!total) return toast('Không có ảnh nào cần rà soát');
+    zippingReview = true;
+    const why = t => String(t ?? '').replace(/[<>:"/\\|?*\u0000-\u001f]/g, '_').replace(/\s+/g, ' ').trim();
+    const rows = [['STT', 'Tên tệp ảnh', b0 && idName(b0) || 'SBD', 'Mã đề', 'Lỗi cần rà soát']];
+    let k = 0, miss = 0;
+    try {
+      const zip = new JSZip(), used = new Set();
+      const add = (name, blob) => { let n = name, j = 2; while (used.has(n)) n = name + ' (' + j++ + ')'; used.add(n); zip.file(n + '.jpg', blob); return n + '.jpg'; };
+      progBox('Đang tạo ảnh cần rà soát…', 0, total); await nextFrame();
+      for (const { r, iss } of need.sort((x, y) => bySbd(x.r, y.r))) {
+        k++;
+        const cv = document.createElement('canvas');
+        let blob = null;
+        try { await drawSheet(cv, r, b); if (cv.width) blob = await new Promise(ok => cv.toBlob(ok, 'image/jpeg', 0.88)); } catch (e) { }
+        if (!blob) { miss++; progBox('Đang tạo ảnh cần rà soát…', k, total); continue; }
+        const st = studentOf(b, realSbd(b, r)), reason = why(iss.join('; ')).slice(0, 140);
+        const base = [String(k).padStart(3, '0'), filePart(idText(b, r)), st ? filePart(st.name) : '', 'Đề ' + filePart(r.made || '_'), 'LỖI ' + reason].filter(Boolean).join(' - ');
+        rows.push([k, add(base, blob), idText(b, r), r.made || '', iss.join('; ')]);
+        progBox('Đang tạo ảnh cần rà soát…', k, total);
+        if (k % 3 === 0) await nextFrame();
+      }
+      for (const f of fails) {
+        k++;
+        let blob = null;
+        try { if (f.url) blob = await (await fetch(f.url)).blob(); } catch (e) { }
+        if (!blob) { miss++; progBox('Đang tạo ảnh cần rà soát…', k, total); continue; }
+        const reason = 'KHÔNG ĐỌC ĐƯỢC ' + why(f.reason || '').slice(0, 120);
+        const base = [String(k).padStart(3, '0'), filePart(String(f.name || 'anh').replace(/\.[a-z0-9]+$/i, '')), reason].join(' - ');
+        rows.push([k, add(base, blob), '', '', 'Ảnh không đọc được: ' + (f.reason || '') + ' (tệp gốc: ' + (f.name || '') + ')']);
+        progBox('Đang tạo ảnh cần rà soát…', k, total);
+      }
+      if (window.XLSX) {
+        const wb = XLSX.utils.book_new(), ws = XLSX.utils.aoa_to_sheet(rows);
+        ws['!cols'] = [{ wch: 5 }, { wch: 70 }, { wch: 12 }, { wch: 8 }, { wch: 60 }];
+        XLSX.utils.book_append_sheet(wb, ws, 'Can ra soat');
+        zip.file('_danh_sach_anh_can_ra_soat.xlsx', XLSX.write(wb, { type: 'array', bookType: 'xlsx' }));
+      }
+      const url = URL.createObjectURL(await zip.generateAsync({ type: 'blob' }));
+      const link = document.createElement('a');
+      link.href = url; link.download = `anh_can_ra_soat_${filePart(b.name)}.zip`;
+      document.body.appendChild(link); link.click(); link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 60000);
+      progBox('✔ Đã tạo xong', total, total);
+      toast(`Đã tải ${total - miss} ảnh cần rà soát` + (miss ? ` (${miss} ảnh không tạo được)` : ''), 5000);
+    } catch (e) { toast('Không tạo được ZIP: ' + e.message, 5000); }
+    finally { zippingReview = false; progClose(900); }
+  }
+
   // ---- Tải tất cả ảnh đã chấm (có vòng đánh dấu đúng/sai) ----
   let zippingMarked = false;
   async function zipMarked() {
@@ -2859,6 +2940,7 @@
     else if (act === 'zipimg') zipImages();
     else if (act === 'xferout') openTransferOut(id);
     else if (act === 'zipmarked') zipMarked();
+    else if (act === 'zipreview') zipReview();
     else if (act === 'movepapers') openMovePapers();
     else if (act === 'printscores') printScores();
     else if (act === 'exportlist') exportList();
