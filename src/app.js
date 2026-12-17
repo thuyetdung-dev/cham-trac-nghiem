@@ -145,7 +145,7 @@
     schedulePush();
     return saved;
   };
-  const APP_BUILD = 'v76';
+  const APP_BUILD = 'v77';
   const B = () => S.batches.find(b => b.id === S.cur);
   // ---- nhắc tải bảng điểm / ảnh phiếu sau mỗi phòng thi (ghi nhận trên từng thiết bị) ----
   const expKey = id => 'tn_exp_' + id, lastKey = id => 'tn_last_' + id;
@@ -478,9 +478,11 @@
 
   async function api(path, method = 'GET', body) {
     let r;
+    const ctl = typeof AbortController !== 'undefined' ? new AbortController() : null, tm = ctl && setTimeout(() => ctl.abort(), path === 'upload' ? 90000 : 45000);
     try {
-      r = await fetch('/api/' + path, { method, headers: Object.assign({ 'Content-Type': 'application/json' }, CL.token ? { Authorization: 'Bearer ' + CL.token } : {}), body: body ? JSON.stringify(body) : undefined });
-    } catch (e) { const er = new Error('Không kết nối được máy chủ – kiểm tra mạng'); er.offline = true; throw er; }
+      r = await fetch('/api/' + path, { signal: ctl?.signal, method, headers: Object.assign({ 'Content-Type': 'application/json' }, CL.token ? { Authorization: 'Bearer ' + CL.token } : {}), body: body ? JSON.stringify(body) : undefined });
+    } catch (e) { clearTimeout(tm); const er = new Error(e.name === 'AbortError' ? 'Máy chủ phản hồi quá lâu – sẽ thử lại sau' : 'Không kết nối được máy chủ – kiểm tra mạng'); er.offline = true; throw er; }
+    clearTimeout(tm);
     let j; try { j = await r.json(); } catch (e) { j = { error: 'Máy chủ không phản hồi đúng (' + r.status + ')' }; }
     if (!r.ok) { const e = new Error(j.error || ('Lỗi ' + r.status)); e.status = r.status; throw e; }
     return j;
@@ -2207,8 +2209,9 @@
           rec.reviewedReading = reviewSignature(rec, issues);
           t.disabled = true;
           try {
-            await commitResult(rec, false);
-            paint();
+            // lưu trên máy là xong ngay; đồng bộ lên tài khoản chạy nền (trước đây chờ đồng bộ nên mạng chậm thì nút như không chạy)
+            rec.synced = false; await resPut(rec); syncRec(rec).catch(() => { });
+            paint(); render(); toast('Đã giữ kết quả đọc của phiếu này', 2500);
           } catch (e) {
             rec.reviewedReading = previous;
             t.disabled = false;
