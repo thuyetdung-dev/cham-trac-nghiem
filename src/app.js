@@ -145,7 +145,7 @@
     schedulePush();
     return saved;
   };
-  const APP_BUILD = 'v71';
+  const APP_BUILD = 'v72';
   const B = () => S.batches.find(b => b.id === S.cur);
   // ---- nhắc tải bảng điểm / ảnh phiếu sau mỗi phòng thi (ghi nhận trên từng thiết bị) ----
   const expKey = id => 'tn_exp_' + id, lastKey = id => 'tn_last_' + id;
@@ -2595,6 +2595,29 @@
         <li>Khi photo phiếu nên chọn chế độ <b>Văn bản (Text)</b>, độ đậm vừa phải.</li></ul></div>`);
   }
 
+  // Lỗi viết gọn để đặt tên tệp (tên dài quá ~250 ký tự thì Windows/Zalo không giải nén được);
+  // nội dung lỗi đầy đủ nằm trong tệp Excel kèm theo.
+  function shortIssues(iss, max = 70) {
+    const out = [];
+    for (const t of iss) {
+      let m, x = t;
+      if (/lấy theo chữ viết tay/.test(t)) x = (/^Số phách|^STT|Số thứ tự/.test(t) ? 'STT' : 'SBD') + ' theo chữ viết tay';
+      else if (/^Số báo danh đọc chưa đủ/.test(t)) x = 'SBD thiếu';
+      else if (/^Không có số báo danh/.test(t)) x = 'Không có SBD';
+      else if (/^Chưa có số thứ tự/.test(t)) x = 'Thiếu STT';
+      else if (/^Không tô mã đề/.test(t)) x = 'Chưa tô mã đề';
+      else if (/^Trùng/.test(t)) x = 'Trùng ' + (/thứ tự/.test(t) ? 'STT' : 'SBD');
+      else if ((m = t.match(/^Mã đề (\S+) chưa có đáp án/))) x = 'Đề ' + m[1] + ' chưa có đáp án';
+      else if ((m = t.match(/^(SBD|Mã đề|Câu \S+?)(?: cột \d+)?: .*tô rất mờ/))) x = m[1] + ' tô mờ';
+      else if ((m = t.match(/^(Câu \S+?)(?: cột \d+)?: .*(kiểm tra|tô \d ô|tô 2|nhiều ô|gạch)/))) x = m[1] + ' kiểm tra';
+      else if ((m = t.match(/^(Câu \S+?)[ :]/))) x = m[1] + ' kiểm tra';
+      else x = t.length > 30 ? t.slice(0, 30).trim() + '…' : t;
+      if (!out.includes(x)) out.push(x);
+    }
+    let txt = '', n = 0;
+    for (const x of out) { const nx = txt ? txt + ', ' + x : x; if (nx.length > max) break; txt = nx; n++; }
+    return txt + (n < out.length ? ` (+${out.length - n} lỗi)` : '');
+  }
   // ---- Tải các ảnh cần rà soát, tên ảnh ghi lỗi (nguyên nhân) ----
   let zippingReview = false;
   async function zipReview() {
@@ -2617,8 +2640,8 @@
         let blob = null;
         try { await drawSheet(cv, r, b); if (cv.width) blob = await new Promise(ok => cv.toBlob(ok, 'image/jpeg', 0.88)); } catch (e) { }
         if (!blob) { miss++; progBox('Đang tạo ảnh cần rà soát…', k, total); continue; }
-        const st = studentOf(b, realSbd(b, r)), reason = why(iss.join('; ')).slice(0, 140);
-        const base = [String(k).padStart(3, '0'), filePart(idText(b, r)), st ? filePart(st.name) : '', 'Đề ' + filePart(r.made || '_'), 'LỖI ' + reason].filter(Boolean).join(' - ');
+        const st = studentOf(b, realSbd(b, r));
+        const base = [String(k).padStart(3, '0'), filePart(idText(b, r)), st ? filePart(st.name) : '', 'Đề ' + filePart(r.made || '_'), 'LỖI ' + why(shortIssues(iss))].filter(Boolean).join(' - ');
         rows.push([k, add(base, blob), idText(b, r), r.made || '', iss.join('; ')]);
         progBox('Đang tạo ảnh cần rà soát…', k, total);
         if (k % 3 === 0) await nextFrame();
@@ -2628,7 +2651,7 @@
         let blob = null;
         try { if (f.url) blob = await (await fetch(f.url)).blob(); } catch (e) { }
         if (!blob) { miss++; progBox('Đang tạo ảnh cần rà soát…', k, total); continue; }
-        const reason = 'KHÔNG ĐỌC ĐƯỢC ' + why(f.reason || '').slice(0, 120);
+        const reason = 'KHÔNG ĐỌC ĐƯỢC ' + why(f.reason || '').slice(0, 40).trim();
         const base = [String(k).padStart(3, '0'), filePart(String(f.name || 'anh').replace(/\.[a-z0-9]+$/i, '')), reason].join(' - ');
         rows.push([k, add(base, blob), '', '', 'Ảnh không đọc được: ' + (f.reason || '') + ' (tệp gốc: ' + (f.name || '') + ')']);
         progBox('Đang tạo ảnh cần rà soát…', k, total);
