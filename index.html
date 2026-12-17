@@ -1832,7 +1832,7 @@ nav.tabs .nbadge{position:absolute;top:3px;left:calc(50% + 8px);min-width:18px;h
     schedulePush();
     return saved;
   };
-  const APP_BUILD = 'v74';
+  const APP_BUILD = 'v75';
   const B = () => S.batches.find(b => b.id === S.cur);
   // ---- nhắc tải bảng điểm / ảnh phiếu sau mỗi phòng thi (ghi nhận trên từng thiết bị) ----
   const expKey = id => 'tn_exp_' + id, lastKey = id => 'tn_last_' + id;
@@ -1847,7 +1847,7 @@ nav.tabs .nbadge{position:absolute;top:3px;left:calc(50% + 8px);min-width:18px;h
     if (!n) return '';
     return `<div class="warnbox remind"><b>📥 Có ${n} bài chấm chưa tải về máy.</b><br>
       Chấm xong mỗi phòng thi (mỗi lớp), thầy cô nhớ <b>tải bảng điểm và ảnh phiếu</b> để lưu hồ sơ${cloudOn() ? '' : ' – <b>đang dùng không đăng nhập nên dữ liệu chỉ nằm trên máy này</b>, xoá dữ liệu trình duyệt là mất'}.
-      <div class="row" style="margin-top:8px"><button class="btn sm pri" data-act="exportres">⬇ Bảng điểm Excel</button><button class="btn sm pri" data-act="printscores">📄 Bảng điểm PDF</button><button class="btn sm" data-act="zipmarked">🗂 Ảnh đã chấm</button></div></div>`;
+      <div class="row" style="margin-top:8px"><button class="btn sm pri" data-act="exportres">⬇ Bảng điểm Excel</button><button class="btn sm pri" data-act="printscores">👁 Xem · In bảng điểm PDF</button><button class="btn sm" data-act="zipmarked">🗂 Ảnh đã chấm</button></div></div>`;
   }
 
   const emptyKey = (b = B()) => { const M = nmaxOf(b); return { p1: Array(M.n1).fill(''), p2: [...Array(M.n2)].map(() => ['', '', '', '']), p3: Array(M.n3).fill('') }; };
@@ -2507,7 +2507,7 @@ nav.tabs .nbadge{position:absolute;top:3px;left:calc(50% + 8px);min-width:18px;h
     for (const rec of list) {
       if (rec.edited) continue;
       if (S.cur !== bid) break;
-      done++; if (done % 3 === 1) toast(`Đang chấm lại ${done}/${list.length - nEd}…`, 1500);
+      done++; progBox('Đang đọc lại ảnh…', done - 1, list.length - nEd); if (done % 3 === 1) await nextFrame();
       try {
         const blob = rec.img || (rec.imgUrl ? await remoteImg(rec.imgUrl) : null);
         if (!blob) { fail++; continue; }
@@ -2536,9 +2536,11 @@ nav.tabs .nbadge{position:absolute;top:3px;left:calc(50% + 8px);min-width:18px;h
       } catch (e) { fail++; }
       await new Promise(ok => setTimeout(ok, 10));
     }
-    regrading = false;
+    regrading = false; progClose();
     if (S.cur === bid) render();
-    toast(`Đã chấm lại xong: ${changed} bài thay đổi kết quả` + (fail ? `, ${fail} ảnh không đọc được` : '') + (nEd ? `, giữ nguyên ${nEd} bài đã sửa tay` : ''), 6000);
+    const left = S.cur === bid ? reviewList(B()).length : 0;
+    alert(`Đã đọc lại ${done} ảnh: ${changed} bài thay đổi kết quả` + (fail ? `, ${fail} ảnh không đọc được (giữ kết quả cũ)` : '') + (nEd ? `, giữ nguyên ${nEd} bài đã sửa tay` : '') + '.' +
+      (left ? `\n\nCòn ${left} phiếu cần rà soát. Đây là lỗi do học sinh tô (bỏ trống mã đề, tô mờ, tô 2 ô, SBD tô khác chữ viết…) – đọc lại bao nhiêu lần cũng vẫn vậy. Thầy cô mở từng phiếu, đối chiếu ảnh rồi sửa tay.` : ''));
   }
   async function commitResult(rec, edited = true) {
     if (edited) rec.edited = true;
@@ -3627,7 +3629,7 @@ nav.tabs .nbadge{position:absolute;top:3px;left:calc(50% + 8px);min-width:18px;h
       const f = stuFilter.toLowerCase();
       const list = b.students.filter(s => !f || (sbd8(s.sbd) + ' ' + s.sbd + ' ' + s.name + ' ' + s.cls).toLowerCase().includes(f));
       h += `<div class="card"><div class="row"><span class="chip" style="background:#e8f7ee;color:var(--ok)">Đã chấm ${done}</span><span class="chip" style="background:#fdecec;color:var(--bad)">Chưa chấm ${b.students.length - done}</span><span style="flex:1"></span>
-        <button class="btn sm pri" data-act="exportlist">⬇ Xuất Excel danh sách có điểm</button><button class="btn sm pri" data-act="printlist">📄 Bảng điểm PDF theo danh sách</button></div>
+        <button class="btn sm pri" data-act="exportlist">⬇ Xuất Excel danh sách có điểm</button><button class="btn sm pri" data-act="printlist">👁 Xem · In bảng điểm theo danh sách</button></div>
         <input type="search" placeholder="Tìm theo tên, lớp, số báo danh" data-filter value="${esc(stuFilter)}" style="margin:10px 0">
         ${tlOn(b) ? `<div class="mute" style="font-size:calc(12.5px * var(--fz));margin-bottom:6px">Ô <b>TL</b>: gõ điểm tự luận (tối đa ${fmt(tlMax(b))}), bấm <b>Enter</b> để sang em tiếp theo. Cột điểm bên phải là điểm cả bài.</div>` : ''}
         <div>${list.map(s => {
@@ -3811,7 +3813,7 @@ nav.tabs .nbadge{position:absolute;top:3px;left:calc(50% + 8px);min-width:18px;h
       ${nDup ? `<div class="warnbox" style="margin-top:8px">Có <b>${nDup}</b> bài bị chấm trùng (cùng một phiếu chấm nhiều lần). <button class="btn sm" data-act="dedupres" style="margin-left:6px">Xoá bài trùng</button></div>` : ''}
       <div class="row" style="margin-top:10px;align-items:center;${isPhach(b) ? 'display:none' : ''}"><span class="mute">Bảng điểm ghi theo:</span><select data-idcols style="width:auto">${Object.entries(ID_MODES).map(([k, t]) => `<option value="${k}" ${idMode(b) === k ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
       <div class="mute" style="margin-top:4px">Họ tên, lớp lấy theo số báo danh trong danh sách học sinh (tab Thí sinh) nếu đã nhập.${isStt(b) ? ' Đợt đánh STT: app vẫn đọc số báo danh học sinh tô trên phiếu (nếu phiếu có ô SBD).' : ''}</div>
-      <div class="row" style="margin-top:10px"><button class="btn sm pri" data-act="exportres">⬇ Tải bảng điểm Excel</button><button class="btn sm pri" data-act="printscores">📄 Tải bảng điểm PDF</button><button class="btn sm" data-act="zipimg">🗂 Tải tất cả ảnh phiếu (ZIP)</button><button class="btn sm" data-act="regrade" title="Đọc lại tất cả ảnh đã lưu bằng bộ đọc mới nhất">🔄 Chấm lại từ ảnh đã lưu</button><button class="btn sm" data-act="xferout" data-id="${b.id}">📤 Chuyển sang máy khác</button><button class="btn sm danger" data-act="clearres">Xoá tất cả</button></div></div>
+      <div class="row" style="margin-top:10px"><button class="btn sm pri" data-act="exportres">⬇ Tải bảng điểm Excel</button><button class="btn sm pri" data-act="printscores">👁 Xem · 🖨 In · ⬇ Tải bảng điểm PDF</button><button class="btn sm" data-act="zipimg">🗂 Tải tất cả ảnh phiếu (ZIP)</button><button class="btn sm" data-act="regrade" title="Đọc lại tất cả ảnh đã lưu bằng bộ đọc mới nhất">🔄 Chấm lại từ ảnh đã lưu</button><button class="btn sm" data-act="xferout" data-id="${b.id}">📤 Chuyển sang máy khác</button><button class="btn sm danger" data-act="clearres">Xoá tất cả</button></div></div>
       <div class="card"><div class="row"><span class="mute">Sắp xếp:</span><select data-sort style="width:auto"><option value="new" ${resSort === 'new' ? 'selected' : ''}>Mới chấm trước</option><option value="sbd" ${resSort === 'sbd' ? 'selected' : ''}>Theo số báo danh</option><option value="score" ${resSort === 'score' ? 'selected' : ''}>Điểm cao trước</option></select>
       <label class="toggle"><input type="checkbox" data-review-only ${reviewOnly ? 'checked' : ''}> Cần xử lý (${pending})</label></div>
       <div style="margin-top:6px">${reviewOnly && !pending ? '<div class="mute">Không có phiếu cần xử lý.</div>' : ''}${sortedRes().filter(r => isGraded(r) && (!reviewOnly || needsReview(statuses.get(r.id)))).map(r => {
@@ -3998,7 +4000,7 @@ nav.tabs .nbadge{position:absolute;top:3px;left:calc(50% + 8px);min-width:18px;h
     const b = B(); if (!b) return;
     const rows = summaryRows(b, sortForExport(b, RES));
     if (!rows.length) return toast('Đợt này chưa có bài nào');
-    makePdf([scoreSection(b, rows)], 'bang_diem_' + b.name).then(() => { markExported(b.id); render(); });
+    previewPdf([scoreSection(b, rows)], 'bang_diem_' + b.name, b.id);
   }
   // Bảng điểm PDF theo thứ tự danh sách học sinh (đủ cả em chưa chấm), kèm trang các bài chưa khớp / trùng SBD
   function printList() {
@@ -4008,7 +4010,7 @@ nav.tabs .nbadge{position:absolute;top:3px;left:calc(50% + 8px);min-width:18px;h
     const lr = listRows(b), rows = lr.rows.map(cut), extraRows = lr.extraRows.map(cut);
     const secs = [scoreSection(b, rows, { sub: 'Theo danh sách lớp – ' + b.students.length + ' học sinh' })];
     if (extraRows.length) secs.push(scoreSection(b, extraRows, { title: 'BÀI CẦN ĐỐI CHIẾU', sub: 'Bài trùng số báo danh hoặc không có trong danh sách', noStat: true }));
-    makePdf(secs, 'bang_diem_theo_danh_sach_' + b.name).then(() => { markExported(b.id); render(); });
+    previewPdf(secs, 'bang_diem_theo_danh_sach_' + b.name, b.id);
   }
   function scoreSection(b, rows, o = {}) {
     const H = scoreHead(b).length, iT = H - 1, iS = H, TL = tlOn(b);
@@ -4029,7 +4031,51 @@ nav.tabs .nbadge{position:absolute;top:3px;left:calc(50% + 8px);min-width:18px;h
   }
 
   // ---- Tạo tệp PDF thật (vẽ bằng canvas, ghép thành PDF) – chạy được cả trong app cài trên iPhone ----
+  // Xem trước bảng điểm (đúng như bản PDF) rồi chọn In ngay hoặc Tải PDF
+  async function previewPdf(sections, name, bid) {
+    progBox('Đang tạo bảng điểm…', 0, 1); await nextFrame();
+    let pages;
+    try { pages = renderPdfPages(sections); } finally { progClose(); }
+    const urls = pages.map(c => c.toDataURL('image/jpeg', 0.92));
+    const done = () => { if (bid) { markExported(bid); render(); } };
+    modal('Xem trước bảng điểm (' + pages.length + ' trang)', `<div class="row" style="position:sticky;top:44px;z-index:1;background:var(--bg);padding:6px 0">
+        <button class="btn pri" data-pv="print">🖨 In ngay</button><button class="btn pri" data-pv="pdf">⬇ Tải PDF</button></div>
+      <div style="display:flex;flex-direction:column;gap:12px;align-items:center;margin-top:8px">${urls.map((u, i) =>
+        `<img src="${u}" alt="Trang ${i + 1}" style="width:100%;max-width:820px;border:1px solid var(--line);box-shadow:0 2px 10px #0002;background:#fff">`).join('')}</div>`, (mb, close) => {
+      mb.addEventListener('click', async e => {
+        const a = e.target.closest('[data-pv]')?.dataset.pv; if (!a) return;
+        if (a === 'pdf') { if (await pdfFromPages(pages, name)) { done(); } }
+        else { printPages(urls); done(); }
+      });
+    });
+  }
+  // In thẳng ra máy in: mỗi trang là một ảnh khổ A4
+  function printPages(urls) {
+    const f = document.createElement('iframe');
+    f.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0';
+    document.body.appendChild(f);
+    const d = f.contentDocument;
+    d.open();
+    d.write(`<!doctype html><html><head><meta charset="utf-8"><title>Bảng điểm</title><style>@page{size:A4;margin:0}html,body{margin:0;padding:0}
+      img{display:block;width:210mm;height:297mm;page-break-after:always;break-after:page}img:last-child{page-break-after:auto;break-after:auto}</style></head>
+      <body>${urls.map(u => `<img src="${u}">`).join('')}</body></html>`);
+    d.close();
+    const go = () => { try { f.contentWindow.focus(); f.contentWindow.print(); } catch (e) { toast('Không mở được hộp in: ' + e.message); } setTimeout(() => f.remove(), 60000); };
+    const imgs = [...d.images];
+    Promise.all(imgs.map(im => im.complete ? 0 : new Promise(ok => { im.onload = im.onerror = ok; }))).then(() => setTimeout(go, 150));
+  }
   async function makePdf(sections, name) {
+    return pdfFromPages(renderPdfPages(sections), name);
+  }
+  async function pdfFromPages(pages, name) {
+    const W = pages[0].width, Hh = pages[0].height;
+    const jpgs = [];
+    for (const c of pages) jpgs.push(new Uint8Array(await (await new Promise(ok => c.toBlob(ok, 'image/jpeg', 0.92))).arrayBuffer()));
+    const pdf = jpegsToPdf(jpgs, W, Hh);
+    const file = new File([pdf], String(name).replace(/[^\p{L}\p{N}]+/gu, '_') + '.pdf', { type: 'application/pdf' });
+    return deliverFile(file, 'PDF');
+  }
+  function renderPdfPages(sections) {
     const W = 1240, Hh = 1754, M = 72, FONT = '"Times New Roman", Times, "Noto Serif", serif';
     const pages = []; let cv, ctx, y;
     const newPage = () => {
@@ -4086,11 +4132,7 @@ nav.tabs .nbadge{position:absolute;top:3px;left:calc(50% + 8px);min-width:18px;h
       }
     });
     pages.forEach((c, i) => { const g = c.getContext('2d'); g.font = `18px ${FONT}`; g.fillStyle = '#555'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(`Trang ${i + 1}/${pages.length}`, W / 2, Hh - 36); });
-    const jpgs = [];
-    for (const c of pages) jpgs.push(new Uint8Array(await (await new Promise(ok => c.toBlob(ok, 'image/jpeg', 0.92))).arrayBuffer()));
-    const pdf = jpegsToPdf(jpgs, W, Hh);
-    const file = new File([pdf], String(name).replace(/[^\p{L}\p{N}]+/gu, '_') + '.pdf', { type: 'application/pdf' });
-    return deliverFile(file, 'PDF');
+    return pages;
   }
   // Ghép các ảnh JPEG thành tệp PDF khổ A4 (mỗi ảnh một trang)
   function jpegsToPdf(jpgs, w, h) {
