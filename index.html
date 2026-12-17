@@ -1832,7 +1832,7 @@ nav.tabs .nbadge{position:absolute;top:3px;left:calc(50% + 8px);min-width:18px;h
     schedulePush();
     return saved;
   };
-  const APP_BUILD = 'v78';
+  const APP_BUILD = 'v79';
   const B = () => S.batches.find(b => b.id === S.cur);
   // ---- nhắc tải bảng điểm / ảnh phiếu sau mỗi phòng thi (ghi nhận trên từng thiết bị) ----
   const expKey = id => 'tn_exp_' + id, lastKey = id => 'tn_last_' + id;
@@ -2579,7 +2579,14 @@ nav.tabs .nbadge{position:absolute;top:3px;left:calc(50% + 8px);min-width:18px;h
     const mine = (await resOfBatch(bid)) || [];
     // mở đợt khác trong lúc đang đọc dữ liệu → bỏ, tránh hiện nhầm bài / ảnh của đợt trước dưới tên đợt mới
     if (S.cur !== bid) return;
-    RES = mine.filter(r => r.batchId === bid);
+    // giữ nguyên đối tượng bài đang hiện (phiếu đang mở để sửa, đang chấm…) – trước đây mỗi lần đồng bộ lại thay bằng
+    // bản mới nên thao tác trên phiếu đang mở (sửa ô, chọn phiếu chính thức, giữ kết quả đọc) không thấy lưu
+    const old = new Map(RES.map(r => [r.id, r]));
+    RES = mine.filter(r => r.batchId === bid).map(m => {
+      const o = old.get(m.id); if (!o) return m;
+      if (o.synced !== false) { for (const k of Object.keys(o)) if (!(k in m)) delete o[k]; Object.assign(o, m); }
+      return o;
+    });
     RES.sort((a, c) => c.time - a.time);
     if (RES[0]) noteGraded(bid, RES[0].time);
     if (!cloudOn()) return;
@@ -3837,7 +3844,8 @@ nav.tabs .nbadge{position:absolute;top:3px;left:calc(50% + 8px);min-width:18px;h
   }
 
   function openResult(id, returnToSbd) {
-    const rec = RES.find(r => r.id === id); if (!rec) return;
+    let rec = RES.find(r => r.id === id); if (!rec) return;
+    const fresh = () => { const f = RES.find(r => r.id === id); if (f && f !== rec) rec = f; return !!f; };
     const b = B();
     const body = () => {
       const g = grade(rec, b), kf = keyFor(b, rec.made), k = kf && kf.k, N = nums(b);
@@ -3875,7 +3883,7 @@ nav.tabs .nbadge{position:absolute;top:3px;left:calc(50% + 8px);min-width:18px;h
       const commit = () => commitResult(rec);
       paint();
       mb.addEventListener('click', async e => {
-        const t = e.target.closest('button'); if (!t) return;
+        const t = e.target.closest('button'); if (!t) return; fresh();
         if (t.dataset.act === 'nextreview') {
           const nx = reviewList(b).map(x => x.r).filter(x => x.id !== rec.id).sort((x, y) => (+normSbd(x.sbd) || 1e12) - (+normSbd(y.sbd) || 1e12))[0];
           close();
@@ -3928,7 +3936,7 @@ nav.tabs .nbadge{position:absolute;top:3px;left:calc(50% + 8px);min-width:18px;h
         else if (t.dataset.act === 'delres') { if (confirm('Xoá bài này? Không hoàn tác được.')) { delRes(rec.id); close(); } }
       });
       mb.addEventListener('change', e => {
-        const t = e.target;
+        const t = e.target; fresh();
         if (t.dataset.r3 !== undefined) { rec.p3[+t.dataset.r3] = t.value.trim().replace(/−/g, '-').replace('.', ','); commit(); paint(); }
         else if (t.dataset.edit) { rec[t.dataset.edit] = t.value.trim(); if (rec.hwFix) delete rec.hwFix[t.dataset.edit]; if (t.dataset.edit === 'phach' || (t.dataset.edit === 'sbd' && rec.lay === 'std4p')) delete rec.idCheck; commit(); paint(); }
         else if (t.dataset.pick && t.value) { rec[t.dataset.pick] = t.dataset.pick === 'sbd' ? fitCode(t.value, layOfRec(rec).structure.sbd) : t.value; if (rec.hwFix) delete rec.hwFix[t.dataset.pick]; commit(); paint(); }
