@@ -1832,7 +1832,7 @@ nav.tabs .nbadge{position:absolute;top:3px;left:calc(50% + 8px);min-width:18px;h
     schedulePush();
     return saved;
   };
-  const APP_BUILD = 'v80';
+  const APP_BUILD = 'v81';
   const B = () => S.batches.find(b => b.id === S.cur);
   // ---- nhắc tải bảng điểm / ảnh phiếu sau mỗi phòng thi (ghi nhận trên từng thiết bị) ----
   const expKey = id => 'tn_exp_' + id, lastKey = id => 'tn_last_' + id;
@@ -3613,7 +3613,7 @@ nav.tabs .nbadge{position:absolute;top:3px;left:calc(50% + 8px);min-width:18px;h
   const plainIssues = iss => [...new Set(iss.map(plainIssue))].join('; ');
   function scoreStatus(b, paper, group) {
     if (hasBatchConflict(b)) return 'Cần xử lý xung đột đồng bộ';
-    if (group?.needsChoice) return 'Cần xác nhận: có ' + (group.records?.length || 2) + ' bài cùng ' + idName(b).toLowerCase() + (group.records?.[0]?.sbd ? ' ' + group.records[0].sbd : '') + ' – chọn bài chính thức';
+    if (group?.needsChoice) return 'Cần xác nhận: có ' + (group.records?.length || 2) + ' bài cùng ' + idName(b).toLowerCase() + (group.records?.[0]?.sbd ? ' ' + group.records[0].sbd : '') + ' – nếu là 2 học sinh khác nhau thì sửa lại SBD đúng cho từng em, nếu cùng 1 em chấm 2 lần thì chọn bài chính thức';
     if (!paper) return 'Chưa chấm';
     if (!isGraded(paper)) {
       const iss = preIssues(b, paper, { get: () => group });
@@ -3621,7 +3621,8 @@ nav.tabs .nbadge{position:absolute;top:3px;left:calc(50% + 8px);min-width:18px;h
     }
     if (!normSbd(paper.sbd)) return noSbd(paper) ? 'Không có số báo danh – đối chiếu phách' : 'Cần kiểm tra số báo danh';
     if (paper.idCheck) return 'Cần kiểm tra Số phách / STT';
-    if (group?.paper && group.paper.id !== paper.id) return 'Phiếu đối chiếu';
+    if (group?.paper && group.paper.id !== paper.id)
+      return resSig(paper) && resSig(paper) !== resSig(group.paper) ? 'Trùng ' + idName(b).toLowerCase() + ' với bài khác (bài làm khác nhau – có thể là 2 học sinh) – xem họ tên trên ảnh, sửa lại ' + idName(b).toLowerCase() + ' đúng cho em này để có điểm' : 'Phiếu đối chiếu';
     const g = grade(paper, b);
     if (g.missing.length) return 'Đáp án chưa hoàn tất';
     if (!g.has) return 'Chưa có đáp án khớp';
@@ -3872,7 +3873,8 @@ nav.tabs .nbadge{position:absolute;top:3px;left:calc(50% + 8px);min-width:18px;h
       return `${rec.ai?.d?.length ? `<div class="card" style="border-color:#c4b5fd;background:#f5f3ff"><b>🤖 AI đọc lại ảnh và thấy khác app ở ${rec.ai.d.length} chỗ</b> – nhìn ảnh bên dưới, nếu app đọc sai thì chạm ô để sửa:<ul style="margin:6px 0 0 18px;padding:0">${rec.ai.d.map(t => `<li>${esc(t)}</li>`).join('')}</ul>${rec.ai.note ? `<div class="mute">AI ghi chú: ${esc(rec.ai.note)}</div>` : ''}<button class="btn sm" data-act="ai-ok" style="margin-top:6px">App đọc đúng, bỏ cảnh báo AI</button></div>` : ''}<div class="card">${resultCardHTML(rec)}
         ${pendingReading(rec, issues) ? '<button type="button" class="btn sm" data-act="confirm-reading">Đã đối chiếu, giữ kết quả đọc</button>' : ''}
         ${group && (group.records.length > 1 || group.needsChoice) ?
-          `<button type="button" class="btn pri sm" data-act="official-paper" ${selected || !resSig(rec) ? 'disabled' : ''}>
+          `${new Set(group.records.map(r => resSig(r) || r.id)).size > 1 ? `<div class="warnbox" style="margin:6px 0">Có <b>${group.records.length} phiếu</b> cùng ${esc(idName(b).toLowerCase())} này nhưng bài làm khác nhau. <b>Nếu là 2 học sinh khác nhau</b> (xem họ tên viết tay trên ảnh): sửa ô ${esc(idName(b))} ở trên cho đúng em tô nhầm – mỗi em sẽ có điểm riêng. Chỉ bấm “Chọn làm phiếu chính thức” khi cùng một em bị chụp/chấm 2 lần.</div>` : ''}
+          <button type="button" class="btn pri sm" data-act="official-paper" ${selected || !resSig(rec) ? 'disabled' : ''}>
             ${selected ? 'Đã chọn làm phiếu chính thức' : 'Chọn làm phiếu chính thức'}</button>
            ${!resSig(rec) ? '<div class="mute">Kiểm tra và sửa mã đề trước khi chọn.</div>' : ''}` : ''}
         ${returnToSbd ? '<button type="button" class="btn sm" data-act="back-papers">Xem các phiếu cùng ' + idLabel(b) + '</button>' : ''}</div>
