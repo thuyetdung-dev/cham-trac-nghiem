@@ -186,6 +186,10 @@
         const wd = (dist(pts[0], pts[1]) + dist(pts[3], pts[2])) / 2, ht = (dist(pts[0], pts[3]) + dist(pts[1], pts[2])) / 2;
         const ratio = wd / ht;
         if (ratio < ratio0 / 1.5 || ratio > ratio0 * 1.5) continue;
+        // hai cạnh đối diện phải gần bằng nhau (chụp nghiêng cũng chỉ lệch ~25%): trước đây có lúc lấy nhầm
+        // ô neo giữa mép trái làm góc dưới → tứ giác méo, lưới ô lệch hẳn mà app vẫn đọc ra SBD / đáp án sai
+        const sL = dist(pts[0], pts[3]), sR = dist(pts[1], pts[2]), sT = dist(pts[0], pts[1]), sB = dist(pts[3], pts[2]);
+        if (Math.max(sL, sR) > 1.35 * Math.min(sL, sR) || Math.max(sT, sB) > 1.35 * Math.min(sT, sB)) continue;
         const expSide = wd * L.MK / (M.tr[0] - M.tl[0]);
         if (P.some(p => p.side < expSide * 0.45 || p.side > expSide * 1.9)) continue;
         const H = homography(zone4, pts); if (!H) continue;
@@ -206,11 +210,13 @@
         // ô chỉ hướng
         const po = apply(H, oc[0], oc[1]), pw = apply(H, wref[0], wref[1]);
         const vo = meanAt(G, po[0], po[1], (L.orient.r || 1.1) * pxmm), vw = meanAt(G, pw[0], pw[1], 1.1 * pxmm);
-        const orientOk = vo < vw * 0.6;
+        // vạch chỉ hướng của mẫu Bộ 2025 chỉ rộng 1 mm: ảnh chụp hơi mờ thì vạch xám hơn (≈ 0,62 lần nền giấy)
+        const thinK = L.orient.s < 2 ? 0.72 : 0.6;
+        const orientOk = vo < vw * thinK;
         if (mids < 2 || !orientOk) continue;
         // phân biệt các mẫu cùng vị trí ô neo (mã đề 3 / 4 chữ số) bằng ô nhận dạng
         const at = q => { const pp = apply(H, q[0], q[1]); return meanAt(G, pp[0], pp[1], (q[2] || 0.8) * pxmm); };
-        if ((L.darkAt || []).some(q => at(q) > vw * 0.6) || (L.whiteAt || []).some(q => at(q) < vw * 0.75)) continue;
+        if ((L.darkAt || []).some(q => at(q) > vw * thinK) || (L.whiteAt || []).some(q => at(q) < vw * 0.75)) continue;
         if (wd < long * 0.25) continue;
         // phiếu thật chiếm phần lớn ảnh: ưu tiên tứ giác lớn, tránh chọn nhầm 4 ô đã tô ở giữa phiếu
         const areaFrac = Math.min(1, (wd * ht) / (w * h));
