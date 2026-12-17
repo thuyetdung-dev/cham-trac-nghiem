@@ -145,7 +145,7 @@
     schedulePush();
     return saved;
   };
-  const APP_BUILD = 'v75';
+  const APP_BUILD = 'v76';
   const B = () => S.batches.find(b => b.id === S.cur);
   // ---- nhắc tải bảng điểm / ảnh phiếu sau mỗi phòng thi (ghi nhận trên từng thiết bị) ----
   const expKey = id => 'tn_exp_' + id, lastKey = id => 'tn_last_' + id;
@@ -856,7 +856,7 @@
       (left ? `\n\nCòn ${left} phiếu cần rà soát. Đây là lỗi do học sinh tô (bỏ trống mã đề, tô mờ, tô 2 ô, SBD tô khác chữ viết…) – đọc lại bao nhiêu lần cũng vẫn vậy. Thầy cô mở từng phiếu, đối chiếu ảnh rồi sửa tay.` : ''));
   }
   async function commitResult(rec, edited = true) {
-    if (edited) rec.edited = true;
+    if (edited) { rec.edited = true; if (rec.ai?.d?.length) rec.ai.d = []; }
     rec.synced = false;
     try { await resPut(rec); await syncRec(rec); }
     catch (e) { if (!edited) throw e; toast('Không lưu được bài: ' + e.message); }
@@ -1159,17 +1159,20 @@
 
   // ---------------- giao diện chung ----------------
   // ---- hộp tiến độ lớn giữa màn hình: "Đang chấm 12 / 41" ----
-  function progBox(title, done, total) {
+  function progBox(title, done, total, onCancel) {
     let el = document.getElementById('progBox');
     if (!el) {
       el = document.createElement('div'); el.id = 'progBox';
-      el.innerHTML = '<div class="pbin"><div class="pbt"></div><div class="pbn"></div><div class="pbbar"><i></i></div></div>';
+      el.innerHTML = '<div class="pbin"><div class="pbt"></div><div class="pbn"></div><div class="pbbar"><i></i></div><div class="pbs mute" style="margin-top:8px"></div><button class="btn sm danger hidden" style="margin-top:10px">Dừng</button></div>';
       document.body.appendChild(el);
     }
+    const cb = el.querySelector('button');
+    if (onCancel) { cb.classList.remove('hidden'); cb.onclick = () => { cb.disabled = true; cb.textContent = 'Đang dừng…'; onCancel(); }; }
     el.querySelector('.pbt').textContent = title;
     el.querySelector('.pbn').textContent = `${done} / ${total}`;
     el.querySelector('.pbbar i').style.width = (total ? Math.round(done * 100 / total) : 0) + '%';
   }
+  const progSub = t => { const e = document.querySelector('#progBox .pbs'); if (e) e.textContent = t || ''; };
   function progClose(ms = 0) { setTimeout(() => document.getElementById('progBox')?.remove(), ms); }
   const nextFrame = () => new Promise(ok => requestAnimationFrame(() => setTimeout(ok, 0)));
   function toast(msg, ms = 2600) {
@@ -2126,7 +2129,7 @@
       ${nDup ? `<div class="warnbox" style="margin-top:8px">Có <b>${nDup}</b> bài bị chấm trùng (cùng một phiếu chấm nhiều lần). <button class="btn sm" data-act="dedupres" style="margin-left:6px">Xoá bài trùng</button></div>` : ''}
       <div class="row" style="margin-top:10px;align-items:center;${isPhach(b) ? 'display:none' : ''}"><span class="mute">Bảng điểm ghi theo:</span><select data-idcols style="width:auto">${Object.entries(ID_MODES).map(([k, t]) => `<option value="${k}" ${idMode(b) === k ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
       <div class="mute" style="margin-top:4px">Họ tên, lớp lấy theo số báo danh trong danh sách học sinh (tab Thí sinh) nếu đã nhập.${isStt(b) ? ' Đợt đánh STT: app vẫn đọc số báo danh học sinh tô trên phiếu (nếu phiếu có ô SBD).' : ''}</div>
-      <div class="row" style="margin-top:10px"><button class="btn sm pri" data-act="exportres">⬇ Tải bảng điểm Excel</button><button class="btn sm pri" data-act="printscores">👁 Xem · 🖨 In · ⬇ Tải bảng điểm PDF</button><button class="btn sm" data-act="zipimg">🗂 Tải tất cả ảnh phiếu (ZIP)</button><button class="btn sm" data-act="regrade" title="Đọc lại tất cả ảnh đã lưu bằng bộ đọc mới nhất">🔄 Chấm lại từ ảnh đã lưu</button><button class="btn sm" data-act="xferout" data-id="${b.id}">📤 Chuyển sang máy khác</button><button class="btn sm danger" data-act="clearres">Xoá tất cả</button></div></div>
+      <div class="row" style="margin-top:10px"><button class="btn sm pri" data-act="exportres">⬇ Tải bảng điểm Excel</button><button class="btn sm pri" data-act="printscores">👁 Xem · 🖨 In · ⬇ Tải bảng điểm PDF</button><button class="btn sm" data-act="zipimg">🗂 Tải tất cả ảnh phiếu (ZIP)</button><button class="btn sm" data-act="regrade" title="Đọc lại tất cả ảnh đã lưu bằng bộ đọc mới nhất">🔄 Chấm lại từ ảnh đã lưu</button><button class="btn sm" data-act="aireview" style="border-color:#7c3aed;color:#6d28d9">🤖 Rà soát lại bằng AI</button><button class="btn sm" data-act="xferout" data-id="${b.id}">📤 Chuyển sang máy khác</button><button class="btn sm danger" data-act="clearres">Xoá tất cả</button></div></div>
       <div class="card"><div class="row"><span class="mute">Sắp xếp:</span><select data-sort style="width:auto"><option value="new" ${resSort === 'new' ? 'selected' : ''}>Mới chấm trước</option><option value="sbd" ${resSort === 'sbd' ? 'selected' : ''}>Theo số báo danh</option><option value="score" ${resSort === 'score' ? 'selected' : ''}>Điểm cao trước</option></select>
       <label class="toggle"><input type="checkbox" data-review-only ${reviewOnly ? 'checked' : ''}> Cần xử lý (${pending})</label></div>
       <div style="margin-top:6px">${reviewOnly && !pending ? '<div class="mute">Không có phiếu cần xử lý.</div>' : ''}${sortedRes().filter(r => isGraded(r) && (!reviewOnly || needsReview(statuses.get(r.id)))).map(r => {
@@ -2135,7 +2138,7 @@
         return `<div class="res" data-act="openres" data-id="${r.id}"><div class="sc">${g.has && !status ? fmt(g.total) : '—'}</div><div class="who"><b>${s ? esc(s.name) : esc(idText(b, r))}</b>
           <span class="mute">${esc(idText(b, r))} · Mã đề ${esc(r.made)}${g.has ? ` · I: ${fmt(g.p1)} · II: ${fmt(g.p2)} · III: ${fmt(g.p3)}` : ''}${r.edited ? ' · đã sửa' : ''}</span>
           ${status ? `<div class="warnl">${esc(status)}${g.missing.length && status === 'Đáp án chưa hoàn tất' ? ' · Tạm tính' : ''}</div>` :
-            group?.selected ? '<div class="mute">Phiếu chính thức</div>' : ''}</div><button class="x" data-act="delres" data-id="${r.id}">×</button></div>`;
+            group?.selected ? '<div class="mute">Phiếu chính thức</div>' : ''}${r.ai ? (r.ai.d.length ? `<div class="warnl" style="color:#6d28d9">🤖 AI thấy lệch ${r.ai.d.length} chỗ: ${esc(r.ai.d.slice(0, 2).join('; '))}${r.ai.d.length > 2 ? '…' : ''}</div>` : '<div class="mute" style="color:#16a34a">🤖 AI: khớp</div>') : ''}</div><button class="x" data-act="delres" data-id="${r.id}">×</button></div>`;
       }).join('')}</div></div>`;
     return h;
   }
@@ -2158,7 +2161,7 @@
       const sbd = gkey(rec), group = paperGroups(b, RES).get(sbd);
       const selected = group?.selected && group.paper.id === id;
       const issues = readingIssues(rec, b);
-      return `<div class="card">${resultCardHTML(rec)}
+      return `${rec.ai?.d?.length ? `<div class="card" style="border-color:#c4b5fd;background:#f5f3ff"><b>🤖 AI đọc lại ảnh và thấy khác app ở ${rec.ai.d.length} chỗ</b> – nhìn ảnh bên dưới, nếu app đọc sai thì chạm ô để sửa:<ul style="margin:6px 0 0 18px;padding:0">${rec.ai.d.map(t => `<li>${esc(t)}</li>`).join('')}</ul>${rec.ai.note ? `<div class="mute">AI ghi chú: ${esc(rec.ai.note)}</div>` : ''}<button class="btn sm" data-act="ai-ok" style="margin-top:6px">App đọc đúng, bỏ cảnh báo AI</button></div>` : ''}<div class="card">${resultCardHTML(rec)}
         ${pendingReading(rec, issues) ? '<button type="button" class="btn sm" data-act="confirm-reading">Đã đối chiếu, giữ kết quả đọc</button>' : ''}
         ${group && (group.records.length > 1 || group.needsChoice) ?
           `<button type="button" class="btn pri sm" data-act="official-paper" ${selected || !resSig(rec) ? 'disabled' : ''}>
@@ -2186,6 +2189,7 @@
           if (nx) setTimeout(() => openResult(nx.id), 50); else toast('Đã rà soát xong – sang bước 3: Chấm bài', 3500);
           return;
         }
+        if (t.dataset.act === 'ai-ok') { if (rec.ai) rec.ai.d = []; resPut(rec).catch(() => { }); paint(); render(); return; }
         if (t.dataset.act === 'idok') { delete rec.idCheck; commit(); paint(); return; }
         if (t.dataset.act === 'idphach') { rec.phach = t.dataset.v; delete rec.idCheck; commit(); paint(); return; }
         if (t.dataset.r1 !== undefined) {
@@ -2659,6 +2663,151 @@
         <li>Khi photo phiếu nên chọn chế độ <b>Văn bản (Text)</b>, độ đậm vừa phải.</li></ul></div>`);
   }
 
+  // ================= RÀ SOÁT BÀI ĐÃ CHẤM BẰNG AI (Gemini, khoá riêng của từng giáo viên) =================
+  // AI đọc lại ảnh phiếu một cách độc lập rồi so với kết quả app đã đọc. AI KHÔNG tự sửa điểm:
+  // chỗ nào lệch thì ghi lại để thầy cô mở phiếu, nhìn ảnh và quyết định.
+  const AI_MODELS = ['gemini-3.8-flash', 'gemini-flash-latest', 'gemini-3.6-flash', 'gemini-2.5-flash'];
+  const aiKey = () => LS.get('tn_gemini_key') || '';
+  function aiShape(rec) {
+    const lay = layOfRec(rec), cnt = pre => new Set(lay.bubbles.filter(x => x.id.startsWith(pre)).map(x => x.id.split('_')[1])).size;
+    return { p1: cnt('p1_'), p2: cnt('p2_'), p3: cnt('p3_'), sbd: cnt('sbd_'), made: cnt('made_') };
+  }
+  function aiPrompt(b, rec) {
+    const sh = aiShape(rec), N = nums(b);
+    return `Đây là ảnh chụp một phiếu trả lời trắc nghiệm (môn Toán, Việt Nam). Hãy đọc THẬT CẨN THẬN các ô tròn học sinh đã TÔ ĐẬM (tô kín bằng bút chì/bút mực).
+Bỏ qua chữ viết tay, chỉ dựa vào ô tô. Ô bị gạch chéo/gạch bỏ thì coi như không tô. Ô tô mờ nhưng rõ ràng khác ô trống thì vẫn tính là tô.
+Cấu trúc phiếu:
+${sh.sbd ? `- Số báo danh: ${sh.sbd} cột, mỗi cột tô 1 chữ số 0–9 (đọc từ trái sang phải).\n` : ''}- Mã đề: ${sh.made} cột chữ số.
+- PHẦN I: câu 1 đến ${sh.p1}, mỗi câu chọn A/B/C/D. Chỉ cần trả lời ${N.n1} câu đầu.
+- PHẦN II: câu 1 đến ${sh.p2}, mỗi câu 4 ý a) b) c) d), mỗi ý tô ô "Đúng" hoặc "Sai". Chỉ cần ${N.n2} câu đầu.
+- PHẦN III: câu 1 đến ${sh.p3}, mỗi câu là một số: hàng "−" (dấu âm), hàng "," (dấu phẩy thập phân, nằm giữa các cột) và 4 cột chữ số 0–9 đọc từ trái sang phải. Chỉ cần ${N.n3} câu đầu.
+Trả về DUY NHẤT một đối tượng JSON (không giải thích) dạng:
+{"sbd":"chuỗi chữ số, cột không tô ghi _ , cột tô nhiều ô ghi ?","made":"tương tự","p1":["A","", ...] (${N.n1} phần tử; không tô ghi "", tô nhiều ô ghi các chữ, ví dụ "AC"),
+"p2":[["Đ","S","",""], ...] (${N.n2} câu × 4 ý; không tô ghi "", tô cả Đúng và Sai ghi "?"),
+"p3":["-1,5","12", ...] (${N.n3} phần tử; số học sinh tô, dùng dấu phẩy thập phân; không tô ghi ""),
+"chac_chan":"cao|vua|thap","ghi_chu":"ô nào khó nhìn, tô mờ, tẩy xoá… (ngắn gọn, có thể rỗng)"}`;
+  }
+  const blob64 = blob => new Promise((ok, no) => { const fr = new FileReader(); fr.onload = () => ok(String(fr.result).split(',')[1]); fr.onerror = () => no(fr.error); fr.readAsDataURL(blob); });
+  const sleep = ms => new Promise(ok => setTimeout(ok, ms));
+  async function aiCall(key, b64, prompt, stop) {
+    let models = [LS.get('tn_gemini_model'), ...AI_MODELS].filter((m, i, a) => m && a.indexOf(m) === i);
+    for (let tries = 0; tries < 6 && models.length; tries++) {
+      if (stop()) throw new Error('stop');
+      const m = models[0];
+      let res, js;
+      try {
+        res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent`, {
+          method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
+          body: JSON.stringify({ contents: [{ role: 'user', parts: [{ inline_data: { mime_type: 'image/jpeg', data: b64 } }, { text: prompt }] }],
+            generationConfig: { temperature: 0, responseMimeType: 'application/json' } }) });
+        js = await res.json().catch(() => ({}));
+      } catch (e) { await sleep(3000); continue; }   // mất mạng tạm thời
+      if (res.ok) {
+        LS.set('tn_gemini_model', m);
+        const txt = (js.candidates?.[0]?.content?.parts || []).map(x => x.text || '').join('');
+        const t = txt.replace(/^[^{]*/, '').replace(/[^}]*$/, '');
+        return JSON.parse(t);
+      }
+      const msg = js.error?.message || ('HTTP ' + res.status);
+      if (res.status === 404 || (res.status === 400 && /model/i.test(msg) && !/api key/i.test(msg))) { models.shift(); continue; }
+      if (res.status === 400 || res.status === 401 || res.status === 403) { const e = new Error('Khoá Gemini không dùng được: ' + msg); e.fatal = true; throw e; }
+      if (res.status === 429 || res.status >= 500) {
+        const d = js.error?.details?.find(x => x.retryDelay)?.retryDelay, wait = Math.min(65, parseFloat(d) || 20 * (tries + 1));
+        if (res.status === 429 && /per day|daily|quota.*day/i.test(msg)) { const e = new Error('Khoá Gemini đã hết lượt dùng trong ngày. Mai rà tiếp hoặc dùng khoá khác.'); e.fatal = true; throw e; }
+        for (let s2 = Math.ceil(wait); s2 > 0 && !stop(); s2--) { progSub(`Gemini đang giới hạn tốc độ – chờ ${s2} giây…`); await sleep(1000); }
+        progSub(''); continue;
+      }
+      throw new Error(msg);
+    }
+    throw new Error('Không gọi được Gemini');
+  }
+  // so kết quả AI với kết quả app đã đọc → danh sách chỗ lệch
+  function aiDiffs(b, rec, ai) {
+    const N = nums(b), out = [], norm1 = v => String(v || '').toUpperCase().replace(/[^ABCD?]/g, '').split('').sort().join('');
+    const normId = v => String(v ?? '').replace(/\s/g, '');
+    if (!isStt(b) && rec.lay !== 'std4p' && aiShape(rec).sbd) {
+      const a = normId(ai.sbd), r = normId(rec.sbd);
+      if (a && a !== r) out.push(`Số báo danh: app đọc ${r || '(trống)'} – AI đọc ${a}`);
+    }
+    { const a = normId(ai.made), r = normId(rec.made); if (a && a !== r) out.push(`Mã đề: app đọc ${r || '(trống)'} – AI đọc ${a}`); }
+    for (let q = 0; q < N.n1; q++) {
+      const a = norm1(ai.p1?.[q]), r = norm1(rec.p1[q]);
+      if (a !== r) out.push(`Phần I câu ${q + 1}: app ${r || 'trống'} – AI ${a || 'trống'}`);
+    }
+    for (let q = 0; q < N.n2; q++) for (let i = 0; i < 4; i++) {
+      const a = String(ai.p2?.[q]?.[i] || '').replace(/^D$/i, 'Đ').replace(/^(Đúng|Dung|T)$/i, 'Đ').replace(/^(Sai|F)$/i, 'S'), r = (rec.p2[q] || [])[i] || '';
+      if (a !== r) out.push(`Phần II câu ${q + 1}${'abcd'[i]}: app ${r || 'trống'} – AI ${a || 'trống'}`);
+    }
+    for (let q = 0; q < N.n3; q++) {
+      const a = String(ai.p3?.[q] ?? '').trim(), r = String(rec.p3[q] ?? '').trim();
+      if ((a || r) && !(a && r && numEq(a, r)) && n2(a) !== n2(r)) out.push(`Phần III câu ${q + 1}: app ${r || 'trống'} – AI ${a || 'trống'}`);
+    }
+    return out;
+  }
+  function openAiReview() {
+    const b = B(), list = RES.filter(isGraded);
+    if (!list.length) return toast('Chưa có bài nào đã chấm');
+    const nDone = list.filter(r => r.ai).length;
+    modal('Rà soát bài đã chấm bằng AI', `<div class="card">
+      <div class="mute">AI (Gemini của Google) xem lại từng ảnh phiếu <b>một cách độc lập</b> rồi so với kết quả app đã đọc. <b>AI không tự sửa điểm</b> – bài nào lệch sẽ được đánh dấu để thầy cô mở phiếu, nhìn ảnh và sửa nếu cần. AI cũng có thể nhìn nhầm.</div>
+      <label class="f" style="margin-top:10px">Khoá Gemini API của thầy cô</label>
+      <div class="row" style="align-items:center"><input type="password" id="aiKey" value="${esc(aiKey())}" placeholder="Dán khoá bắt đầu bằng AIza…" style="flex:1" autocomplete="off"><button class="btn sm" type="button" id="aiEye" title="Hiện/ẩn khoá">👁</button></div>
+      <div class="mute" style="margin-top:4px">Chưa có khoá: vào <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a>, đăng nhập Gmail, bấm <b>Create API key</b>, chép khoá dán vào đây (miễn phí). Khoá chỉ lưu trên trình duyệt của máy này.</div>
+      <div class="warnbox" style="margin-top:8px">Ảnh phiếu (có họ tên học sinh) sẽ được gửi tới Google để AI đọc. Bản miễn phí của Gemini giới hạn số ảnh mỗi phút/ngày – app tự chờ khi bị giới hạn.</div>
+      <div class="row" style="margin-top:10px"><button class="btn pri big" id="aiGo">🤖 Rà soát ${list.length} bài đã chấm</button>${nDone ? `<button class="btn" id="aiShow">Xem kết quả lần trước (${nDone} bài)</button>` : ''}</div></div>`, (mb, close) => {
+      const inp = mb.querySelector('#aiKey');
+      mb.querySelector('#aiEye').onclick = () => { inp.type = inp.type === 'password' ? 'text' : 'password'; };
+      mb.querySelector('#aiShow')?.addEventListener('click', () => { close(); showAiSummary(); });
+      mb.querySelector('#aiGo').onclick = () => {
+        const k = inp.value.trim();
+        if (!/^\S{20,}$/.test(k)) return toast('Dán khoá Gemini API trước đã');
+        LS.set('tn_gemini_key', k); close(); runAiReview(list);
+      };
+    });
+  }
+  let aiRunning = false;
+  async function runAiReview(list) {
+    if (aiRunning) return;
+    aiRunning = true;
+    const bid = S.cur, key = aiKey();
+    let stop = false, done = 0, nDiff = 0, fail = 0, fatal = '';
+    const sorted = list.slice().sort(bySbd);
+    progBox('🤖 AI đang rà soát…', 0, sorted.length, () => { stop = true; });
+    try {
+      for (const rec of sorted) {
+        if (stop || S.cur !== bid) break;
+        const b = B();
+        try {
+          const blob = rec.img || (rec.imgUrl ? await remoteImg(rec.imgUrl) : null);
+          if (!blob) throw new Error('Không có ảnh');
+          const ai = await aiCall(key, await blob64(blob), aiPrompt(b, rec), () => stop);
+          const d = aiDiffs(b, rec, ai);
+          rec.ai = { t: Date.now(), d, sure: ai.chac_chan || '', note: String(ai.ghi_chu || '').slice(0, 200) };
+          if (d.length) nDiff++;
+          await resPut(rec);
+        } catch (e) {
+          if (e.message === 'stop') break;
+          if (e.fatal) { fatal = e.message; break; }
+          fail++;
+        }
+        done++; progBox('🤖 AI đang rà soát…', done, sorted.length, () => { stop = true; });
+      }
+    } finally { aiRunning = false; progClose(); }
+    if (S.cur === bid) render();
+    if (fatal) alert(fatal + (done ? `\n\nĐã rà xong ${done} bài trước khi dừng.` : ''));
+    else toast(`AI đã rà ${done} bài: ${nDiff} bài có chỗ lệch` + (fail ? `, ${fail} bài lỗi` : '') + (stop ? ' (đã dừng)' : ''), 6000);
+    if (done && S.cur === bid) showAiSummary();
+  }
+  function showAiSummary() {
+    const b = B(), rows = RES.filter(r => isGraded(r) && r.ai).sort(bySbd), bad = rows.filter(r => r.ai.d.length);
+    modal('Kết quả rà soát bằng AI', `<div class="card"><div class="stats"><span>AI đã rà <b>${rows.length}</b> bài</span><span style="color:#16a34a">Khớp <b>${rows.length - bad.length}</b></span><span style="color:#b42318">Có chỗ lệch <b>${bad.length}</b></span></div>
+      ${bad.length ? '<div class="mute" style="margin-top:6px">Bấm vào từng bài để mở phiếu, nhìn ảnh và sửa nếu app đọc sai. Sửa xong bài đó không còn bị đánh dấu.</div>' : '<div class="okbox" style="margin-top:6px">✔ Kết quả AI khớp với app ở tất cả các bài.</div>'}</div>
+      ${bad.length ? `<div class="card">${bad.map(r => { const s = studentOf(b, realSbd(b, r)), g = grade(r, b);
+        return `<div class="res" data-ai-open="${r.id}" style="cursor:pointer"><div class="sc">${g.has ? fmt(g.total) : '—'}</div><div class="who"><b>${s ? esc(s.name) : esc(idText(b, r))}</b>
+          <span class="mute">${esc(idText(b, r))} · Mã đề ${esc(r.made)}</span>${r.ai.d.map(t => `<div class="warnl">🤖 ${esc(t)}</div>`).join('')}${r.ai.note ? `<div class="mute">AI ghi chú: ${esc(r.ai.note)}</div>` : ''}</div></div>`; }).join('')}</div>` : ''}`,
+      (mb, close) => mb.addEventListener('click', e => { const id = e.target.closest('[data-ai-open]')?.dataset.aiOpen; if (id) { close(); openResult(id); } }));
+  }
+
   // Lỗi viết gọn để đặt tên tệp (tên dài quá ~250 ký tự thì Windows/Zalo không giải nén được);
   // nội dung lỗi đầy đủ nằm trong tệp Excel kèm theo.
   function shortIssues(iss, max = 70) {
@@ -3028,6 +3177,7 @@
     else if (act === 'xferout') openTransferOut(id);
     else if (act === 'zipmarked') zipMarked();
     else if (act === 'zipreview') zipReview();
+    else if (act === 'aireview') openAiReview();
     else if (act === 'movepapers') openMovePapers();
     else if (act === 'printscores') printScores();
     else if (act === 'exportlist') exportList();
