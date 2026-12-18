@@ -145,7 +145,7 @@
     schedulePush();
     return saved;
   };
-  const APP_BUILD = 'v83';
+  const APP_BUILD = 'v84';
   const B = () => S.batches.find(b => b.id === S.cur);
   // ---- nhắc tải bảng điểm / ảnh phiếu sau mỗi phòng thi (ghi nhận trên từng thiết bị) ----
   const expKey = id => 'tn_exp_' + id, lastKey = id => 'tn_last_' + id;
@@ -684,6 +684,7 @@
     return path.reduce((value, field) => prop(value, field), obj);
   }
   function conflictTitle(path) {
+    if (path[0] === 'set' && String(path[1]).startsWith('lop:')) return 'Lớp cố định ' + String(path[1]).slice(4);
     if (path[0] === 'set') return 'Cài đặt — ' + ({ thr: 'độ nhạy', school: 'tên trường', prExam: 'kỳ kiểm tra in trên phiếu', prYear: 'năm học in trên phiếu', prSubj: 'môn thi in trên phiếu', autoNext: 'chấm liên tiếp', sound: 'âm báo' }[path[1]] || path[1]);
     const [, id, kind, key] = path;
     const label = { keys: 'Đáp án mã ' + key, students: 'Thí sinh SBD ' + key,
@@ -2173,11 +2174,78 @@ Chữ nào không đọc được thì để chuỗi rỗng, không đoán.`;
     return g.tlMissing ? 'Chưa nhập điểm tự luận' : '';
   }
 
+  // ================= LỚP CỐ ĐỊNH (v84) =================
+  // Danh sách lớp + số báo danh nhập MỘT LẦN, lưu trong cài đặt của tài khoản (S.set['lop:12A11']),
+  // đồng bộ giữa các máy và dùng lại cho mọi đợt chấm: đợt mới chỉ cần chọn lớp.
+  const LOP = 'lop:';
+  const savedClasses = () => Object.keys(S.set).filter(k => k.startsWith(LOP) && S.set[k] && Array.isArray(S.set[k].students))
+    .map(k => Object.assign({ key: k }, S.set[k])).sort((a, c) => String(a.name).localeCompare(String(c.name), 'vi', { numeric: true }));
+  function saveClassesFrom(students) {
+    const g = new Map();
+    students.forEach(s => { const c = String(s.cls || '').trim().toUpperCase(); if (c && normSbd(s.sbd) && s.name) { if (!g.has(c)) g.set(c, []); g.get(c).push({ sbd: sbd8(s.sbd), name: s.name, cls: c }); } });
+    g.forEach((list, c) => {
+      list.sort((a, d) => (+normSbd(a.sbd) || 0) - (+normSbd(d.sbd) || 0));
+      S.set[LOP + c] = { name: c, students: list, upd: Date.now() };
+    });
+    if (g.size) save('set');
+    return [...g.keys()];
+  }
+  function addClassTo(b, cl) {
+    let n = 0;
+    for (const s of cl.students) {
+      const old = b.students.find(x => normSbd(x.sbd) === normSbd(s.sbd));
+      if (old) { old.name = s.name; old.cls = s.cls; } else { b.students.push({ sbd: s.sbd, name: s.name, cls: s.cls }); n++; }
+    }
+    b.students.sort((a, c) => (+normSbd(a.sbd) || 0) - (+normSbd(c.sbd) || 0));
+    b.upd = Date.now();
+    return n;
+  }
+  const classIn = (b, cl) => cl.students.length > 0 && cl.students.every(s => b.students.some(x => normSbd(x.sbd) === normSbd(s.sbd)));
+  function lopHTML(b) {
+    const cls = savedClasses();
+    return `<div class="card" style="border:2px solid #bfdbfe"><h2>🏫 Lớp cố định <span class="chip">${cls.length} lớp</span></h2>
+      <div class="mute">Nhập danh sách lớp <b>một lần</b>: app giữ số báo danh của lớp và dùng lại cho <b>mọi đợt chấm</b> (đồng bộ theo tài khoản). Tạo đợt mới chỉ cần chọn lớp, không phải nhập lại.</div>
+      ${cls.length ? `<div style="margin-top:8px">${cls.map(c => `<div class="row" style="align-items:center;padding:8px 0;border-top:1px solid var(--line)">
+        <b style="font-size:calc(17px * var(--fz));min-width:80px">${esc(c.name)}</b><span class="mute" style="flex:1">${c.students.length} học sinh · SBD ${esc(sbd8(c.students[0]?.sbd || ''))} → ${esc(sbd8(c.students[c.students.length - 1]?.sbd || ''))}</span>
+        ${classIn(b, c) ? '<span class="chip" style="background:#e8f7ee;color:var(--ok)">✓ Đã có trong đợt này</span>' : `<button class="btn sm pri" data-act="lop-add" data-k="${esc(c.key)}">➕ Gán vào đợt này</button>`}
+        <button class="btn sm danger" data-act="lop-del" data-k="${esc(c.key)}" title="Xoá lớp cố định (không ảnh hưởng các đợt đã có)">🗑</button></div>`).join('')}</div>`
+        : `<div class="warnbox" style="margin-top:8px">Chưa có lớp cố định. Dùng mục <b>🔢 Tạo số báo danh tự động</b> bên dưới (file STT, Họ tên, Lớp) hoặc nhập file có số báo danh – app <b>tự lưu thành lớp cố định</b>.</div>`}
+      ${b.students.some(s => s.cls) ? `<div class="row" style="margin-top:8px"><button class="btn sm" data-act="lop-save">💾 Lưu danh sách của đợt này thành lớp cố định</button></div>` : ''}
+    </div>`;
+  }
+  // tạo đợt mới: chọn lớp cố định (hoặc lấy danh sách của đợt trước)
+  function openNewBatch() {
+    const cls = savedClasses(), prev = S.batches.find(x => x.students && x.students.length);
+    const go = (pick, fromPrev) => {
+      const last = S.batches[0], b = newBatch(); S.cur = b.id; view = 'batch'; tab = 'key'; reviewOnly = false; RES = []; lastResult = null;
+      if (last && last.cfg && last.cfg.sheet) b.cfg.sheet = last.cfg.sheet;   // giữ loại phiếu của đợt gần nhất
+      let n = 0;
+      pick.forEach(c => { n += addClassTo(b, c); });
+      if (fromPrev && prev) { b.students = structuredClone(prev.students); n = b.students.length; }
+      if (pick.length === 1) b.name = b.name + ' · ' + pick[0].name;
+      save(); render();
+      toast('Đã tạo ' + b.name + (n ? ` với ${n} thí sinh` : '') + ' – nhập đáp án trước nhé', 4000);
+    };
+    if (!cls.length && !prev) return go([], false);
+    modal('Tạo đợt chấm mới', `<div class="card">
+      ${cls.length ? `<div><b>Chọn lớp cho đợt này</b> <span class="mute">(lấy danh sách + số báo danh đã lưu)</span></div>
+        ${cls.map(c => `<label class="row" style="align-items:center;gap:10px;padding:10px 0;border-top:1px solid var(--line);font-size:calc(17px * var(--fz));cursor:pointer"><input type="checkbox" value="${esc(c.key)}" style="width:22px;height:22px"> <b>${esc(c.name)}</b> <span class="mute">${c.students.length} học sinh</span></label>`).join('')}` : ''}
+      ${prev ? `<label class="row" style="align-items:center;gap:10px;padding:10px 0;border-top:1px solid var(--line);cursor:pointer"><input type="checkbox" id="nbPrev" style="width:22px;height:22px" ${cls.length ? '' : 'checked'}> Lấy danh sách thí sinh của đợt trước <b>${esc(prev.name)}</b> <span class="mute">(${prev.students.length} em)</span></label>` : ''}
+      <div class="row" style="margin-top:12px"><button class="btn pri big" id="nbGo">Tạo đợt chấm</button><button class="btn" id="nbNone">Tạo đợt trống (không có danh sách)</button></div></div>`, (mb, close) => {
+      mb.querySelector('#nbGo').onclick = () => {
+        const keys = [...mb.querySelectorAll('input[type=checkbox][value]')].filter(x => x.checked).map(x => x.value);
+        const fromPrev = !!mb.querySelector('#nbPrev')?.checked;
+        close(); go(cls.filter(c => keys.includes(c.key)), fromPrev && !keys.length);
+      };
+      mb.querySelector('#nbNone').onclick = () => { close(); go([], false); };
+    });
+  }
+
   function stuHTML() {
     const b = B(), real = groupsByReal(b), rank = sttRank(b);
     const map = new Map([...real].map(([k, a]) => [k, a[0]]));
     const done = b.students.filter(s => map.has(normSbd(s.sbd))).length;
-    let h = `<div class="card"><h2>Danh sách thí sinh <span class="chip">${b.students.length}</span></h2>
+    let h = lopHTML(b) + `<div class="card"><h2>Danh sách thí sinh <span class="chip">${b.students.length}</span></h2>
       <div class="okbox" style="margin:6px 0">Không bắt buộc. Không nhập danh sách thì app vẫn chấm và xuất bảng điểm theo <b>số báo danh</b> học sinh đã tô (xếp tăng dần), chỉ thiếu cột họ tên.</div>
       <div class="mute">File Excel/CSV 3 cột: Số báo danh, Họ và tên, Lớp. Khi chấm, app đối chiếu số báo danh trên phiếu để hiện tên (bỏ qua số 0 đứng đầu: “01” khớp “1”).</div>
       <div class="grid2" style="margin-top:10px"><label class="btn pri">📥 Chọn file Excel / CSV<input type="file" accept=".xlsx,.xls,.csv" class="hidden" data-file="stu"></label><button class="btn" data-act="stutpl">⬇ Tải file mẫu</button></div>
@@ -3432,6 +3500,9 @@ Trả về DUY NHẤT một đối tượng JSON (không giải thích) dạng:
     else if (act === 'zipreview') zipReview();
     else if (act === 'aireview') openAiReview();
     else if (act === 'rs-ai') rsAiStart();
+    else if (act === 'lop-add') { const c = savedClasses().find(x => x.key === t.dataset.k); if (c) { const n = addClassTo(b, c); save(); render(); toast(`Đã gán lớp ${c.name}: thêm ${n} thí sinh`); } }
+    else if (act === 'lop-del') { const c = S.set[t.dataset.k]; if (c && confirm(`Xoá lớp cố định ${c.name}? Các đợt chấm đã có danh sách lớp này không bị ảnh hưởng.`)) { delete S.set[t.dataset.k]; save('set'); render(); } }
+    else if (act === 'lop-save') { const lops = saveClassesFrom(b.students); render(); toast(lops.length ? 'Đã lưu lớp cố định: ' + lops.join(', ') : 'Danh sách chưa ghi lớp – không lưu được'); }
     else if (act === 'rs-ok') rsApply([id]);
     else if (act === 'rs-okall') rsApply('two');
     else if (act === 'movepapers') openMovePapers();
@@ -3463,7 +3534,7 @@ Trả về DUY NHẤT một đối tượng JSON (không giải thích) dạng:
     }
     else if (act === 'stupaste') {
       const rows = $('#stuPaste').value.split(/\r?\n/).map(l => l.split(/\t|;/));
-      const n = addStudents(rows); toast(`Đã thêm/cập nhật ${n} thí sinh`); render();
+      const n = addStudents(rows), lops = saveClassesFrom(B().students); toast(`Đã thêm/cập nhật ${n} thí sinh` + (lops.length ? ` – đã lưu lớp cố định: ${lops.join(', ')}` : ''), 5000); render();
     }
     else if (act === 'addstu') {
       const n = addStudents([[$('#nsSbd').value, $('#nsName').value, $('#nsCls').value]]);
@@ -3493,9 +3564,11 @@ Trả về DUY NHẤT một đối tượng JSON (không giải thích) dạng:
           toast(`Đã nhập ${cs.length} mã đề: ${cs.join(', ')}`, 4000);
         } else if (t.dataset.file === 'stugen') {
           const r = genSbdFromRows(rows, ($('#sbdStart') || {}).value, ($('#sbdMode') || {}).value || 'class');
-          toast(r.added ? `Đã tạo SBD cho ${r.added} học sinh (${r.first} → ${r.last})` + (r.kept ? `, giữ nguyên ${r.kept} em đã có` : '') + '. Bấm “In / lưu PDF danh sách SBD” để gửi cho học sinh.' : `Tất cả ${r.kept} học sinh đã có SBD`, 6000);
+          const lops = saveClassesFrom(B().students);
+          toast((r.added ? `Đã tạo SBD cho ${r.added} học sinh (${r.first} → ${r.last})` + (r.kept ? `, giữ nguyên ${r.kept} em đã có` : '') + '. Bấm “In / lưu PDF danh sách SBD” để gửi cho học sinh.' : `Tất cả ${r.kept} học sinh đã có SBD`) + (lops.length ? ` Đã lưu lớp cố định: ${lops.join(', ')}.` : ''), 7000);
         } else if (t.dataset.file === 'stu') {
-          const n = addStudents(rows); toast(`Đã nhập ${n} thí sinh`);
+          const n = addStudents(rows), lops = saveClassesFrom(B().students);
+          toast(`Đã nhập ${n} thí sinh` + (lops.length ? ` – đã lưu lớp cố định: ${lops.join(', ')}` : ''), 5000);
         }
         render();
       } catch (err) { toast('Lỗi: ' + err.message, 5000); }
@@ -3567,7 +3640,7 @@ Trả về DUY NHẤT một đối tượng JSON (không giải thích) dạng:
       const n = document.querySelector('[data-filter]'); if (n) { n.focus(); n.setSelectionRange(pos, pos); }
     }
   });
-  $('#fab').addEventListener('click', () => { const b = newBatch(); S.cur = b.id; view = 'batch'; tab = 'key'; reviewOnly = false; RES = []; lastResult = null; render(); toast('Đã tạo ' + b.name + ' – nhập đáp án trước nhé'); });
+  $('#fab').addEventListener('click', () => openNewBatch());
 
   // ---------------- cài app lên máy (Windows / Android / iPhone) ----------------
   let installEvt = null;
