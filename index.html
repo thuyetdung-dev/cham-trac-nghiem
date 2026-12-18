@@ -1832,7 +1832,7 @@ nav.tabs .nbadge{position:absolute;top:3px;left:calc(50% + 8px);min-width:18px;h
     schedulePush();
     return saved;
   };
-  const APP_BUILD = 'v90';
+  const APP_BUILD = 'v91';
   const B = () => S.batches.find(b => b.id === S.cur);
   // ---- nhắc tải bảng điểm / ảnh phiếu sau mỗi phòng thi (ghi nhận trên từng thiết bị) ----
   const expKey = id => 'tn_exp_' + id, lastKey = id => 'tn_last_' + id;
@@ -4432,12 +4432,28 @@ Chữ nào không đọc được thì để chuỗi rỗng, không đoán.`;
     previewPdf([scoreSection(b, rows)], 'bang_diem_' + b.name, b.id);
   }
   // Bảng điểm PDF theo thứ tự danh sách học sinh (đủ cả em chưa chấm), kèm trang các bài chưa khớp / trùng SBD
+  // tách các dòng của bảng điểm theo danh sách (cùng thứ tự b.students) thành từng lớp, đánh lại STT
+  function classParts(b, rows, iTotal) {
+    const cl = i => String(b.students[i]?.cls || '').trim() || '(chưa ghi lớp)';
+    const names = [...new Set(b.students.map((_, i) => cl(i)))];
+    return names.map(c => {
+      const rs = rows.filter((_, i) => cl(i) === c).map((r, k) => { const n = r.slice(); n[0] = k + 1; return n; });
+      return { c, rows: rs, n: rs.filter(r => r[iTotal] !== '' && r[iTotal] != null).length };
+    });
+  }
   function printList() {
     const b = B(); if (!b) return;
     if (!b.students.length) return toast('Chưa có danh sách học sinh (tab Thí sinh)');
     const H = scoreHead(b).length, cut = r => [...r.slice(0, H), r[r.length - 1]];   // bỏ cột "Điểm tối đa"
     const lr = listRows(b), rows = lr.rows.map(cut), extraRows = lr.extraRows.map(cut);
-    const secs = [scoreSection(b, rows, { sub: 'Theo danh sách lớp – ' + b.students.length + ' học sinh' })];
+    let secs = [scoreSection(b, rows, { sub: 'Theo danh sách lớp – ' + b.students.length + ' học sinh' })];
+    // danh sách có nhiều lớp: mỗi lớp một bảng riêng (trang mới, STT từ 1, thống kê riêng); bỏ lớp chưa có bài nào
+    const parts = classParts(b, rows, H - 1);
+    if (parts.length > 1) {
+      const has = parts.filter(x => x.n), use = has.length ? has : parts;
+      secs = use.map(x => scoreSection(b, x.rows, { sub: 'Lớp ' + x.c + ' – ' + x.rows.length + ' học sinh' }));
+      if (use.length < parts.length) toast('Không in lớp chưa có bài nào: ' + parts.filter(x => !x.n).map(x => x.c).join(', '), 4500);
+    }
     if (extraRows.length) secs.push(scoreSection(b, extraRows, { title: 'BÀI CẦN ĐỐI CHIẾU', sub: 'Bài trùng số báo danh hoặc không có trong danh sách', noStat: true }));
     previewPdf(secs, 'bang_diem_theo_danh_sach_' + b.name, b.id);
   }
@@ -5299,6 +5315,11 @@ Trả về DUY NHẤT một đối tượng JSON (không giải thích) dạng:
     const wb = XLSX.utils.book_new(), ws = XLSX.utils.aoa_to_sheet(rows);
     ws['!cols'] = [{ wch: 5 }, { wch: 11 }, { wch: 26 }, { wch: 7 }, { wch: 7 }, { wch: 7 }, { wch: 7 }, { wch: 8 }, { wch: 10 }, { wch: 10 }, { wch: 32 }];
     XLSX.utils.book_append_sheet(wb, ws, 'Danh sach co diem');
+    const parts = classParts(b, body, scoreHead(b).length - 1);
+    if (parts.length > 1) parts.filter(x => x.n).forEach(x => {
+      const w2 = XLSX.utils.aoa_to_sheet([[...scoreHead(b), 'Điểm tối đa', 'Trạng thái'], ...x.rows]); w2['!cols'] = ws['!cols'];
+      XLSX.utils.book_append_sheet(wb, w2, ('Lop ' + x.c).replace(/[\\/?*\[\]:]/g, '').slice(0, 31));
+    });
     if (extra.length) XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([resHead(b),
       ...extra.map((r, i) => resRow(r, b, i, groups.get(gkey(r)), rank))]), 'Chua khop - trung SBD');
     const reviews = RES.filter(r => {
