@@ -1832,7 +1832,7 @@ nav.tabs .nbadge{position:absolute;top:3px;left:calc(50% + 8px);min-width:18px;h
     schedulePush();
     return saved;
   };
-  const APP_BUILD = 'v92';
+  const APP_BUILD = 'v93';
   const B = () => S.batches.find(b => b.id === S.cur);
   // ---- nhắc tải bảng điểm / ảnh phiếu sau mỗi phòng thi (ghi nhận trên từng thiết bị) ----
   const expKey = id => 'tn_exp_' + id, lastKey = id => 'tn_last_' + id;
@@ -3945,11 +3945,13 @@ Chữ nào không đọc được thì để chuỗi rỗng, không đoán.`;
   // Danh sách lớp + số báo danh nhập MỘT LẦN, lưu trong cài đặt của tài khoản (S.set['lop:12A11']),
   // đồng bộ giữa các máy và dùng lại cho mọi đợt chấm: đợt mới chỉ cần chọn lớp.
   const LOP = 'lop:';
+  // tên lớp hợp lệ: 12A11, 11B12, 10CT, 12A… (không phải họ tên học sinh)
+  const isClassName = c => /^(1[0-2]|[6-9])\s*[A-ZĐ]{1,3}\s*\d{0,2}$/i.test(String(c || '').trim());
   const savedClasses = () => Object.keys(S.set).filter(k => k.startsWith(LOP) && S.set[k] && Array.isArray(S.set[k].students))
     .map(k => Object.assign({ key: k }, S.set[k])).sort((a, c) => String(a.name).localeCompare(String(c.name), 'vi', { numeric: true }));
   function saveClassesFrom(students) {
     const g = new Map();
-    students.forEach(s => { const c = String(s.cls || '').trim().toUpperCase(); if (c && normSbd(s.sbd) && s.name) { if (!g.has(c)) g.set(c, []); g.get(c).push({ sbd: sbd8(s.sbd), name: s.name, cls: c }); } });
+    students.forEach(s => { const c = String(s.cls || '').trim().toUpperCase(); if (c && isClassName(c) && normSbd(s.sbd) && s.name) { if (!g.has(c)) g.set(c, []); g.get(c).push({ sbd: sbd8(s.sbd), name: s.name, cls: c }); } });
     g.forEach((list, c) => {
       list.sort((a, d) => (+normSbd(a.sbd) || 0) - (+normSbd(d.sbd) || 0));
       S.set[LOP + c] = { name: c, students: list, upd: Date.now() };
@@ -3969,8 +3971,9 @@ Chữ nào không đọc được thì để chuỗi rỗng, không đoán.`;
   }
   const classIn = (b, cl) => cl.students.length > 0 && cl.students.every(s => b.students.some(x => normSbd(x.sbd) === normSbd(s.sbd)));
   function lopHTML(b) {
-    const cls = savedClasses();
+    const all = savedClasses(), bad = all.filter(c => !isClassName(c.name)), cls = all.filter(c => isClassName(c.name));
     return `<div class="card" style="border:2px solid #bfdbfe"><h2>🏫 Lớp cố định <span class="chip">${cls.length} lớp</span></h2>
+      ${bad.length ? `<div class="errbox" style="margin-bottom:8px">Có <b>${bad.length}</b> lớp cố định bị lưu nhầm (tên lớp là họ tên học sinh, ví dụ “${esc(bad[0].name)}”). <button class="btn sm danger" data-act="lop-clean" style="margin-left:6px">🗑 Xoá ${bad.length} lớp lưu nhầm</button></div>` : ''}
       <div class="mute">Nhập danh sách lớp <b>một lần</b>: app giữ số báo danh của lớp và dùng lại cho <b>mọi đợt chấm</b> (đồng bộ theo tài khoản). Tạo đợt mới chỉ cần chọn lớp, không phải nhập lại.</div>
       ${cls.length ? `<div style="margin-top:8px">${cls.map(c => `<div class="row" style="align-items:center;padding:8px 0;border-top:1px solid var(--line)">
         <b style="font-size:calc(17px * var(--fz));min-width:80px">${esc(c.name)}</b><span class="mute" style="flex:1">${c.students.length} học sinh · SBD ${esc(sbd8(c.students[0]?.sbd || ''))} → ${esc(sbd8(c.students[c.students.length - 1]?.sbd || ''))}</span>
@@ -4034,10 +4037,14 @@ Chữ nào không đọc được thì để chuỗi rỗng, không đoán.`;
         ${(() => {
           const cs = [...new Set(b.students.map(s2 => String(s2.cls || '').trim()).filter(Boolean))].sort((a, c) => a.localeCompare(c, 'vi', { numeric: true }));
           if (!cs.length) return '';
-          return `<div style="margin-top:10px;padding:10px;border:1px solid var(--line);border-radius:12px;background:#f8fafc"><b>Bảng điểm theo lớp</b>
+          const badC = cs.filter(c => !isClassName(c)), nBad = b.students.filter(s2 => badC.includes(String(s2.cls || '').trim())).length;
+          return `${badC.length ? `<div class="errbox" style="margin-top:10px"><b>Cột Lớp bị nhầm:</b> ${nBad} học sinh có “lớp” là họ tên (ví dụ “${esc(badC[0])}”) – có thể file danh sách để nhầm cột Họ tên vào cột Lớp.
+            <div class="row" style="margin-top:6px"><button class="btn sm pri" data-act="cls-fixbad">✏ Gộp ${nBad} em này vào đúng một lớp…</button><button class="btn sm danger" data-act="cls-delbad">🗑 Xoá ${nBad} em này khỏi danh sách đợt</button></div></div>` : ''}
+          <div style="margin-top:10px;padding:10px;border:1px solid var(--line);border-radius:12px;background:#f8fafc"><b>Bảng điểm theo lớp</b>
             ${cs.map(c => { const ss = b.students.filter(s2 => String(s2.cls || '').trim() === c), nd = ss.filter(s2 => map.has(normSbd(s2.sbd))).length;
               return `<div class="row" style="align-items:center;padding:6px 0;border-top:1px solid var(--line)"><b style="min-width:80px;font-size:calc(16px * var(--fz))">${esc(c)}</b><span class="mute" style="flex:1">${nd}/${ss.length} em có bài</span>
-                <button class="btn sm pri" data-act="printlist" data-cls="${esc(c)}" ${nd ? '' : 'disabled'}>🖨 Xem · In · PDF</button><button class="btn sm" data-act="exportlist" data-cls="${esc(c)}" ${nd ? '' : 'disabled'}>⬇ Excel</button></div>`; }).join('')}</div>`;
+                <button class="btn sm pri" data-act="printlist" data-cls="${esc(c)}" ${nd ? '' : 'disabled'}>🖨 Xem · In · PDF</button><button class="btn sm" data-act="exportlist" data-cls="${esc(c)}" ${nd ? '' : 'disabled'}>⬇ Excel</button>
+                <button class="btn sm" data-act="cls-ren" data-cls="${esc(c)}" title="Đổi tên lớp">✏</button><button class="btn sm danger" data-act="cls-del" data-cls="${esc(c)}" title="Xoá các học sinh lớp này khỏi danh sách đợt">🗑</button></div>`; }).join('')}</div>`;
         })()}
         <input type="search" placeholder="Tìm theo tên, lớp, số báo danh" data-filter value="${esc(stuFilter)}" style="margin:10px 0">
         ${tlOn(b) ? `<div class="mute" style="font-size:calc(12.5px * var(--fz));margin-bottom:6px">Ô <b>TL</b>: gõ điểm tự luận (tối đa ${fmt(tlMax(b))}), bấm <b>Enter</b> để sang em tiếp theo. Cột điểm bên phải là điểm cả bài.</div>` : ''}
@@ -5480,6 +5487,29 @@ Trả về DUY NHẤT một đối tượng JSON (không giải thích) dạng:
     else if (act === 'rs-ai') rsAiStart();
     else if (act === 'lop-add') { const c = savedClasses().find(x => x.key === t.dataset.k); if (c) { const n = addClassTo(b, c); save(); render(); toast(`Đã gán lớp ${c.name}: thêm ${n} thí sinh`); } }
     else if (act === 'lop-del') { const c = S.set[t.dataset.k]; if (c && confirm(`Xoá lớp cố định ${c.name}? Các đợt chấm đã có danh sách lớp này không bị ảnh hưởng.`)) { delete S.set[t.dataset.k]; save('set'); render(); } }
+    else if (act === 'lop-clean') {
+      const bad = savedClasses().filter(c => !isClassName(c.name));
+      if (bad.length && confirm(`Xoá ${bad.length} lớp cố định bị lưu nhầm (tên là họ tên học sinh)? Danh sách thí sinh trong các đợt chấm không bị ảnh hưởng.`)) { bad.forEach(c => delete S.set[c.key]); save('set'); render(); toast(`Đã xoá ${bad.length} lớp lưu nhầm`); }
+    }
+    else if (act === 'cls-fixbad' || act === 'cls-ren') {
+      const from = act === 'cls-ren' ? [t.dataset.cls] : [...new Set(b.students.map(s2 => String(s2.cls || '').trim()))].filter(c => c && !isClassName(c));
+      const ss = b.students.filter(s2 => from.includes(String(s2.cls || '').trim()));
+      const guess = [...new Set(ss.map(s2 => { const m = normSbd(s2.sbd).padStart(6, '0'); return m.length === 6 ? m.slice(0, 4) : ''; }))];
+      const hint = guess.length === 1 && /^1[0-2]\d\d$/.test(guess[0]) ? ` – số báo danh của các em là khối ${guess[0].slice(0, 2)}, lớp số ${+guess[0].slice(2)}` : '';
+      const nw = (prompt(`Tên lớp đúng cho ${ss.length} học sinh này (ví dụ 11B12)${hint}:`, act === 'cls-ren' && isClassName(from[0]) ? from[0] : '') || '').trim().toUpperCase().replace(/\s+/g, '');
+      if (!nw) return;
+      if (!isClassName(nw)) return toast('Tên lớp chưa đúng dạng (ví dụ 11B12, 12A05)');
+      ss.forEach(s2 => { s2.cls = nw; });
+      for (const c of from) if (S.set[LOP + c.toUpperCase()]) delete S.set[LOP + c.toUpperCase()];
+      save(); saveClassesFrom(b.students.filter(s2 => s2.cls === nw)); render(); toast(`Đã chuyển ${ss.length} học sinh sang lớp ${nw} và lưu lớp cố định ${nw}`, 4500);
+    }
+    else if (act === 'cls-delbad' || act === 'cls-del') {
+      const from = act === 'cls-del' ? [t.dataset.cls] : [...new Set(b.students.map(s2 => String(s2.cls || '').trim()))].filter(c => c && !isClassName(c));
+      const n = b.students.filter(s2 => from.includes(String(s2.cls || '').trim())).length;
+      if (!n || !confirm(`Xoá ${n} học sinh ${act === 'cls-del' ? 'lớp ' + from[0] : 'có tên lớp bị nhầm'} khỏi danh sách của đợt này? Bài đã chấm không bị xoá.`)) return;
+      b.students = b.students.filter(s2 => !from.includes(String(s2.cls || '').trim()));
+      save(); render(); toast(`Đã xoá ${n} học sinh khỏi danh sách đợt`);
+    }
     else if (act === 'lop-save') { const lops = saveClassesFrom(b.students); render(); toast(lops.length ? 'Đã lưu lớp cố định: ' + lops.join(', ') : 'Danh sách chưa ghi lớp – không lưu được'); }
     else if (act === 'rs-ok') rsApply([id]);
     else if (act === 'rs-okall') rsApply('two');
