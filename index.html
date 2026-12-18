@@ -1832,7 +1832,7 @@ nav.tabs .nbadge{position:absolute;top:3px;left:calc(50% + 8px);min-width:18px;h
     schedulePush();
     return saved;
   };
-  const APP_BUILD = 'v86';
+  const APP_BUILD = 'v87';
   const B = () => S.batches.find(b => b.id === S.cur);
   // ---- nhắc tải bảng điểm / ảnh phiếu sau mỗi phòng thi (ghi nhận trên từng thiết bị) ----
   const expKey = id => 'tn_exp_' + id, lastKey = id => 'tn_last_' + id;
@@ -4175,7 +4175,7 @@ Chữ nào không đọc được thì để chuỗi rỗng, không đoán.`;
       ${nDup ? `<div class="warnbox" style="margin-top:8px">Có <b>${nDup}</b> bài bị chấm trùng (cùng một phiếu chấm nhiều lần). <button class="btn sm" data-act="dedupres" style="margin-left:6px">Xoá bài trùng</button></div>` : ''}
       <div class="row" style="margin-top:10px;align-items:center;${isPhach(b) ? 'display:none' : ''}"><span class="mute">Bảng điểm ghi theo:</span><select data-idcols style="width:auto">${Object.entries(ID_MODES).map(([k, t]) => `<option value="${k}" ${idMode(b) === k ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
       <div class="mute" style="margin-top:4px">Họ tên, lớp lấy theo số báo danh trong danh sách học sinh (tab Thí sinh) nếu đã nhập.${isStt(b) ? ' Đợt đánh STT: app vẫn đọc số báo danh học sinh tô trên phiếu (nếu phiếu có ô SBD).' : ''}</div>
-      <div class="row" style="margin-top:10px"><button class="btn sm pri" data-act="exportres">⬇ Tải bảng điểm Excel</button><button class="btn sm pri" data-act="printscores">👁 Xem · 🖨 In · ⬇ Tải bảng điểm PDF</button><button class="btn sm" data-act="zipimg">🗂 Tải tất cả ảnh phiếu (ZIP)</button><button class="btn sm" data-act="regrade" title="Đọc lại tất cả ảnh đã lưu bằng bộ đọc mới nhất">🔄 Chấm lại từ ảnh đã lưu</button><button class="btn sm" data-act="aireview" style="border-color:#7c3aed;color:#6d28d9">🤖 Rà soát lại bằng AI</button><button class="btn sm" data-act="xferout" data-id="${b.id}">📤 Chuyển sang máy khác</button><button class="btn sm danger" data-act="clearres">Xoá tất cả</button></div></div>
+      <div class="row" style="margin-top:10px"><button class="btn sm pri" data-act="stats" style="background:#7c3aed;border-color:#7c3aed">📈 Thống kê đề (phổ điểm, tỉ lệ đúng từng câu)</button><button class="btn sm pri" data-act="exportres">⬇ Tải bảng điểm Excel</button><button class="btn sm pri" data-act="printscores">👁 Xem · 🖨 In · ⬇ Tải bảng điểm PDF</button><button class="btn sm" data-act="zipimg">🗂 Tải tất cả ảnh phiếu (ZIP)</button><button class="btn sm" data-act="regrade" title="Đọc lại tất cả ảnh đã lưu bằng bộ đọc mới nhất">🔄 Chấm lại từ ảnh đã lưu</button><button class="btn sm" data-act="aireview" style="border-color:#7c3aed;color:#6d28d9">🤖 Rà soát lại bằng AI</button><button class="btn sm" data-act="xferout" data-id="${b.id}">📤 Chuyển sang máy khác</button><button class="btn sm danger" data-act="clearres">Xoá tất cả</button></div></div>
       <div class="card"><div class="row"><span class="mute">Sắp xếp:</span><select data-sort style="width:auto"><option value="new" ${resSort === 'new' ? 'selected' : ''}>Mới chấm trước</option><option value="sbd" ${resSort === 'sbd' ? 'selected' : ''}>Theo số báo danh</option><option value="score" ${resSort === 'score' ? 'selected' : ''}>Điểm cao trước</option></select>
       <label class="toggle"><input type="checkbox" data-review-only ${reviewOnly ? 'checked' : ''}> Cần xử lý (${pending})</label></div>
       <div style="margin-top:6px">${reviewOnly && !pending ? '<div class="mute">Không có phiếu cần xử lý.</div>' : ''}${sortedRes().filter(r => isGraded(r) && (!reviewOnly || needsReview(statuses.get(r.id)))).map(r => {
@@ -5021,6 +5021,129 @@ Trả về DUY NHẤT một đối tượng JSON (không giải thích) dạng:
     });
   }
   const bySbd = (x, y) => Number(normSbd(x.sbd) || Infinity) - Number(normSbd(y.sbd) || Infinity);
+  // ================= THỐNG KÊ CHO TỔ CHUYÊN MÔN (v87) =================
+  // Mỗi học sinh 1 bài (phiếu chính thức), chỉ bài đã chấm và có đáp án. Tỉ lệ đúng từng câu tính RIÊNG theo mã đề
+  // (đề đã trộn thì câu cùng vị trí ở hai mã đề không cùng nội dung). Câu bất thường chỉ là gợi ý để xem lại đề / đáp án.
+  function statData(b) {
+    const groups = paperGroups(b, RES.filter(isGraded)), papers = [];
+    groups.forEach(gr => { const r = gr.paper || gr.records[0]; if (r) { const g = grade(r, b); if (g.has) papers.push({ r, g }); } });
+    const tot = papers.map(x => x.g.total).sort((a, c) => a - c), n = tot.length;
+    const mean = n ? tot.reduce((a, c) => a + c, 0) / n : 0;
+    const med = n ? (n % 2 ? tot[(n - 1) / 2] : (tot[n / 2 - 1] + tot[n / 2]) / 2) : 0;
+    const sd = n > 1 ? Math.sqrt(tot.reduce((a, c) => a + (c - mean) ** 2, 0) / (n - 1)) : 0;
+    const max = papers.length ? Math.max(...papers.map(x => x.g.max)) : 10, k = max > 0 ? 10 / max : 1;
+    const bins = Array.from({ length: 10 }, () => 0);
+    tot.forEach(t => { bins[Math.min(9, Math.floor(t * k + 1e-9))]++; });
+    const byCode = new Map();
+    papers.forEach(p => { const c = p.g.code || p.r.made; if (!byCode.has(c)) byCode.set(c, []); byCode.get(c).push(p); });
+    const N = nums(b), codes = [...byCode.keys()].sort();
+    const one = (code, ps) => {
+      const m = ps.length, kOf = p => keyFor(b, p.r.made)?.k || { p1: [], p2: [], p3: [] };
+      const same = arr => arr.every(x => x === arr[0]) ? arr[0] : '';
+      const p1 = []; for (let q = 0; q < N.n1; q++) {
+        const ks = ps.map(p => kOf(p).p1[q] || ''); if (!ks.some(Boolean)) continue;
+        const cnt = { A: 0, B: 0, C: 0, D: 0, trong: 0, nhieu: 0 }; let ok = 0;
+        ps.forEach(({ r, g }) => { const a = r.p1[q] || ''; if (!a) cnt.trong++; else if (a.length > 1) cnt.nhieu++; else cnt[a]++; if (g.c1[q]) ok++; });
+        p1.push({ q, key: same(ks), ok, cnt, m });
+      }
+      const p2 = []; for (let q = 0; q < N.n2; q++) {
+        if (!ps.some(p => (kOf(p).p2[q] || []).some(Boolean))) continue;
+        const y = [0, 1, 2, 3].map(i => { const ks = ps.map(p => (kOf(p).p2[q] || [])[i] || ''); return ks.some(Boolean) ? { key: same(ks), ok: ps.filter(({ g }) => g.c2[q] && g.c2[q][i] === true).length, trong: ps.filter(({ r }) => !((r.p2[q] || [])[i])).length } : null; });
+        p2.push({ q, y, m });
+      }
+      const p3 = []; for (let q = 0; q < N.n3; q++) {
+        const ks = ps.map(p => String(kOf(p).p3[q] ?? '').trim()); if (!ks.some(Boolean)) continue;
+        const wrong = new Map(); let ok = 0, trong = 0;
+        ps.forEach(({ r, g }) => { const a = String(r.p3[q] ?? '').trim(); if (!a) trong++; if (g.c3[q]) ok++; else if (a) wrong.set(a, (wrong.get(a) || 0) + 1); });
+        const top = same(ks) ? [...wrong].sort((x, y2) => y2[1] - x[1])[0] : null;
+        p3.push({ q, key: same(ks), ok, trong, m, top });
+      }
+      return { code, m, mean: ps.reduce((t, p) => t + p.g.total, 0) / m, p1, p2, p3 };
+    };
+    const perCode = codes.map(code => one(code, byCode.get(code)));
+    // gộp mọi mã đề theo VỊ TRÍ câu: chỉ đúng khi các mã đề không trộn thứ tự câu
+    const all = codes.length > 1 ? Object.assign(one('Tất cả', papers), { all: true }) : null;
+    // câu bất thường: rất ít em đúng, hoặc một phương án sai được chọn nhiều hơn đáp án
+    const odd = [];
+    perCode.forEach(pc => {
+      if (pc.m < 5) return;
+      pc.p1.forEach(x => {
+        const r = x.ok / x.m, keyCnt = x.key.length === 1 ? x.cnt[x.key] : x.ok;
+        const lure = 'ABCD'.split('').filter(c => !x.key.includes(c)).sort((a, c) => x.cnt[c] - x.cnt[a])[0];
+        if (r < 0.2) odd.push(`Mã đề ${pc.code} · Phần I câu ${x.q + 1}: chỉ ${pct(r)} đúng`);
+        else if (lure && x.cnt[lure] > keyCnt) odd.push(`Mã đề ${pc.code} · Phần I câu ${x.q + 1}: phương án ${lure} (${x.cnt[lure]} em) được chọn nhiều hơn đáp án ${x.key} (${keyCnt} em)`);
+      });
+      pc.p3.forEach(x => { if (x.ok / x.m < 0.2) odd.push(`Mã đề ${pc.code} · Phần III câu ${x.q + 1}: chỉ ${pct(x.ok / x.m)} đúng` + (x.top && x.top[1] >= 3 ? ` (${x.top[1]} em cùng ghi ${x.top[0]})` : '')); });
+      pc.p2.forEach(x => x.y.forEach((y, i) => { if (y && y.ok / x.m < 0.2) odd.push(`Mã đề ${pc.code} · Phần II câu ${x.q + 1}${'abcd'[i]}: chỉ ${pct(y.ok / x.m)} đúng`); }));
+    });
+    const ge = t => papers.filter(p => p.g.total * k >= t - 1e-9).length;
+    return { b, papers, n, mean, med, sd, min: n ? tot[0] : 0, maxScore: n ? tot[n - 1] : 0, max, k, bins, perCode, all, odd, ge5: ge(5), ge8: ge(8), lt35: n - ge(3.5), notGraded: RES.filter(r => !isGraded(r)).length };
+  }
+  const pct = x => Math.round((x || 0) * 100) + '%';
+  const f1 = x => (Math.round(x * 100) / 100).toString().replace('.', ',');
+  function statsHTML(d, codeIdx) {
+    if (!d.n) return '<div class="card"><div class="mute">Chưa có bài nào đã chấm và có đáp án.</div></div>';
+    const tile = (l, v, s) => `<div style="flex:1 1 130px;background:#fff;border:1px solid var(--line);border-radius:12px;padding:10px 12px"><div class="mute">${l}</div><div style="font-size:calc(24px * var(--fz));font-weight:800">${v}</div>${s ? `<div class="mute">${s}</div>` : ''}</div>`;
+    const bmax = Math.max(1, ...d.bins);
+    let h = `<div class="card"><div style="display:flex;flex-wrap:wrap;gap:8px">
+      ${tile('Số bài', d.n, d.notGraded ? `còn ${d.notGraded} phiếu chưa chấm` : '')}${tile('Điểm trung bình', f1(d.mean), 'trên thang ' + fmt(d.max))}${tile('Trung vị', f1(d.med))}${tile('Độ lệch chuẩn', f1(d.sd))}
+      ${tile('Cao nhất / thấp nhất', fmt(d.maxScore) + ' / ' + fmt(d.min))}${tile('Từ 5 điểm trở lên', pct(d.ge5 / d.n), d.ge5 + ' bài')}${tile('Từ 8 điểm trở lên', pct(d.ge8 / d.n), d.ge8 + ' bài')}${tile('Dưới 3,5', pct(d.lt35 / d.n), d.lt35 + ' bài')}</div>
+      ${d.max !== 10 ? `<div class="mute" style="margin-top:6px">Thang điểm của đề là ${fmt(d.max)}: các ngưỡng 5 / 8 / 3,5 và phổ điểm đã quy về thang 10.</div>` : ''}</div>
+      <div class="card"><h2>Phổ điểm (quy về thang 10)</h2>
+      <div style="display:flex;align-items:flex-end;gap:6px;height:180px;padding-top:8px">${d.bins.map((v, i) => `<div style="flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%">
+        <b style="font-size:calc(13px * var(--fz))">${v || ''}</b><div style="width:100%;background:${i < 5 ? '#f59e0b' : '#2563eb'};border-radius:6px 6px 0 0;height:${Math.round(v / bmax * 140)}px"></div></div>`).join('')}</div>
+      <div style="display:flex;gap:6px;border-top:1px solid var(--line)">${d.bins.map((v, i) => `<div class="mute" style="flex:1;text-align:center">${i}–${i + 1}</div>`).join('')}</div>
+      <div class="mute" style="margin-top:4px">Mỗi cột là số bài trong khoảng điểm (khoảng 9–10 gồm cả 10). Cam: dưới 5 · Xanh: từ 5 trở lên.</div></div>`;
+    if (d.odd.length) h += `<div class="card"><h2>Câu nên xem lại (${d.odd.length})</h2><div class="mute">Gợi ý từ số liệu, không có nghĩa đáp án sai: thầy cô xem lại đề, đáp án đã nhập hoặc nội dung học sinh chưa nắm.</div>
+      ${d.odd.slice(0, 40).map(t => `<div class="warnl" style="margin-top:4px">⚠ ${esc(t)}</div>`).join('')}</div>`;
+    const pc = codeIdx < 0 && d.all ? d.all : d.perCode[Math.min(Math.max(0, codeIdx), d.perCode.length - 1)];
+    const bar = (r, col) => `<div style="display:flex;align-items:center;gap:6px"><div style="flex:1;min-width:60px;height:12px;background:#eef2f7;border-radius:6px;overflow:hidden"><div style="width:${Math.round(r * 100)}%;height:100%;background:${col}"></div></div><b style="min-width:40px;text-align:right">${pct(r)}</b></div>`;
+    const colOf = r => r < 0.3 ? '#dc2626' : r < 0.6 ? '#f59e0b' : '#16a34a';
+    h += `<div class="card"><h2>Tỉ lệ đúng từng câu theo mã đề</h2>
+      <div class="row" style="flex-wrap:wrap">${d.all ? `<button class="btn sm ${pc === d.all ? 'pri' : ''}" data-stcode="-1">Gộp tất cả ${d.perCode.length} mã đề · ${d.n} bài</button>` : ''}${d.perCode.map((x, i) => `<button class="btn sm ${x === pc ? 'pri' : ''}" data-stcode="${i}">Mã ${esc(x.code)} · ${x.m} bài · TB ${f1(x.mean)}</button>`).join('')}</div>
+      ${pc === d.all ? '<div class="warnbox" style="margin-top:8px"><b>Gộp theo vị trí câu:</b> câu 1 của mọi mã đề tính chung. Chỉ dùng khi các mã đề <b>giữ nguyên thứ tự câu</b> (chỉ đảo phương án hoặc đổi số). Đề đã trộn thứ tự câu thì xem từng mã đề. Cột A–D là số em chọn từng chữ cái, không phải cùng một phương án.</div>' : d.perCode.length > 1 && pc.m < 5 ? '<div class="mute" style="margin-top:6px">Mã đề này ít bài nên tỉ lệ chưa có ý nghĩa thống kê.</div>' : ''}`;
+    const th = 'style="text-align:left;padding:6px;border-bottom:1px solid var(--line);white-space:nowrap"', td = 'style="padding:6px;border-bottom:1px solid var(--line);white-space:nowrap"';
+    if (pc.p1.length) h += `<h3>Phần I</h3><div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:calc(14px * var(--fz))">
+      <tr><th ${th}>Câu</th><th ${th}>Đáp án</th><th style="text-align:left;padding:6px;border-bottom:1px solid var(--line);min-width:160px">Tỉ lệ đúng</th><th ${th}>A</th><th ${th}>B</th><th ${th}>C</th><th ${th}>D</th><th ${th}>Bỏ trống</th><th ${th}>Tô nhiều</th></tr>
+      ${pc.p1.map(x => `<tr><td ${td}><b>${x.q + 1}</b></td><td ${td}><b>${esc(x.key || '—')}</b></td><td ${td}>${bar(x.ok / x.m, colOf(x.ok / x.m))}</td>
+        ${'ABCD'.split('').map(c => `<td style="padding:6px;border-bottom:1px solid var(--line)${x.key.includes(c) ? ';font-weight:800;color:#15803d' : ''}">${x.cnt[c]}</td>`).join('')}<td ${td}>${x.cnt.trong}</td><td ${td}>${x.cnt.nhieu}</td></tr>`).join('')}</table></div>`;
+    if (pc.p2.length) h += `<h3>Phần II (tỉ lệ đúng từng ý)</h3><div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:calc(14px * var(--fz))">
+      <tr><th ${th}>Câu</th>${'abcd'.split('').map(c => `<th style="text-align:left;padding:6px;border-bottom:1px solid var(--line);min-width:120px">Ý ${c}</th>`).join('')}</tr>
+      ${pc.p2.map(x => `<tr><td ${td}><b>${x.q + 1}</b></td>${x.y.map(y => `<td ${td}>${y ? `<span class="mute">${esc(y.key || '')}</span> ${bar(y.ok / x.m, colOf(y.ok / x.m))}` : '—'}</td>`).join('')}</tr>`).join('')}</table></div>`;
+    if (pc.p3.length) h += `<h3>Phần III</h3><div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:calc(14px * var(--fz))">
+      <tr><th ${th}>Câu</th><th ${th}>Đáp án</th><th style="text-align:left;padding:6px;border-bottom:1px solid var(--line);min-width:160px">Tỉ lệ đúng</th><th ${th}>Bỏ trống</th><th ${th}>Đáp số sai hay gặp</th></tr>
+      ${pc.p3.map(x => `<tr><td ${td}><b>${x.q + 1}</b></td><td ${td}><b>${esc(x.key || '—')}</b></td><td ${td}>${bar(x.ok / x.m, colOf(x.ok / x.m))}</td><td ${td}>${x.trong}</td><td ${td}>${x.top ? esc(x.top[0]) + ` (${x.top[1]} em)` : '—'}</td></tr>`).join('')}</table></div>`;
+    return h + '</div>';
+  }
+  function statsXlsx(d) {
+    if (!window.XLSX) return toast('Chưa tải được thư viện Excel');
+    const wb = XLSX.utils.book_new(), b = d.b;
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([
+      ['THỐNG KÊ KẾT QUẢ – ' + b.name], [], ['Số bài', d.n], ['Điểm trung bình', round2(d.mean)], ['Trung vị', round2(d.med)], ['Độ lệch chuẩn', round2(d.sd)],
+      ['Cao nhất', d.maxScore], ['Thấp nhất', d.min], ['Thang điểm', d.max], ['Từ 5 điểm trở lên', d.ge5, pct(d.ge5 / d.n)], ['Từ 8 điểm trở lên', d.ge8, pct(d.ge8 / d.n)], ['Dưới 3,5', d.lt35, pct(d.lt35 / d.n)],
+      [], ['Phổ điểm (thang 10)', 'Số bài', 'Tỉ lệ'], ...d.bins.map((v, i) => [`${i}–${i + 1}`, v, pct(v / d.n)]),
+      [], ['Mã đề', 'Số bài', 'Điểm TB'], ...d.perCode.map(x => [x.code, x.m, round2(x.mean)]),
+      [], ['Câu nên xem lại'], ...d.odd.map(t => [t])]), 'Tong quan');
+    const rows = [['Mã đề', 'Phần', 'Câu', 'Ý', 'Đáp án', 'Số bài', 'Số đúng', 'Tỉ lệ đúng', 'A', 'B', 'C', 'D', 'Bỏ trống', 'Tô nhiều', 'Đáp số sai hay gặp']];
+    (d.all ? [d.all, ...d.perCode] : d.perCode).forEach(pc => {
+      pc.p1.forEach(x => rows.push([pc.code, 'I', x.q + 1, '', x.key, x.m, x.ok, pct(x.ok / x.m), x.cnt.A, x.cnt.B, x.cnt.C, x.cnt.D, x.cnt.trong, x.cnt.nhieu, '']));
+      pc.p2.forEach(x => x.y.forEach((y, i) => { if (y) rows.push([pc.code, 'II', x.q + 1, 'abcd'[i], y.key, x.m, y.ok, pct(y.ok / x.m), '', '', '', '', y.trong, '', '']); }));
+      pc.p3.forEach(x => rows.push([pc.code, 'III', x.q + 1, '', x.key, x.m, x.ok, pct(x.ok / x.m), '', '', '', '', x.trong, '', x.top ? `${x.top[0]} (${x.top[1]} em)` : '']));
+    });
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(rows), 'Tung cau');
+    download(wb, `thong_ke_${b.name.replace(/[^\p{L}\p{N}]+/gu, '_')}.xlsx`);
+  }
+  function openStats() {
+    const d = statData(B());
+    let idx = d.all ? -1 : 0;
+    modal('📈 Thống kê – ' + B().name, `<div id="stBody"></div>${d.n ? '<div class="row" style="margin-top:10px"><button class="btn pri" id="stX">⬇ Tải Excel thống kê (mang đi sinh hoạt tổ)</button></div>' : ''}`, (mb) => {
+      const paint = () => { mb.querySelector('#stBody').innerHTML = statsHTML(d, idx); };
+      paint();
+      mb.addEventListener('click', e => { const t = e.target.closest('[data-stcode]'); if (t) { idx = +t.dataset.stcode; paint(); } });
+      mb.querySelector('#stX')?.addEventListener('click', () => statsXlsx(d));
+    });
+  }
+
   function exportRes() {
     if (!window.XLSX) return toast('Chưa tải được thư viện Excel');
     const b = B();
@@ -5225,6 +5348,7 @@ Trả về DUY NHẤT một đối tượng JSON (không giải thích) dạng:
       }
     }
     else if (act === 'exportres') exportRes();
+    else if (act === 'stats') openStats();
     else if (act === 'zipimg') zipImages();
     else if (act === 'xferout') openTransferOut(id);
     else if (act === 'zipmarked') zipMarked();
