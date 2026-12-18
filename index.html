@@ -1832,7 +1832,7 @@ nav.tabs .nbadge{position:absolute;top:3px;left:calc(50% + 8px);min-width:18px;h
     schedulePush();
     return saved;
   };
-  const APP_BUILD = 'v87';
+  const APP_BUILD = 'v88';
   const B = () => S.batches.find(b => b.id === S.cur);
   // ---- nhắc tải bảng điểm / ảnh phiếu sau mỗi phòng thi (ghi nhận trên từng thiết bị) ----
   const expKey = id => 'tn_exp_' + id, lastKey = id => 'tn_last_' + id;
@@ -4211,7 +4211,16 @@ Chữ nào không đọc được thì để chuỗi rỗng, không đoán.`;
       return `${rec.ai?.d?.length ? `<div class="card" style="border-color:#c4b5fd;background:#f5f3ff"><b>🤖 AI đọc lại ảnh và thấy khác app ở ${rec.ai.d.length} chỗ</b> – nhìn ảnh bên dưới, nếu app đọc sai thì chạm ô để sửa:<ul style="margin:6px 0 0 18px;padding:0">${rec.ai.d.map(t => `<li>${esc(t)}</li>`).join('')}</ul>${rec.ai.note ? `<div class="mute">AI ghi chú: ${esc(rec.ai.note)}</div>` : ''}<button class="btn sm" data-act="ai-ok" style="margin-top:6px">App đọc đúng, bỏ cảnh báo AI</button></div>` : ''}<div class="card">${resultCardHTML(rec)}
         ${pendingReading(rec, issues) ? '<button type="button" class="btn sm" data-act="confirm-reading">Đã đối chiếu, giữ kết quả đọc</button>' : ''}
         ${group && (group.records.length > 1 || group.needsChoice) ?
-          `${new Set(group.records.map(r => resSig(r) || r.id)).size > 1 ? `<div class="warnbox" style="margin:6px 0">Có <b>${group.records.length} phiếu</b> cùng ${esc(idName(b).toLowerCase())} này nhưng bài làm khác nhau. <b>Nếu là 2 học sinh khác nhau</b> (xem họ tên viết tay trên ảnh): sửa ô ${esc(idName(b))} ở trên cho đúng em tô nhầm – mỗi em sẽ có điểm riêng. Chỉ bấm “Chọn làm phiếu chính thức” khi cùng một em bị chụp/chấm 2 lần.</div>` : ''}
+          `${new Set(group.records.map(r => resSig(r) || r.id)).size > 1 ? `<div class="warnbox" style="margin:6px 0">Có <b>${group.records.length} phiếu</b> cùng ${esc(idName(b).toLowerCase())} này nhưng bài làm khác nhau. <b>Nếu là 2 học sinh khác nhau</b> (xem họ tên viết tay trên ảnh): sửa ô ${esc(idName(b))} ở trên cho đúng em tô nhầm – mỗi em sẽ có điểm riêng. Chỉ bấm “Chọn làm phiếu chính thức” khi cùng một em bị chụp/chấm 2 lần.</div>
+          <div style="display:flex;flex-wrap:wrap;gap:10px;margin:8px 0">${group.records.slice().sort((x, y) => x.time - y.time).map((r2, i) => {
+            const g2 = grade(r2, b), me = r2.id === rec.id;
+            return `<div style="flex:1 1 300px;min-width:0;border:2px solid ${me ? '#2563eb' : 'var(--line)'};border-radius:12px;overflow:hidden;background:#fff">
+              <div style="padding:8px 10px;background:${me ? '#eff6ff' : '#f8fafc'};display:flex;justify-content:space-between;gap:6px;flex-wrap:wrap"><b>Phiếu ${i + 1}${me ? ' · đang mở' : ''}</b><span>Mã đề <b>${esc(r2.made || '—')}</b> · ${g2.has ? '<b>' + fmt(g2.total) + '</b> điểm' : 'chưa có điểm'}</span></div>
+              <div style="aspect-ratio:16/9;overflow:hidden;border-bottom:1px solid var(--line)"><canvas data-dupth="${esc(r2.id)}" style="width:100%;display:block"></canvas></div>
+              <div style="padding:8px 10px" class="mute">Chấm lúc ${esc(new Date(r2.time).toLocaleString('vi-VN'))}${r2.aiId && r2.aiId.ten ? ` · AI đọc tên: <b style="color:var(--ink)">${esc(r2.aiId.ten)}</b>` : ''}${r2.idFix ? ' · đã sửa SBD' : ''}</div>
+              ${me ? '' : `<div style="padding:0 10px 10px"><button type="button" class="btn sm" data-act="open-other" data-id="${esc(r2.id)}">Mở phiếu ${i + 1} để xem / sửa SBD</button></div>`}</div>`;
+          }).join('')}</div>
+          <div class="mute">Ảnh trên là phần đầu mỗi phiếu (họ tên, số báo danh viết tay). Phiếu nào không phải của em ${esc(studentOf(b, rec.sbd)?.name || 'có SBD này')} thì mở phiếu đó, chọn đúng học sinh ở ô “Họ tên viết trên phiếu không khớp?”.</div>` : ''}
           <button type="button" class="btn pri sm" data-act="official-paper" ${selected || !resSig(rec) ? 'disabled' : ''}>
             ${selected ? 'Đã chọn làm phiếu chính thức' : 'Chọn làm phiếu chính thức'}</button>
            ${!resSig(rec) ? '<div class="mute">Kiểm tra và sửa mã đề trước khi chọn.</div>' : ''}` : ''}
@@ -4226,7 +4235,8 @@ Chữ nào không đọc được thì để chuỗi rỗng, không đoán.`;
         <div class="card"><h3 style="margin-top:0">Ảnh phiếu</h3>${!rec.img && !rec.imgUrl ? '<div class="mute">Ảnh phiếu chỉ lưu trên máy đã chấm bài này (đang bật “Chỉ đồng bộ điểm”). Mở trên máy đó để xem ảnh.</div>' : ''}<canvas class="sheet" id="detCanvas"></canvas></div>`;
     };
     modal('Xem và sửa bài', `<div id="detBody" data-rec="${rec.id}"></div>${!isGraded(rec) ? `<div class="row" style="margin-top:12px"><button class="btn pri full" data-act="nextreview">Phiếu cần rà soát tiếp theo ›</button></div>` : ''}`, (mb, close) => {
-      const paint = () => { mb.querySelector('#detBody').innerHTML = body(); drawSheet(mb.querySelector('#detCanvas'), rec).catch(() => toast('Chưa tải được ảnh phiếu')); drawIdCrop(mb.querySelector('[data-idcrop]'), rec).catch(() => { }); };
+      const paint = () => { mb.querySelector('#detBody').innerHTML = body(); drawSheet(mb.querySelector('#detCanvas'), rec).catch(() => toast('Chưa tải được ảnh phiếu')); drawIdCrop(mb.querySelector('[data-idcrop]'), rec).catch(() => { });
+        mb.querySelectorAll('canvas[data-dupth]').forEach(cv => { const r2 = RES.find(x => x.id === cv.dataset.dupth); if (r2) drawSheet(cv, r2).catch(() => { cv.replaceWith(Object.assign(document.createElement('div'), { className: 'mute', textContent: 'Chưa tải được ảnh', style: 'padding:10px' })); }); }); };
       const commit = () => commitResult(rec);
       paint();
       mb.addEventListener('click', async e => {
@@ -4237,6 +4247,7 @@ Chữ nào không đọc được thì để chuỗi rỗng, không đoán.`;
           if (nx) setTimeout(() => openResult(nx.id), 50); else toast('Đã rà soát xong – sang bước 3: Chấm bài', 3500);
           return;
         }
+        if (t.dataset.act === 'open-other') { const oid = t.dataset.id; close(); setTimeout(() => openResult(oid, returnToSbd), 50); return; }
         if (t.dataset.act === 'ai-ok') { if (rec.ai) rec.ai.d = []; resPut(rec).catch(() => { }); paint(); render(); return; }
         if (t.dataset.act === 'idok') { delete rec.idCheck; commit(); paint(); return; }
         if (t.dataset.act === 'idphach') { rec.phach = t.dataset.v; delete rec.idCheck; commit(); paint(); return; }
