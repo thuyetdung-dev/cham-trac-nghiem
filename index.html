@@ -1832,7 +1832,7 @@ nav.tabs .nbadge{position:absolute;top:3px;left:calc(50% + 8px);min-width:18px;h
     schedulePush();
     return saved;
   };
-  const APP_BUILD = 'v89';
+  const APP_BUILD = 'v90';
   const B = () => S.batches.find(b => b.id === S.cur);
   // ---- nhắc tải bảng điểm / ảnh phiếu sau mỗi phòng thi (ghi nhận trên từng thiết bị) ----
   const expKey = id => 'tn_exp_' + id, lastKey = id => 'tn_last_' + id;
@@ -1847,7 +1847,7 @@ nav.tabs .nbadge{position:absolute;top:3px;left:calc(50% + 8px);min-width:18px;h
     if (!n) return '';
     return `<div class="warnbox remind"><b>📥 Có ${n} bài chấm chưa tải về máy.</b><br>
       Chấm xong mỗi phòng thi (mỗi lớp), thầy cô nhớ <b>tải bảng điểm và ảnh phiếu</b> để lưu hồ sơ${cloudOn() ? '' : ' – <b>đang dùng không đăng nhập nên dữ liệu chỉ nằm trên máy này</b>, xoá dữ liệu trình duyệt là mất'}.
-      <div class="row" style="margin-top:8px"><button class="btn sm pri" data-act="exportres">⬇ Bảng điểm Excel</button><button class="btn sm pri" data-act="printscores">👁 Xem · In bảng điểm PDF</button><button class="btn sm" data-act="zipmarked">🗂 Ảnh đã chấm</button></div></div>`;
+      <div class="row" style="margin-top:8px"><button class="btn sm pri" data-act="exportres">⬇ Bảng điểm Excel</button><button class="btn sm pri" data-act="printscores">👁 Xem · In bảng điểm PDF</button><button class="btn sm" data-act="zipmarked">🖍 Ảnh đã chấm (đúng/sai)</button></div></div>`;
   }
 
   const emptyKey = (b = B()) => { const M = nmaxOf(b); return { p1: Array(M.n1).fill(''), p2: [...Array(M.n2)].map(() => ['', '', '', '']), p3: Array(M.n3).fill('') }; };
@@ -4213,7 +4213,7 @@ Chữ nào không đọc được thì để chuỗi rỗng, không đoán.`;
       ${nDup ? `<div class="warnbox" style="margin-top:8px">Có <b>${nDup}</b> bài bị chấm trùng (cùng một phiếu / cùng một ảnh quét nhiều lần). <button class="btn sm" data-act="dedupres" style="margin-left:6px">Xoá bài trùng</button></div>` : ''}
       <div class="row" style="margin-top:10px;align-items:center;${isPhach(b) ? 'display:none' : ''}"><span class="mute">Bảng điểm ghi theo:</span><select data-idcols style="width:auto">${Object.entries(ID_MODES).map(([k, t]) => `<option value="${k}" ${idMode(b) === k ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
       <div class="mute" style="margin-top:4px">Họ tên, lớp lấy theo số báo danh trong danh sách học sinh (tab Thí sinh) nếu đã nhập.${isStt(b) ? ' Đợt đánh STT: app vẫn đọc số báo danh học sinh tô trên phiếu (nếu phiếu có ô SBD).' : ''}</div>
-      <div class="row" style="margin-top:10px"><button class="btn sm pri" data-act="stats" style="background:#7c3aed;border-color:#7c3aed">📈 Thống kê đề (phổ điểm, tỉ lệ đúng từng câu)</button><button class="btn sm pri" data-act="exportres">⬇ Tải bảng điểm Excel</button><button class="btn sm pri" data-act="printscores">👁 Xem · 🖨 In · ⬇ Tải bảng điểm PDF</button><button class="btn sm" data-act="zipimg">🗂 Tải tất cả ảnh phiếu (ZIP)</button><button class="btn sm" data-act="regrade" title="Đọc lại tất cả ảnh đã lưu bằng bộ đọc mới nhất">🔄 Chấm lại từ ảnh đã lưu</button><button class="btn sm" data-act="aireview" style="border-color:#7c3aed;color:#6d28d9">🤖 Rà soát lại bằng AI</button><button class="btn sm" data-act="xferout" data-id="${b.id}">📤 Chuyển sang máy khác</button><button class="btn sm danger" data-act="clearres">Xoá tất cả</button></div></div>
+      <div class="row" style="margin-top:10px"><button class="btn sm pri" data-act="stats" style="background:#7c3aed;border-color:#7c3aed">📈 Thống kê đề (phổ điểm, tỉ lệ đúng từng câu)</button><button class="btn sm pri" data-act="exportres">⬇ Tải bảng điểm Excel</button><button class="btn sm pri" data-act="printscores">👁 Xem · 🖨 In · ⬇ Tải bảng điểm PDF</button><button class="btn sm pri" data-act="zipmarked" title="Ảnh có đánh dấu đúng/sai, họ tên, điểm – gửi cho học sinh xem">🖍 Tải ảnh ĐÃ CHẤM (đánh dấu đúng/sai)</button><button class="btn sm" data-act="zipimg" title="Ảnh chụp gốc, không có đánh dấu">🗂 Tải ảnh gốc (ZIP)</button><button class="btn sm" data-act="regrade" title="Đọc lại tất cả ảnh đã lưu bằng bộ đọc mới nhất">🔄 Chấm lại từ ảnh đã lưu</button><button class="btn sm" data-act="aireview" style="border-color:#7c3aed;color:#6d28d9">🤖 Rà soát lại bằng AI</button><button class="btn sm" data-act="xferout" data-id="${b.id}">📤 Chuyển sang máy khác</button><button class="btn sm danger" data-act="clearres">Xoá tất cả</button></div></div>
       <div class="card"><div class="row"><span class="mute">Sắp xếp:</span><select data-sort style="width:auto"><option value="new" ${resSort === 'new' ? 'selected' : ''}>Mới chấm trước</option><option value="sbd" ${resSort === 'sbd' ? 'selected' : ''}>Theo số báo danh</option><option value="score" ${resSort === 'score' ? 'selected' : ''}>Điểm cao trước</option></select>
       <label class="toggle"><input type="checkbox" data-review-only ${reviewOnly ? 'checked' : ''}> Cần xử lý (${pending})</label></div>
       <div style="margin-top:6px">${reviewOnly && !pending ? '<div class="mute">Không có phiếu cần xử lý.</div>' : ''}${sortedRes().filter(r => isGraded(r) && (!reviewOnly || needsReview(statuses.get(r.id)))).map(r => {
@@ -4271,7 +4271,7 @@ Chữ nào không đọc được thì để chuỗi rỗng, không đoán.`;
         ${N.n3 ? `<h3>Phần III</h3><div class="p3grid">${rec.p3.slice(0, N.n3).map((v, q) => `<div><label class="f">Câu ${q + 1} ${g.c3[q] === true ? '✅' : g.c3[q] === false ? '❌ <span class="mute">(đáp án ' + esc(k.p3[q]) + ')</span>' : ''}</label><input type="text" data-r3="${q}" value="${esc(v)}"></div>`).join('')}</div>` : ''}
         <div class="mute" style="margin-top:8px">Màu: xanh = đúng, đỏ = sai, viền nét đứt = đáp án đúng. ${new Date(rec.time).toLocaleString('vi-VN')}</div>
         <button class="btn danger sm" data-act="delres" data-id="${rec.id}" style="margin-top:10px">Xoá bài này</button></div>
-        <div class="card"><h3 style="margin-top:0">Ảnh phiếu</h3>${!rec.img && !rec.imgUrl ? '<div class="mute">Ảnh phiếu chỉ lưu trên máy đã chấm bài này (đang bật “Chỉ đồng bộ điểm”). Mở trên máy đó để xem ảnh.</div>' : ''}<canvas class="sheet" id="detCanvas"></canvas></div>`;
+        <div class="card"><h3 style="margin-top:0">Ảnh phiếu</h3>${!rec.img && !rec.imgUrl ? '<div class="mute">Ảnh phiếu chỉ lưu trên máy đã chấm bài này (đang bật “Chỉ đồng bộ điểm”). Mở trên máy đó để xem ảnh.</div>' : ''}<canvas class="sheet" id="detCanvas"></canvas>${rec.img || rec.imgUrl ? '<button type="button" class="btn sm pri" data-act="dl-marked" style="margin-top:8px">⬇ Tải ảnh đã chấm của bài này (gửi học sinh)</button>' : ''}</div>`;
     };
     modal('Xem và sửa bài', `<div id="detBody" data-rec="${rec.id}"></div>${!isGraded(rec) ? `<div class="row" style="margin-top:12px"><button class="btn pri full" data-act="nextreview">Phiếu cần rà soát tiếp theo ›</button></div>` : ''}`, (mb, close) => {
       const paint = () => { mb.querySelector('#detBody').innerHTML = body(); drawSheet(mb.querySelector('#detCanvas'), rec).catch(() => toast('Chưa tải được ảnh phiếu')); drawIdCrop(mb.querySelector('[data-idcrop]'), rec).catch(() => { });
@@ -4284,6 +4284,15 @@ Chữ nào không đọc được thì để chuỗi rỗng, không đoán.`;
           const nx = reviewList(b).map(x => x.r).filter(x => x.id !== rec.id).sort((x, y) => (+normSbd(x.sbd) || 1e12) - (+normSbd(y.sbd) || 1e12))[0];
           close();
           if (nx) setTimeout(() => openResult(nx.id), 50); else toast('Đã rà soát xong – sang bước 3: Chấm bài', 3500);
+          return;
+        }
+        if (t.dataset.act === 'dl-marked') {
+          try {
+            const bl = await markedBlob(rec, b); if (!bl) throw new Error('chưa có ảnh');
+            const st = studentOf(b, realSbd(b, rec)), a = document.createElement('a'), u = URL.createObjectURL(bl);
+            a.href = u; a.download = [idText(b, rec), st?.name, 'Đề ' + (rec.made || '_')].filter(Boolean).map(filePart).join(' - ') + '.jpg';
+            document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 30000);
+          } catch (e) { toast('Không tạo được ảnh: ' + e.message); }
           return;
         }
         if (t.dataset.act === 'del-twin') {
@@ -4994,6 +5003,30 @@ Trả về DUY NHẤT một đối tượng JSON (không giải thích) dạng:
 
   // ---- Tải tất cả ảnh đã chấm (có vòng đánh dấu đúng/sai) ----
   let zippingMarked = false;
+  // ảnh đã chấm để gửi học sinh: dải đầu ghi họ tên, SBD, mã đề, điểm và chú thích màu, bên dưới là phiếu có đánh dấu
+  async function markedBlob(r, b, groups) {
+    const cv = document.createElement('canvas');
+    await drawSheet(cv, r, b);
+    if (!cv.width) return null;
+    const st = studentOf(b, realSbd(b, r)), g = grade(r, b), ok = isGraded(r) && g.has && !scoreStatus(b, r, (groups || paperGroups(b, RES)).get(gkey(r)));
+    const W = cv.width, u = W / 800, band = Math.round(118 * u);
+    const out = document.createElement('canvas'); out.width = W; out.height = cv.height + band;
+    const x = out.getContext('2d');
+    x.fillStyle = '#fff'; x.fillRect(0, 0, W, band); x.drawImage(cv, 0, band);
+    x.fillStyle = '#111827'; x.font = `bold ${Math.round(24 * u)}px system-ui, Arial`;
+    x.fillText([st ? st.name : '', idText(b, r), 'Mã đề ' + (r.made || '_')].filter(Boolean).join('  ·  '), 12 * u, 30 * u);
+    const sc = ok ? `Điểm: ${fmt(g.total)} / ${fmt(g.max)}` : isGraded(r) ? 'Điểm tạm tính' : 'Chưa chấm';
+    x.font = `bold ${Math.round(28 * u)}px system-ui, Arial`; x.fillStyle = ok ? '#1d4ed8' : '#b45309'; x.fillText(sc, 12 * u, 66 * u);
+    x.font = `${Math.round(17 * u)}px system-ui, Arial`; x.fillStyle = '#6b7280'; x.textAlign = 'right'; x.fillText(b.name, W - 12 * u, 66 * u); x.textAlign = 'left';
+    const leg = [['#16a34a', 'tô đúng'], ['#dc2626', 'tô sai'], ['#16a34a', 'đáp án đúng (vòng nét đứt)']];
+    let lx = 12 * u; const ly = 102 * u;
+    leg.forEach(([c, t], i) => {
+      x.strokeStyle = c; x.lineWidth = 3 * u; if (i === 2) x.setLineDash([5 * u, 4 * u]);
+      x.beginPath(); x.arc(lx + 9 * u, ly - 6 * u, 8 * u, 0, Math.PI * 2); x.stroke(); x.setLineDash([]);
+      x.fillStyle = '#374151'; x.fillText(t, lx + 24 * u, ly); lx += x.measureText(t).width + 50 * u;
+    });
+    return await new Promise(res => out.toBlob(res, 'image/jpeg', 0.88));
+  }
   async function zipMarked() {
     if (zippingMarked) return;
     if (!window.JSZip) return toast('Chưa tải được thư viện ZIP – kiểm tra mạng');
@@ -5005,10 +5038,9 @@ Trả về DUY NHẤT một đối tượng JSON (không giải thích) dạng:
       const zip = new JSZip();
       for (const [i, r] of a.entries()) {
         if (i % 5 === 0) toast(`Đang tạo ảnh đã chấm ${i + 1}/${a.length}…`, 1500);
-        const cv = document.createElement('canvas');
-        try { await drawSheet(cv, r, b); } catch (e) { miss++; continue; }
-        if (!cv.width) { miss++; continue; }
-        const blob = await new Promise(ok => cv.toBlob(ok, 'image/jpeg', 0.88));
+        let blob = null;
+        try { blob = await markedBlob(r, b, groups); } catch (e) { blob = null; }
+        if (!blob) { miss++; continue; }
         const student = studentOf(b, realSbd(b, r)), g = grade(r, b);
         const name = [String(i + 1).padStart(3, '0'), idText(b, r), student?.name, student?.cls,
           'Đề ' + (r.made || '_'), !scoreStatus(b, r, groups.get(gkey(r))) ? fmt(g.total) + 'đ' : ''].filter(Boolean).map(filePart).join(' - ');
