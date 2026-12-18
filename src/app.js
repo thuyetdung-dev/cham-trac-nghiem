@@ -145,7 +145,7 @@
     schedulePush();
     return saved;
   };
-  const APP_BUILD = 'v93';
+  const APP_BUILD = 'v94';
   const B = () => S.batches.find(b => b.id === S.cur);
   // ---- nhắc tải bảng điểm / ảnh phiếu sau mỗi phòng thi (ghi nhận trên từng thiết bị) ----
   const expKey = id => 'tn_exp_' + id, lastKey = id => 'tn_last_' + id;
@@ -2352,12 +2352,12 @@ Chữ nào không đọc được thì để chuỗi rỗng, không đoán.`;
           if (!cs.length) return '';
           const badC = cs.filter(c => !isClassName(c)), nBad = b.students.filter(s2 => badC.includes(String(s2.cls || '').trim())).length;
           return `${badC.length ? `<div class="errbox" style="margin-top:10px"><b>Cột Lớp bị nhầm:</b> ${nBad} học sinh có “lớp” là họ tên (ví dụ “${esc(badC[0])}”) – có thể file danh sách để nhầm cột Họ tên vào cột Lớp.
-            <div class="row" style="margin-top:6px"><button class="btn sm pri" data-act="cls-fixbad">✏ Gộp ${nBad} em này vào đúng một lớp…</button><button class="btn sm danger" data-act="cls-delbad">🗑 Xoá ${nBad} em này khỏi danh sách đợt</button></div></div>` : ''}
+            <div class="row" style="margin-top:6px"><button class="btn sm pri" data-act="cls-fixbad">✏️ Gộp ${nBad} em này vào đúng một lớp…</button><button class="btn sm danger" data-act="cls-delbad">🗑 Xoá ${nBad} em này khỏi danh sách đợt</button></div></div>` : ''}
           <div style="margin-top:10px;padding:10px;border:1px solid var(--line);border-radius:12px;background:#f8fafc"><b>Bảng điểm theo lớp</b>
             ${cs.map(c => { const ss = b.students.filter(s2 => String(s2.cls || '').trim() === c), nd = ss.filter(s2 => map.has(normSbd(s2.sbd))).length;
               return `<div class="row" style="align-items:center;padding:6px 0;border-top:1px solid var(--line)"><b style="min-width:80px;font-size:calc(16px * var(--fz))">${esc(c)}</b><span class="mute" style="flex:1">${nd}/${ss.length} em có bài</span>
-                <button class="btn sm pri" data-act="printlist" data-cls="${esc(c)}" ${nd ? '' : 'disabled'}>🖨 Xem · In · PDF</button><button class="btn sm" data-act="exportlist" data-cls="${esc(c)}" ${nd ? '' : 'disabled'}>⬇ Excel</button>
-                <button class="btn sm" data-act="cls-ren" data-cls="${esc(c)}" title="Đổi tên lớp">✏</button><button class="btn sm danger" data-act="cls-del" data-cls="${esc(c)}" title="Xoá các học sinh lớp này khỏi danh sách đợt">🗑</button></div>`; }).join('')}</div>`;
+                <button class="btn sm pri" data-act="printlist" data-cls="${esc(c)}">🖨 Xem · In · PDF</button><button class="btn sm" data-act="exportlist" data-cls="${esc(c)}">⬇ Excel</button>
+                <button class="btn sm" data-act="cls-ren" data-cls="${esc(c)}" title="Đổi tên lớp">✏️ Đổi tên</button><button class="btn sm danger" data-act="cls-del" data-cls="${esc(c)}" title="Xoá các học sinh lớp này khỏi danh sách đợt">🗑 Xoá</button></div>`; }).join('')}</div>`;
         })()}
         <input type="search" placeholder="Tìm theo tên, lớp, số báo danh" data-filter value="${esc(stuFilter)}" style="margin:10px 0">
         ${tlOn(b) ? `<div class="mute" style="font-size:calc(12.5px * var(--fz));margin-bottom:6px">Ô <b>TL</b>: gõ điểm tự luận (tối đa ${fmt(tlMax(b))}), bấm <b>Enter</b> để sang em tiếp theo. Cột điểm bên phải là điểm cả bài.</div>` : ''}
