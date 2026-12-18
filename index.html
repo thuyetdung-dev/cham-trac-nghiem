@@ -1832,7 +1832,7 @@ nav.tabs .nbadge{position:absolute;top:3px;left:calc(50% + 8px);min-width:18px;h
     schedulePush();
     return saved;
   };
-  const APP_BUILD = 'v84';
+  const APP_BUILD = 'v85';
   const B = () => S.batches.find(b => b.id === S.cur);
   // ---- nhắc tải bảng điểm / ảnh phiếu sau mỗi phòng thi (ghi nhận trên từng thiết bị) ----
   const expKey = id => 'tn_exp_' + id, lastKey = id => 'tn_last_' + id;
@@ -3140,25 +3140,36 @@ Chữ nào không đọc được thì để chuỗi rỗng, không đoán.`;
     const list = rsRows(b).rows.filter(x => (x.sg.sbd || x.sg.made) && !x.r.aiId).map(x => x.r);
     if (!list.length) return toast('Các phiếu lỗi đã được AI đọc rồi');
     rsAiBusy = true;
-    let stop = false, done = 0, fail = 0, fatal = '';
+    let stop = false, done = 0, fail = 0, fatal = '', next = 0;
     progBox('🤖 AI đang đọc họ tên, số viết tay…', 0, list.length, () => { stop = true; });
-    try {
-      for (const rec of list) {
-        if (stop || S.cur !== bid) break;
+    // ảnh nhỏ lại (cạnh dài 1200px) là đủ đọc tên và chữ số – gửi nhanh hơn nhiều so với ảnh gốc
+    const small = async blob => {
+      try {
+        const bm = await createImageBitmap(blob), k = Math.min(1, 1200 / Math.max(bm.width, bm.height));
+        const c = document.createElement('canvas'); c.width = Math.round(bm.width * k); c.height = Math.round(bm.height * k);
+        c.getContext('2d').drawImage(bm, 0, 0, c.width, c.height); bm.close && bm.close();
+        return await new Promise(ok => c.toBlob(x => ok(x || blob), 'image/jpeg', 0.82));
+      } catch (e) { return blob; }
+    };
+    const worker = async () => {
+      while (!stop && !fatal && S.cur === bid && next < list.length) {
+        const rec = list[next++];
         try {
           const blob = rec.img || (rec.imgUrl ? await remoteImg(rec.imgUrl) : null);
           if (!blob) throw new Error('Không có ảnh');
-          const ai = await aiCall(key, await blob64(blob), rsAiPrompt(), () => stop);
+          const ai = await aiCall(key, await blob64(await small(blob)), rsAiPrompt(), () => stop || !!fatal, true);
           rec.aiId = { t: Date.now(), ten: String(ai.ho_ten || '').trim().slice(0, 60), sbd: String(ai.sbd_viet || '').replace(/\D/g, '').slice(0, 8), made: String(ai.made_viet || '').replace(/\D/g, '').slice(0, 4) };
           await resPut(rec);
         } catch (e) {
-          if (e.message === 'stop') break;
-          if (e.fatal) { fatal = e.message; break; }
+          if (e.message === 'stop') return;
+          if (e.fatal) { fatal = fatal || e.message; return; }
           fail++;
         }
         done++; progBox('🤖 AI đang đọc họ tên, số viết tay…', done, list.length, () => { stop = true; });
       }
-    } finally { rsAiBusy = false; progClose(); }
+    };
+    try { await Promise.all([worker(), worker(), worker()]); }   // 3 phiếu cùng lúc
+    finally { rsAiBusy = false; progClose(); }
     if (S.cur === bid) render();
     if (fatal) alert(fatal);
     else toast(`AI đã đọc ${done - fail} phiếu` + (fail ? `, ${fail} phiếu lỗi` : ''), 4000);
@@ -4697,7 +4708,9 @@ Trả về DUY NHẤT một đối tượng JSON (không giải thích) dạng:
   }
   const blob64 = blob => new Promise((ok, no) => { const fr = new FileReader(); fr.onload = () => ok(String(fr.result).split(',')[1]); fr.onerror = () => no(fr.error); fr.readAsDataURL(blob); });
   const sleep = ms => new Promise(ok => setTimeout(ok, ms));
-  async function aiCall(key, b64, prompt, stop) {
+  let aiNoThinkCfg = false;   // model không nhận thiết lập tắt "suy nghĩ" → gửi như cũ
+  const thinkCfg = m => /2\.5/.test(m) ? { thinkingBudget: 0 } : /gemini-3|latest/.test(m) ? { thinkingLevel: 'low' } : null;
+  async function aiCall(key, b64, prompt, stop, fast) {
     let models = [LS.get('tn_gemini_model'), ...AI_MODELS].filter((m, i, a) => m && a.indexOf(m) === i);
     for (let tries = 0; tries < 6 && models.length; tries++) {
       if (stop()) throw new Error('stop');
@@ -4707,7 +4720,7 @@ Trả về DUY NHẤT một đối tượng JSON (không giải thích) dạng:
         res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent`, {
           method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
           body: JSON.stringify({ contents: [{ role: 'user', parts: [{ inline_data: { mime_type: 'image/jpeg', data: b64 } }, { text: prompt }] }],
-            generationConfig: { temperature: 0, responseMimeType: 'application/json' } }) });
+            generationConfig: Object.assign({ temperature: 0, responseMimeType: 'application/json' }, fast && !aiNoThinkCfg && thinkCfg(m) ? { thinkingConfig: thinkCfg(m) } : {}) }) });
         js = await res.json().catch(() => ({}));
       } catch (e) { await sleep(3000); continue; }   // mất mạng tạm thời
       if (res.ok) {
@@ -4717,6 +4730,7 @@ Trả về DUY NHẤT một đối tượng JSON (không giải thích) dạng:
         return JSON.parse(t);
       }
       const msg = js.error?.message || ('HTTP ' + res.status);
+      if (fast && !aiNoThinkCfg && res.status === 400 && /think/i.test(msg)) { aiNoThinkCfg = true; continue; }
       if (res.status === 404 || (res.status === 400 && /model/i.test(msg) && !/api key/i.test(msg))) { models.shift(); continue; }
       if (res.status === 400 || res.status === 401 || res.status === 403) { const e = new Error('Khoá Gemini không dùng được: ' + msg); e.fatal = true; throw e; }
       if (res.status === 429 || res.status >= 500) {
