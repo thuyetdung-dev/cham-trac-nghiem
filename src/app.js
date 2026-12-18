@@ -145,7 +145,7 @@
     schedulePush();
     return saved;
   };
-  const APP_BUILD = 'v82';
+  const APP_BUILD = 'v83';
   const B = () => S.batches.find(b => b.id === S.cur);
   // ---- nhắc tải bảng điểm / ảnh phiếu sau mỗi phòng thi (ghi nhận trên từng thiết bị) ----
   const expKey = id => 'tn_exp_' + id, lastKey = id => 'tn_last_' + id;
@@ -1312,6 +1312,223 @@
     </div>`;
   }
 
+  // ================= TRỢ LÝ RÀ SOÁT (v83) =================
+  // Gom bằng chứng từ nhiều nguồn để gợi ý đúng học sinh / mã đề cho phiếu lỗi:
+  // ô tô (kể cả cột tô thiếu), chữ số viết tay (bộ đọc trong app), AI đọc họ tên + số viết tay, loại trừ (em duy nhất chưa có bài).
+  // Ưu tiên HỌ TÊN viết tay: học sinh hay ghi nhầm SBD nhưng ít khi ghi nhầm tên mình.
+  // Khớp từ 2 nguồn trở lên → "duyệt nhanh" cả loạt; còn lại giáo viên bấm xác nhận từng phiếu.
+  const foldVi = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').toLowerCase().replace(/[^a-z ]/g, ' ').replace(/\s+/g, ' ').trim();
+  function nameSim(a, c) {
+    a = foldVi(a); c = foldVi(c); if (!a || !c) return 0; if (a === c) return 1;
+    const bg = s => { const m = new Map(); for (let i = 0; i < s.length - 1; i++) { const k = s.slice(i, i + 2); m.set(k, (m.get(k) || 0) + 1); } return m; };
+    const x = bg(a), y = bg(c); let inter = 0, n = 0;
+    x.forEach((v, k) => { inter += Math.min(v, y.get(k) || 0); n += v; }); y.forEach(v => { n += v; });
+    return n ? 2 * inter / n : 0;
+  }
+  function nameHit(b, name, isFree) {
+    if (foldVi(name).length < 4) return null;
+    const rk = b.students.filter(s => normSbd(s.sbd)).map(s => ({ s, v: nameSim(name, s.name) + (isFree(s) ? 0.02 : 0) })).sort((x, y) => y.v - x.v);
+    if (!rk[0] || rk[0].v < 0.8 || (rk[1] && rk[1].v > rk[0].v - 0.08)) return null;
+    return rk[0].s;
+  }
+  // chữ số viết tay đọc riêng (không trộn với ô tô), chỉ khi bộ đọc rất chắc từng chữ số
+  function hwPure(r, kind) {
+    const cells = r.hw && r.hw[kind];
+    if (!cells || !cells.length || cells.some(p => !p)) return '';
+    let out = '';
+    for (const p of cells) { const m = Math.max(...p); if (m < 0.85) return ''; out += p.indexOf(m); }
+    return out;
+  }
+  // phần tô đọc được ('_' trống, '?' tô 2 ô) khớp với mã nào trong danh sách
+  const patMatch = (pat, code) => { const c = fitCode(code, pat.length); return c.length === pat.length && [...pat].every((ch, i) => !/[0-9]/.test(ch) || ch === c[i]); };
+  function rsContext(b) {
+    const cnt = new Map();
+    RES.forEach(r => { const k = normSbd(r.sbd); if (k) cnt.set(k, (cnt.get(k) || 0) + 1); });
+    const free = b.students.filter(s => normSbd(s.sbd) && !cnt.has(normSbd(s.sbd)));
+    return { cnt, free, isFree: s => !cnt.has(normSbd(s.sbd)) };
+  }
+  const sbdTrouble = (b, r, iss) => !isStt(b) && r.lay !== 'std4p' && b.students.length > 0 && (iss.some(t => /báo danh|SBD|^Trùng/i.test(t)) || (normSbd(r.sbd) && !studentOf(b, r.sbd)));
+  const madeTrouble = (b, r, iss) => Object.keys(b.keys).length > 0 && iss.some(t => /mã đề/i.test(t));
+  function rsSuggest(b, r, iss, ctx) {
+    const out = { sbd: null, made: null };
+    if (sbdTrouble(b, r, iss)) {
+      const srcs = [], len = layOfRec(r).structure.sbd, ai = r.aiId || {};
+      const add = (s, by, txt) => { if (s) srcs.push({ k: normSbd(s.sbd), s, by, txt }); };
+      add(nameHit(b, ai.ten, ctx.isFree), 'Họ tên viết tay (AI đọc)', ai.ten);
+      const aiS = normSbd(String(ai.sbd || '').replace(/\D/g, ''));
+      if (aiS) add(studentOf(b, aiS), 'SBD viết tay (AI đọc)', sbd8(ai.sbd));
+      if (r.hwFix && r.hwFix.sbd) add(studentOf(b, r.sbd), 'SBD viết tay (máy đọc)', sbd8(r.sbd));
+      else { const w = hwPure(r, 'sbd'); if (w) add(studentOf(b, w), 'SBD viết tay (máy đọc)', sbd8(w)); }
+      const read = r.hwFix && r.hwFix.sbd ? String(r.hwFix.sbd.read) : String(r.sbd || '');
+      if (/[_?]/.test(read) && /[0-9]/.test(read)) {
+        const m = b.students.filter(s => normSbd(s.sbd) && patMatch(read, s.sbd)), mf = m.filter(ctx.isFree);
+        const one = mf.length === 1 ? mf[0] : m.length === 1 ? m[0] : null;
+        add(one, 'Ô tô (đoán cột tô thiếu)', read.replace(/\?/g, '×'));
+      } else if (/^[0-9]+$/.test(read)) {
+        const s = studentOf(b, read);
+        srcs.push({ k: normSbd(read), s, by: 'Ô tô', txt: sbd8(read) + (s ? ' = ' + s.name : ' – không có trong danh sách'), bubble: true });
+      }
+      const real = srcs.filter(x => x.s);
+      const named = real.find(x => /Họ tên/.test(x.by));
+      const votes = new Map(); real.forEach(x => votes.set(x.k, (votes.get(x.k) || 0) + 1));
+      const best = named || real.slice().sort((x, y) => votes.get(y.k) - votes.get(x.k))[0];
+      if (best) {
+        const own = (ctx.cnt.get(best.k) || 0) - (normSbd(r.sbd) === best.k ? 1 : 0);
+        out.sbd = { k: best.k, s: best.s, agree: votes.get(best.k), srcs, taken: own > 0,
+          same: normSbd(r.sbd) === best.k && !(r.hwFix && r.hwFix.sbd) };
+      } else out.sbd = { k: '', s: null, agree: 0, srcs };
+    }
+    if (madeTrouble(b, r, iss)) {
+      const codes = Object.keys(b.keys), srcs = [], ai = r.aiId || {};
+      const aiM = String(ai.made || '').replace(/\D/g, '');
+      if (aiM && keyFor(b, aiM)) srcs.push({ k: String(+aiM), c: aiM, by: 'Mã đề viết tay (AI đọc)' });
+      if (r.hwFix && r.hwFix.made && keyFor(b, r.made)) srcs.push({ k: String(+r.made), c: r.made, by: 'Mã đề viết tay (máy đọc)' });
+      const read = r.hwFix && r.hwFix.made ? String(r.hwFix.made.read) : String(r.made || '');
+      if (/[_?]/.test(read) && /[0-9]/.test(read)) {
+        const m = codes.filter(c => patMatch(read, c));
+        if (m.length === 1) srcs.push({ k: String(+m[0]), c: m[0], by: 'Ô tô (chỉ 1 mã đề đã nhập đáp án khớp)' });
+      }
+      const ms = madeSuggest(r, b); if (ms.length === 1) srcs.push({ k: String(+ms[0]), c: ms[0], by: 'Gợi ý của bộ đọc' });
+      const votes = new Map(); srcs.forEach(x => votes.set(x.k, (votes.get(x.k) || 0) + 1));
+      const best = srcs.slice().sort((x, y) => votes.get(y.k) - votes.get(x.k))[0];
+      out.made = best ? { c: best.c, agree: votes.get(best.k), srcs } : { c: '', agree: 0, srcs };
+    }
+    const parts = [out.sbd, out.made].filter(Boolean);
+    out.any = parts.some(p => p.k || p.c);
+    out.full = parts.length > 0 && parts.every(p => p.k || p.c);
+    out.two = out.full && parts.every(p => p.agree >= 2) && !(out.sbd && out.sbd.taken);
+    return out;
+  }
+  function rsRows(b) {
+    const groups = paperGroups(b, RES), ctx = rsContext(b);
+    const rows = RES.filter(r => !isGraded(r)).map(r => ({ r, iss: preIssues(b, r, groups) })).filter(x => x.iss.length)
+      .map(x => Object.assign(x, { sg: rsSuggest(b, x.r, x.iss, ctx) }));
+    // loại trừ: còn đúng 1 phiếu chưa rõ chủ và đúng 1 em chưa có bài
+    const lost = rows.filter(x => x.sg.sbd && !x.sg.sbd.k);
+    if (lost.length === 1 && ctx.free.length === 1) {
+      const s = ctx.free[0], sb = lost[0].sg.sbd;
+      sb.srcs.push({ k: normSbd(s.sbd), s, by: 'Loại trừ (em duy nhất chưa có bài)' });
+      Object.assign(sb, { k: normSbd(s.sbd), s, agree: 1, taken: false });
+      lost[0].sg.any = true; lost[0].sg.full = !lost[0].sg.made || !!lost[0].sg.made.c;
+    }
+    return { rows, ctx };
+  }
+  function rsApply(ids) {
+    const b = B(), { rows } = rsRows(b);
+    const pick = ids === 'two' ? rows.filter(x => x.sg.two) : rows.filter(x => ids.includes(x.r.id) && x.sg.any);
+    let n = 0;
+    for (const { r, sg } of pick) {
+      const by = [];
+      if (sg.sbd && sg.sbd.k) {
+        r.sbd = fitCode(sg.sbd.s ? sg.sbd.s.sbd : sg.sbd.k, layOfRec(r).structure.sbd);
+        if (r.hwFix) delete r.hwFix.sbd;
+        by.push(...sg.sbd.srcs.filter(x => x.k === sg.sbd.k).map(x => x.by));
+      }
+      if (sg.made && sg.made.c) {
+        r.made = sg.made.c; if (r.hwFix) delete r.hwFix.made;
+        by.push(...sg.made.srcs.filter(x => String(+x.c) === String(+sg.made.c)).map(x => x.by));
+      }
+      // chữ viết tay khác số đã chọn (em ghi nhầm SBD) không còn là lỗi cần xem: giáo viên đã xác nhận
+      const left = readingIssues(r, b);
+      if (left.length && left.every(t => /^(Số báo danh|Mã đề|SBD)/.test(t))) r.reviewedReading = reviewSignature(r, left);
+      r.idFix = { t: Date.now(), by: [...new Set(by)].join(' + ') };
+      commitResult(r); n++;
+    }
+    render();
+    if (n) toast(`Đã xác nhận ${n} phiếu`, 2500);
+  }
+  function rsAiPrompt() {
+    return `Ảnh là phiếu trả lời trắc nghiệm của học sinh Việt Nam. Chỉ đọc CHỮ VIẾT TAY của học sinh, không đọc các ô tròn đã tô:
+1) Họ tên thí sinh viết tay (phiếu đã rọc phách, không còn chỗ ghi tên thì để rỗng).
+2) Các chữ số SỐ BÁO DANH viết tay trong các ô vuông phía trên cột tô số báo danh.
+3) Các chữ số MÃ ĐỀ viết tay trong các ô phía trên cột tô mã đề.
+Trả về DUY NHẤT một đối tượng JSON: {"ho_ten":"họ tên có dấu","sbd_viet":"chuỗi chữ số","made_viet":"chuỗi chữ số"}.
+Chữ nào không đọc được thì để chuỗi rỗng, không đoán.`;
+  }
+  let rsAiBusy = false;
+  async function rsAiRun() {
+    if (rsAiBusy) return;
+    const b = B(), bid = S.cur, key = aiKey();
+    const list = rsRows(b).rows.filter(x => (x.sg.sbd || x.sg.made) && !x.r.aiId).map(x => x.r);
+    if (!list.length) return toast('Các phiếu lỗi đã được AI đọc rồi');
+    rsAiBusy = true;
+    let stop = false, done = 0, fail = 0, fatal = '';
+    progBox('🤖 AI đang đọc họ tên, số viết tay…', 0, list.length, () => { stop = true; });
+    try {
+      for (const rec of list) {
+        if (stop || S.cur !== bid) break;
+        try {
+          const blob = rec.img || (rec.imgUrl ? await remoteImg(rec.imgUrl) : null);
+          if (!blob) throw new Error('Không có ảnh');
+          const ai = await aiCall(key, await blob64(blob), rsAiPrompt(), () => stop);
+          rec.aiId = { t: Date.now(), ten: String(ai.ho_ten || '').trim().slice(0, 60), sbd: String(ai.sbd_viet || '').replace(/\D/g, '').slice(0, 8), made: String(ai.made_viet || '').replace(/\D/g, '').slice(0, 4) };
+          await resPut(rec);
+        } catch (e) {
+          if (e.message === 'stop') break;
+          if (e.fatal) { fatal = e.message; break; }
+          fail++;
+        }
+        done++; progBox('🤖 AI đang đọc họ tên, số viết tay…', done, list.length, () => { stop = true; });
+      }
+    } finally { rsAiBusy = false; progClose(); }
+    if (S.cur === bid) render();
+    if (fatal) alert(fatal);
+    else toast(`AI đã đọc ${done - fail} phiếu` + (fail ? `, ${fail} phiếu lỗi` : ''), 4000);
+  }
+  function rsAiStart() {
+    if (aiKey()) return rsAiRun();
+    modal('Nhờ AI đọc chữ viết tay', `<div class="card">
+      <div class="mute">AI (Gemini của Google) đọc <b>họ tên và số báo danh, mã đề học sinh viết tay</b> trên các phiếu lỗi để app gợi ý đúng em. AI không tự sửa: thầy cô vẫn bấm xác nhận.</div>
+      <label class="f" style="margin-top:10px">Khoá Gemini API của thầy cô</label>
+      <input type="password" id="rsKey" placeholder="Dán khoá bắt đầu bằng AIza…" autocomplete="off">
+      <div class="mute" style="margin-top:4px">Chưa có khoá: vào <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a>, đăng nhập Gmail, bấm <b>Create API key</b> (miễn phí). Khoá chỉ lưu trên trình duyệt của máy này.</div>
+      <div class="warnbox" style="margin-top:8px">Ảnh phiếu (có họ tên học sinh) sẽ được gửi tới Google để AI đọc.</div>
+      <button class="btn pri big" id="rsGo" style="margin-top:10px">🤖 Đọc các phiếu lỗi</button></div>`, (mb, close) => {
+      mb.querySelector('#rsGo').onclick = () => {
+        const k = mb.querySelector('#rsKey').value.trim();
+        if (!/^\S{20,}$/.test(k)) return toast('Dán khoá Gemini API trước đã');
+        LS.set('tn_gemini_key', k); close(); rsAiRun();
+      };
+    });
+  }
+  function rsAssistHTML(b, needN, ungN) {
+    if (!needN) return '';
+    const { rows, ctx } = rsRows(b);
+    const cards = rows.filter(x => x.sg.any), two = cards.filter(x => x.sg.two);
+    const noAi = rows.filter(x => (x.sg.sbd || x.sg.made) && !x.r.aiId).length;
+    const tile = (lbl, v, col, bg) => `<div style="flex:1 1 150px;background:${bg || '#fff'};border:1px solid ${bg ? '#fcd34d' : 'var(--line)'};border-radius:12px;padding:10px 14px"><div class="mute">${lbl}</div><div style="font-size:calc(30px * var(--fz));font-weight:800;color:${col}">${v}</div></div>`;
+    let h = `<div class="card"><h2>Trợ lý rà soát</h2>
+      <div style="display:flex;flex-wrap:wrap;gap:10px">${tile('Đã quét', RES.length, 'var(--ink)')}${tile('Đọc tốt, không cần xem', Math.max(0, ungN - needN), '#15803d')}${tile('Gợi ý khớp 2 nguồn', two.length, '#1d4ed8')}${tile('Cần thầy cô xác nhận', needN - two.length, '#b45309', '#fffbeb')}</div>
+      ${two.length ? `<div class="row" style="margin-top:12px;align-items:center"><div style="flex:1 1 300px"><b>Duyệt nhanh:</b> <span class="mute">${two.length} phiếu có gợi ý khớp từ 2 nguồn trở lên (ô tô, số viết tay, họ tên viết tay).</span></div>
+        <button class="btn pri" data-act="rs-okall" style="min-height:50px;font-size:calc(16px * var(--fz))">✔ Duyệt tất cả ${two.length} phiếu</button></div>` : ''}
+      ${noAi ? `<div class="row" style="margin-top:10px;align-items:center"><div style="flex:1 1 300px" class="mute">${noAi} phiếu lỗi số báo danh / mã đề chưa được AI đọc họ tên, số viết tay.</div>
+        <button class="btn" data-act="rs-ai" style="border-color:#7c3aed;color:#6d28d9;min-height:46px">🤖 Nhờ AI đọc ${noAi} phiếu</button></div>` : ''}</div>`;
+    if (cards.length) h += `<div style="display:flex;flex-wrap:wrap;gap:12px;align-items:flex-start"><div style="flex:999 1 560px;min-width:0">${cards.map(({ r, iss, sg }) => {
+      const col = sg.two ? '#93c5fd' : '#fcd34d', bg = sg.two ? '#eff6ff' : '#fffbeb';
+      const ev = [];
+      if (sg.sbd) sg.sbd.srcs.forEach(x => ev.push([x.k && x.k === sg.sbd.k, x.by, (x.txt != null ? x.txt : '') + (x.s && !x.bubble && foldVi(x.txt) !== foldVi(x.s.name) ? ' → ' + x.s.name : '')]));
+      if (sg.made) sg.made.srcs.forEach(x => ev.push([String(+x.c) === String(+sg.made.c), x.by, x.c]));
+      const want = [sg.sbd && (sg.sbd.s ? `${esc(sg.sbd.s.name)} <span class="mute">· ${esc(sbd8(sg.sbd.s.sbd))}</span>` : '<span class="mute">Chưa rõ em nào</span>'),
+        sg.made && (sg.made.c ? `Mã đề ${esc(sg.made.c)}` : '<span class="mute">Chưa rõ mã đề</span>')].filter(Boolean).join('<br>');
+      return `<div style="background:#fff;border:2px solid ${col};border-radius:14px;margin:0 0 12px;overflow:hidden">
+        <div style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px;padding:10px 14px;background:${bg}"><b>${esc(idText(b, r))} · ${esc(shortIssues(iss, 60))}</b>
+        <span class="chip" style="background:#fff;color:${sg.two ? '#1d4ed8' : '#b45309'};border:1px solid ${col}">${sg.two ? 'Khớp 2 nguồn – chờ duyệt' : 'Cần xác nhận'}</span></div>
+        <div style="display:flex;flex-wrap:wrap;gap:14px;padding:12px 14px">
+          <div data-act="openres" data-id="${r.id}" title="Chạm để xem cả phiếu" style="flex:1 1 260px;max-width:420px;max-height:320px;overflow:hidden;border-radius:8px;cursor:zoom-in"><canvas data-th="${r.id}" style="width:100%;border:1px solid var(--line);border-radius:8px"></canvas></div>
+          <div style="flex:1 1 260px;min-width:0;display:flex;flex-direction:column;gap:8px">
+            <div>${ev.map(([ok, by, v]) => `<div style="display:flex;gap:8px;align-items:baseline"><b style="color:${ok ? '#15803d' : '#b91c1c'};min-width:18px">${ok ? '✓' : '✗'}</b><span class="mute" style="min-width:150px">${esc(by)}</span><b>${esc(v || '—')}</b></div>`).join('')}
+              ${r.aiId && r.aiId.ten && !(sg.sbd && sg.sbd.srcs.some(x => /Họ tên/.test(x.by))) ? `<div class="mute">AI đọc tên: “${esc(r.aiId.ten)}” – không khớp ai trong danh sách</div>` : ''}</div>
+            <div style="background:#eff6ff;border:1px solid #bfdbfe;border-radius:10px;padding:8px 12px"><div class="mute">Máy gợi ý</div><div style="font-size:calc(20px * var(--fz));font-weight:800">${want}</div>
+              ${sg.sbd && sg.sbd.taken ? '<div style="color:#b45309">⚠ Em này đã có một bài khác trong đợt – mở phiếu để kiểm tra</div>' : ''}</div>
+            <div class="row">${sg.full ? `<button class="btn" data-act="rs-ok" data-id="${r.id}" style="background:#15803d;border-color:#15803d;color:#fff;min-height:48px;font-size:calc(16px * var(--fz))">✔ Đúng</button>` : ''}
+              <button class="btn" data-act="openres" data-id="${r.id}" style="min-height:48px">Mở phiếu, chọn em khác</button></div>
+          </div></div></div>`;
+    }).join('')}</div>
+      ${ctx.free.length && ctx.free.length <= 15 ? `<div class="card" style="flex:1 1 240px;margin:0"><h2>Chưa có bài (${ctx.free.length})</h2><div class="mute">Học sinh trong danh sách chưa có phiếu nào trong đợt.</div>
+        ${ctx.free.map(s => `<div style="padding:6px 0;border-top:1px solid var(--line)"><span class="mute">${esc(sbd8(s.sbd))}</span> ${esc(s.name)}</div>`).join('')}</div>` : ''}</div>`;
+    return h;
+  }
+
   // ---------------- bước 2: rà soát ảnh phiếu ----------------
   function rsHTML() {
     const b = B(), groups = paperGroups(b, RES), fails = FAILED.get(b.id) || [];
@@ -1326,12 +1543,14 @@
       <div class="row" style="margin-top:10px;align-items:center"><label class="toggle"><input type="checkbox" data-rsall ${rsAll ? 'checked' : ''}> Hiện tất cả ảnh (${RES.length})</label>
         ${RES.length ? `<button class="btn sm" data-act="regrade" title="Đọc lại tất cả ảnh đã lưu bằng bộ đọc mới nhất">🔄 Đọc lại tất cả ảnh</button><button class="btn sm" data-act="zipmarked">⬇ Tải tất cả ảnh</button><button class="btn sm" data-act="movepapers">↪ Chuyển phiếu sang đợt khác</button><button class="btn sm danger" data-act="clearres">🗑 Xoá tất cả ảnh</button>` : ''}</div>
       <div class="mute" style="margin-top:6px">Bấm <b>🗑</b> ở góc ảnh để xoá ảnh đó (ảnh chụp hỏng, chụp trùng, nhầm lớp…). Phiếu chưa chấm: vòng <b style="color:#7c3aed">tím</b> là ô app đọc được là đã tô, vòng <b style="color:#2563eb">xanh dương</b> là SBD, mã đề. Phiếu đã chấm: <b style="color:#16a34a">xanh</b> đúng, <b style="color:#dc2626">đỏ</b> sai. Chạm vào ảnh để xem lớn và sửa.</div></div>`;
+    h += rsAssistHTML(b, need.length, ung);
     if (fails.length) h += `<div class="card"><h2>Ảnh không đọc được (${fails.length})</h2>
       <div class="mute">Các ảnh này không thấy đủ 6 ô vuông đen hoặc bị mờ, nghiêng. Chụp lại phiếu rồi quét lại ở bước 1.</div>
       ${fails.map((f, i) => `<div class="failrow">${f.url ? `<img src="${f.url}" alt="">` : ''}<div style="flex:1;min-width:0"><b>${esc(f.name)}</b><span class="tissue">${esc(f.reason)}</span></div><button class="btn sm" data-act="dropfail" data-i="${i}">Bỏ qua</button></div>`).join('')}
       <div class="row" style="margin-top:8px"><button class="btn sm" data-act="dropfail" data-i="all">Bỏ qua tất cả</button><button class="btn sm pri" data-tab="quet">📷 Quét lại ở bước 1</button></div></div>`;
     const key = r => (+normSbd(r.sbd) || 1e12);
-    const show = (rsAll ? items : need).slice().sort((x, y) => (y.iss.length > 0) - (x.iss.length > 0) || key(x.r) - key(y.r));
+    const inCards = new Set(rsAll ? [] : rsRows(b).rows.filter(x => x.sg.any).map(x => x.r.id));
+    const show = (rsAll ? items : need.filter(x => !inCards.has(x.r.id))).slice().sort((x, y) => (y.iss.length > 0) - (x.iss.length > 0) || key(x.r) - key(y.r));
     if (show.length) h += `<div class="card"><div class="thumbs">${show.map(({ r, iss, note }) => {
       const g = grade(r, b), s = studentOf(b, realSbd(b, r));
       const sc = !isGraded(r) ? '<b style="color:var(--mute)">Chưa chấm</b>' : `<b>${g.has ? fmt(g.total) + (g.missing.length ? ' · Tạm tính' : '') : '—'}</b>`;
@@ -2684,7 +2903,7 @@
       ${st(3, 'Nhập đáp án (tab 📝 Đáp án)', 'Bấm <b>⬇ Tải file mẫu</b> → điền đáp án từng mã đề vào Excel → <b>📥 Nhập từ file Excel</b>. Hoặc bấm <b>+ Thêm mã đề</b> để gõ trực tiếp. Chọn số câu mỗi phần trước khi tải mẫu; có tự luận thì nhập điểm tối đa phần tự luận.')}
       ${st(4, 'Nhập danh sách thí sinh (tab 👥 Thí sinh)', 'Chọn file Excel có SBD, họ tên, lớp. Nếu chưa có SBD: chọn file gồm <b>STT, Họ tên, Lớp</b> – app tự tạo SBD 8 chữ số (ví dụ 12A11 STT 1 → 00121101), rồi in/xuất danh sách SBD gửi học sinh trước khi kiểm tra.')}
       ${st(5, 'Quét ảnh phiếu (tab 📷 Quét ảnh)', '<b>🖼 Chọn ảnh có sẵn</b>: chọn cùng lúc nhiều ảnh đã chụp/scan, hoặc <b>📸 Chụp ảnh</b>, <b>☁️ Lấy ảnh từ Google Drive</b>. Ở bước này app <b>chỉ đọc phiếu, chưa tính điểm</b>.<br><b>📷 Chấm bằng camera</b> (chấm nhanh): đưa từng phiếu vào khung, thấy đủ 6 ô vuông đen là app tự chụp, chấm và hiện điểm ngay – không qua bước rà soát.')}
-      ${st(6, 'Rà soát (tab 🔍 Rà soát)', 'Tab hiện các phiếu cần xem lại (viền đỏ, ghi lỗi): thiếu số báo danh, mã đề chưa có đáp án, tô 2 ô, trùng bài… và các ảnh không đọc được. Chạm vào phiếu, đối chiếu ảnh rồi sửa; bấm <b>Phiếu cần rà soát tiếp theo ›</b> để sang phiếu sau. Sửa xong, phiếu tự ra khỏi danh sách. Bật <b>Hiện tất cả ảnh</b> để xem lại mọi phiếu.')}
+      ${st(6, 'Rà soát (tab 🔍 Rà soát)', 'Tab hiện các phiếu cần xem lại (viền đỏ, ghi lỗi): thiếu số báo danh, mã đề chưa có đáp án, tô 2 ô, trùng bài… và các ảnh không đọc được. Chạm vào phiếu, đối chiếu ảnh rồi sửa; bấm <b>Phiếu cần rà soát tiếp theo ›</b> để sang phiếu sau. Sửa xong, phiếu tự ra khỏi danh sách. Bật <b>Hiện tất cả ảnh</b> để xem lại mọi phiếu.<br><b>Trợ lý rà soát</b> (đầu tab): với phiếu lỗi số báo danh / mã đề, app gom bằng chứng từ ô tô, số viết tay và <b>họ tên viết tay</b> (bấm 🤖 Nhờ AI đọc, cần khoá Gemini) để gợi ý đúng em. Phiếu khớp từ 2 nguồn trở lên bấm <b>Duyệt tất cả</b> một lần; phiếu còn lại bấm <b>✔ Đúng</b> hoặc mở phiếu chọn em khác. Cột bên phải là các em chưa có bài.')}
       ${st('6b', 'Chấm bài (tab ✅ Chấm bài)', 'Xem lại danh sách kiểm tra (đáp án đủ chưa, còn phiếu lỗi không) rồi bấm <b>✅ Chấm … phiếu</b>. App tính điểm một lần cho mọi phiếu đã rà soát và chuyển sang tab <b>📊 Kết quả</b>. Quét thêm phiếu thì lặp lại các bước trên.')}
       ${st(7, 'Nhập điểm tự luận (nếu có)', 'Gõ điểm tự luận ngay dưới kết quả vừa chấm, hoặc ở tab 👥 Thí sinh (ô bên cạnh từng em, bấm Enter để xuống em tiếp theo); tổng điểm tự cộng.')}
       ${st(8, 'Tải kết quả (tab 📊 Kết quả)', '<b>⬇ Bảng điểm Excel</b>, <b>📄 Bảng điểm PDF</b>, tải ZIP ảnh phiếu và ảnh đã chấm. <b style="color:#b42318">Chấm xong mỗi phòng thi nhớ tải bảng điểm ngay</b> – dữ liệu chỉ lưu trong trình duyệt của máy đang dùng.')}
@@ -3212,6 +3431,9 @@ Trả về DUY NHẤT một đối tượng JSON (không giải thích) dạng:
     else if (act === 'zipmarked') zipMarked();
     else if (act === 'zipreview') zipReview();
     else if (act === 'aireview') openAiReview();
+    else if (act === 'rs-ai') rsAiStart();
+    else if (act === 'rs-ok') rsApply([id]);
+    else if (act === 'rs-okall') rsApply('two');
     else if (act === 'movepapers') openMovePapers();
     else if (act === 'printscores') printScores();
     else if (act === 'exportlist') exportList();
