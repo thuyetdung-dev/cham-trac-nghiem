@@ -145,7 +145,7 @@
     schedulePush();
     return saved;
   };
-  const APP_BUILD = 'v91';
+  const APP_BUILD = 'v92';
   const B = () => S.batches.find(b => b.id === S.cur);
   // ---- nhắc tải bảng điểm / ảnh phiếu sau mỗi phòng thi (ghi nhận trên từng thiết bị) ----
   const expKey = id => 'tn_exp_' + id, lastKey = id => 'tn_last_' + id;
@@ -2344,6 +2344,14 @@ Chữ nào không đọc được thì để chuỗi rỗng, không đoán.`;
       const list = b.students.filter(s => !f || (sbd8(s.sbd) + ' ' + s.sbd + ' ' + s.name + ' ' + s.cls).toLowerCase().includes(f));
       h += `<div class="card"><div class="row"><span class="chip" style="background:#e8f7ee;color:var(--ok)">Đã chấm ${done}</span><span class="chip" style="background:#fdecec;color:var(--bad)">Chưa chấm ${b.students.length - done}</span><span style="flex:1"></span>
         <button class="btn sm pri" data-act="exportlist">⬇ Xuất Excel danh sách có điểm</button><button class="btn sm pri" data-act="printlist">👁 Xem · In bảng điểm theo danh sách</button></div>
+        ${(() => {
+          const cs = [...new Set(b.students.map(s2 => String(s2.cls || '').trim()).filter(Boolean))].sort((a, c) => a.localeCompare(c, 'vi', { numeric: true }));
+          if (!cs.length) return '';
+          return `<div style="margin-top:10px;padding:10px;border:1px solid var(--line);border-radius:12px;background:#f8fafc"><b>Bảng điểm theo lớp</b>
+            ${cs.map(c => { const ss = b.students.filter(s2 => String(s2.cls || '').trim() === c), nd = ss.filter(s2 => map.has(normSbd(s2.sbd))).length;
+              return `<div class="row" style="align-items:center;padding:6px 0;border-top:1px solid var(--line)"><b style="min-width:80px;font-size:calc(16px * var(--fz))">${esc(c)}</b><span class="mute" style="flex:1">${nd}/${ss.length} em có bài</span>
+                <button class="btn sm pri" data-act="printlist" data-cls="${esc(c)}" ${nd ? '' : 'disabled'}>🖨 Xem · In · PDF</button><button class="btn sm" data-act="exportlist" data-cls="${esc(c)}" ${nd ? '' : 'disabled'}>⬇ Excel</button></div>`; }).join('')}</div>`;
+        })()}
         <input type="search" placeholder="Tìm theo tên, lớp, số báo danh" data-filter value="${esc(stuFilter)}" style="margin:10px 0">
         ${tlOn(b) ? `<div class="mute" style="font-size:calc(12.5px * var(--fz));margin-bottom:6px">Ô <b>TL</b>: gõ điểm tự luận (tối đa ${fmt(tlMax(b))}), bấm <b>Enter</b> để sang em tiếp theo. Cột điểm bên phải là điểm cả bài.</div>` : ''}
         <div>${list.map(s => {
@@ -2754,7 +2762,7 @@ Chữ nào không đọc được thì để chuỗi rỗng, không đoán.`;
       return { c, rows: rs, n: rs.filter(r => r[iTotal] !== '' && r[iTotal] != null).length };
     });
   }
-  function printList() {
+  function printList(onlyCls) {
     const b = B(); if (!b) return;
     if (!b.students.length) return toast('Chưa có danh sách học sinh (tab Thí sinh)');
     const H = scoreHead(b).length, cut = r => [...r.slice(0, H), r[r.length - 1]];   // bỏ cột "Điểm tối đa"
@@ -2762,6 +2770,10 @@ Chữ nào không đọc được thì để chuỗi rỗng, không đoán.`;
     let secs = [scoreSection(b, rows, { sub: 'Theo danh sách lớp – ' + b.students.length + ' học sinh' })];
     // danh sách có nhiều lớp: mỗi lớp một bảng riêng (trang mới, STT từ 1, thống kê riêng); bỏ lớp chưa có bài nào
     const parts = classParts(b, rows, H - 1);
+    if (onlyCls) {
+      const x = parts.find(p2 => p2.c === onlyCls); if (!x) return toast('Không có lớp ' + onlyCls);
+      return previewPdf([scoreSection(b, x.rows, { sub: 'Lớp ' + x.c + ' – ' + x.rows.length + ' học sinh' })], 'bang_diem_' + x.c + '_' + b.name, b.id);
+    }
     if (parts.length > 1) {
       const has = parts.filter(x => x.n), use = has.length ? has : parts;
       secs = use.map(x => scoreSection(b, x.rows, { sub: 'Lớp ' + x.c + ' – ' + x.rows.length + ' học sinh' }));
@@ -3620,10 +3632,17 @@ Trả về DUY NHẤT một đối tượng JSON (không giải thích) dạng:
     });
     return { rows, extra, extraRows, groups, listed, rank };
   }
-  function exportList() {
+  function exportList(onlyCls) {
     const b = B(); if (!window.XLSX) return toast('Chưa tải được thư viện Excel');
     markExported(b.id);
     const { rows: body, extra, groups, listed, rank } = listRows(b);
+    if (onlyCls) {
+      const x = classParts(b, body, scoreHead(b).length - 1).find(p2 => p2.c === onlyCls); if (!x) return toast('Không có lớp ' + onlyCls);
+      const wb1 = XLSX.utils.book_new(), w1 = XLSX.utils.aoa_to_sheet([['BẢNG ĐIỂM LỚP ' + x.c + ' – ' + b.name], [], [...scoreHead(b), 'Điểm tối đa', 'Trạng thái'], ...x.rows]);
+      w1['!cols'] = [{ wch: 5 }, { wch: 11 }, { wch: 26 }, { wch: 7 }, { wch: 7 }, { wch: 7 }, { wch: 7 }, { wch: 8 }, { wch: 10 }, { wch: 10 }, { wch: 32 }];
+      XLSX.utils.book_append_sheet(wb1, w1, ('Lop ' + x.c).replace(/[\\/?*\[\]:]/g, '').slice(0, 31));
+      return download(wb1, `bang_diem_${x.c}_${b.name.replace(/[^\p{L}\p{N}]+/gu, '_')}.xlsx`);
+    }
     const rows = [[...scoreHead(b), 'Điểm tối đa', 'Trạng thái'], ...body];
     const wb = XLSX.utils.book_new(), ws = XLSX.utils.aoa_to_sheet(rows);
     ws['!cols'] = [{ wch: 5 }, { wch: 11 }, { wch: 26 }, { wch: 7 }, { wch: 7 }, { wch: 7 }, { wch: 7 }, { wch: 8 }, { wch: 10 }, { wch: 10 }, { wch: 32 }];
@@ -3779,8 +3798,8 @@ Trả về DUY NHẤT một đối tượng JSON (không giải thích) dạng:
     else if (act === 'rs-okall') rsApply('two');
     else if (act === 'movepapers') openMovePapers();
     else if (act === 'printscores') printScores();
-    else if (act === 'exportlist') exportList();
-    else if (act === 'printlist') printList();
+    else if (act === 'exportlist') exportList(t.dataset.cls);
+    else if (act === 'printlist') printList(t.dataset.cls);
     else if (act === 'keytab') { keyIdx = +t.dataset.i; render(); }
     else if (act === 'addkey') {
       let c = 101;
