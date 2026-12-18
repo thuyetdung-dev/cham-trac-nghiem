@@ -1832,7 +1832,7 @@ nav.tabs .nbadge{position:absolute;top:3px;left:calc(50% + 8px);min-width:18px;h
     schedulePush();
     return saved;
   };
-  const APP_BUILD = 'v85';
+  const APP_BUILD = 'v86';
   const B = () => S.batches.find(b => b.id === S.cur);
   // ---- nhắc tải bảng điểm / ảnh phiếu sau mỗi phòng thi (ghi nhận trên từng thiết bị) ----
   const expKey = id => 'tn_exp_' + id, lastKey = id => 'tn_last_' + id;
@@ -1882,7 +1882,17 @@ nav.tabs .nbadge{position:absolute;top:3px;left:calc(50% + 8px);min-width:18px;h
   }
   const tlMax = b => Math.max(0, +b.cfg?.tlMax || 0);
   const tlOn = b => tlMax(b) > 0;
-  const tlOf = (b, sbd) => { const v = b.tl?.[normSbd(sbd)]; return typeof v === 'number' && isFinite(v) ? v : undefined; };
+  // khoá điểm tự luận: phiếu có SBD → SBD; phiếu có phách không SBD → Số phách + STT ("P4852-5"), tránh ghép nhầm 2 phách cùng STT
+  const tlKey = x => { const s = String(x ?? '').trim(); return /^P\d*-\d+$/.test(s) ? s : normSbd(s); };
+  const tlOf = (b, k) => { const v = b.tl?.[tlKey(k)]; return typeof v === 'number' && isFinite(v) ? v : undefined; };
+  function tlOfRec(b, r) {
+    let v = tlOf(b, gkey(r));
+    if (v === undefined && r && r.phach) {   // dữ liệu cũ lưu theo STT: chỉ dùng khi STT đó không trùng ở phách khác
+      const n = normSbd(r.sbd), clash = RES.some(x => x.batchId === b.id && x.id !== r.id && normSbd(x.sbd) === n && normPhach(x.phach) !== normPhach(r.phach));
+      if (!clash) v = tlOf(b, n);
+    }
+    return v;
+  }
   // Số câu dùng của từng phần (phiếu in có tối đa 12 · 4 · 6 câu; câu ngoài số này bỏ qua, không tính điểm)
   const NMAX = { n1: 12, n2: 4, n3: 6 };
   const nPart = (b, p) => { const M = nmaxOf(b), v = b?.cfg?.[p]; return Number.isInteger(v) ? Math.min(M[p], Math.max(0, v)) : NMAX[p]; };
@@ -1993,7 +2003,7 @@ nav.tabs .nbadge{position:absolute;top:3px;left:calc(50% + 8px);min-width:18px;h
     g.has = g.c1.some(x => x !== null) || g.c2.some(row => row.some(x => x !== null)) || g.c3.some(x => x !== null);
     if (g.missing.length) g.max = R(keyMax(b));
     if (tlOn(b)) {   // Phần IV tự luận: giáo viên nhập điểm theo số báo danh
-      const tl = tlOf(b, r.sbd);
+      const tl = tlOfRec(b, r);
       g.tl = tl ?? null; g.tlMissing = tl == null;
       g.max = R(g.max + tlMax(b)); g.total = roundN(raw + (tl || 0), dp);
     }
@@ -3285,14 +3295,17 @@ Chữ nào không đọc được thì để chuỗi rỗng, không đoán.`;
   let gradingAll = false;
   async function gradeAll() {
     if (gradingAll) return;
-    const b = B(), groups = paperGroups(b, RES);
+    const b = B();
+    if (!b || !Object.keys(b.keys).length) { toast('Nhập đáp án trước khi chấm.'); return; }
+    if (hasBatchConflict(b)) { toast('Cần xử lý xung đột đồng bộ trước khi chấm.'); return; }
+    const groups = paperGroups(b, RES);
     const list = RES.filter(r => !isGraded(r) && !preIssues(b, r, groups).length);
     if (!list.length) return;
     const miss = Object.keys(b.keys).filter(c => missingKey(b, b.keys[c]).length);
     if (miss.length && !confirm(`Đáp án mã đề ${miss.join(', ')} còn thiếu. Bài của các mã đề này sẽ chỉ có điểm tạm tính. Vẫn chấm?`)) return;
     gradingAll = true;
     const now = Date.now();
-    let fail = 0;
+    let saved = 0, fail = 0;
     try {
       const n = list.length;
       let done = 0, next = 0;
@@ -3300,20 +3313,37 @@ Chữ nào không đọc được thì để chuỗi rỗng, không đoán.`;
       const step = async () => {
         while (next < n) {
           const r = list[next++];
-          r.graded = true; r.gradedAt = now; r.synced = false;
-          try { await resPut(r); syncRec(r).catch(() => { }); } catch (e) { fail++; }   // lưu trên máy xong là tính đã chấm; đồng bộ chạy nền
-          done++; progBox("Đang chấm bài…", done, n);
+          const updated = { ...r, graded: true, gradedAt: now, synced: false };
+          // Chỉ đổi trạng thái trên giao diện sau khi giao dịch IndexedDB hoàn tất.
+          try {
+            await resPut(updated);
+          } catch (e) {
+            fail++;
+            done++;
+            progBox(`Đã lưu ${saved}/${n} · lỗi lưu ${fail}`, done, n);
+            if (done % 3 === 0) await nextFrame();
+            continue;
+          }
+          Object.assign(r, { graded: updated.graded, gradedAt: updated.gradedAt, synced: updated.synced });
+          saved++;
+          // Đồng bộ là bước riêng: lỗi mạng không làm mất kết quả đã lưu cục bộ.
+          syncRec(r).catch(() => { });
+          done++;
+          progBox(`Đã lưu ${saved}/${n} · lỗi lưu ${fail}`, done, n);
           if (done % 3 === 0) await nextFrame();
         }
       };
       await Promise.all([step(), step(), step()]);
-      progBox('✔ Đã chấm xong', n, n);
-      noteGraded(b.id, now);
+      progBox(fail ? `⚠ Đã lưu ${saved}/${n}, còn ${fail} phiếu chưa lưu` : '✔ Đã chấm xong', n, n);
+      if (saved) noteGraded(b.id, now);
     } finally { gradingAll = false; progClose(900); }
-    beep(true);
+    beep(!fail);
     if (S.cur !== b.id || view !== 'batch') return;
-    tab = 'res'; window.scrollTo(0, 0); render();
-    toast(`Đã chấm ${list.length} phiếu` + (fail ? ` (${fail} phiếu chưa lưu được, app sẽ thử lại)` : ''), 4000);
+    tab = fail ? 'cham' : 'res';
+    window.scrollTo(0, 0); render();
+    toast(fail
+      ? `Đã lưu ${saved}/${list.length} phiếu. ${fail} phiếu vẫn chờ chấm. Kiểm tra bộ nhớ rồi bấm Chấm bài lại.`
+      : `Đã chấm và lưu ${saved} phiếu`, fail ? 6500 : 4000);
   }
 
 
@@ -3481,7 +3511,7 @@ Chữ nào không đọc được thì để chuỗi rỗng, không đoán.`;
     if (tlOn(b) && g.has) h += `<div class="warnbox" data-tl-notice ${g.tlMissing ? '' : 'hidden'}>Chưa nhập điểm tự luận. Tổng đang hiển thị là điểm tạm tính.</div>`;
     if (!normSbd(rec.sbd) && isStt(b)) h += `<div class="warnbox">Bài chưa có số thứ tự – nhập STT của bài trong phòng vào ô <b>Số thứ tự</b> bên dưới.</div>`;
     else if (!normSbd(rec.sbd)) h += noSbd(rec) ? `<div class="errbox" style="font-size:1.1em"><b>⚠ Phiếu KHÔNG có số báo danh</b> (học sinh không tô, không viết).<br>Để riêng bài này, đối chiếu với phách xem là bài của ai rồi nhập số báo danh vào ô <b>Số báo danh</b> bên dưới.</div>` : `<div class="warnbox">Số báo danh có cột chưa tô hoặc tô 2 ô – kiểm tra lại.</div>`;
-    if (!compact && tlOn(b) && normSbd(rec.sbd)) h += `<div style="margin-top:8px"><label class="f">Điểm tự luận (Phần IV, tối đa ${fmt(tlMax(b))})</label><input type="text" inputmode="decimal" class="tlin" data-tl="${esc(rec.sbd)}" value="${tlOf(b, rec.sbd) != null ? fmt(tlOf(b, rec.sbd)) : ''}" placeholder="vd: 0,75" style="max-width:140px"></div>`;
+    if (!compact && tlOn(b) && normSbd(rec.sbd)) h += `<div style="margin-top:8px"><label class="f">Điểm tự luận (Phần IV, tối đa ${fmt(tlMax(b))})</label><input type="text" inputmode="decimal" class="tlin" data-tl="${esc(gkey(rec))}" value="${tlOfRec(b, rec) != null ? fmt(tlOfRec(b, rec)) : ''}" placeholder="vd: 0,75" style="max-width:140px"></div>`;
     if (!compact) h += suggestHTML(rec, b);
     if (rec.lay === 'std4p') {
       if (rec.idCheck) h += `<div class="warnbox"><b>Kiểm tra Số phách / STT:</b> app đọc chưa chắc (dấu đỏ mờ, chữ viết khó đọc…). Đối chiếu ảnh ô bên dưới, sửa nếu sai rồi bấm <b>✔ Đúng</b>.</div>`;
@@ -5385,7 +5415,7 @@ Trả về DUY NHẤT một đối tượng JSON (không giải thích) dạng:
   document.addEventListener('change', e => {
     const t = e.target; if (!t.matches || !t.matches('[data-tl]')) return;
     const b = B(); if (!b) return;
-    const sbd = normSbd(t.dataset.tl); if (!sbd) return;
+    const sbd = tlKey(t.dataset.tl); if (!sbd) return;
     const raw = t.value.trim().replace(',', '.');
     b.tl ||= {};
     if (raw === '') delete b.tl[sbd];
