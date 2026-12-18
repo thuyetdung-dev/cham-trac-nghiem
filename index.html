@@ -1832,7 +1832,7 @@ nav.tabs .nbadge{position:absolute;top:3px;left:calc(50% + 8px);min-width:18px;h
     schedulePush();
     return saved;
   };
-  const APP_BUILD = 'v88';
+  const APP_BUILD = 'v89';
   const B = () => S.batches.find(b => b.id === S.cur);
   // ---- nhắc tải bảng điểm / ảnh phiếu sau mỗi phòng thi (ghi nhận trên từng thiết bị) ----
   const expKey = id => 'tn_exp_' + id, lastKey = id => 'tn_last_' + id;
@@ -2033,7 +2033,42 @@ nav.tabs .nbadge{position:absolute;top:3px;left:calc(50% + 8px);min-width:18px;h
   };
   // số thứ tự tiếp theo trong phòng (mẫu có phách, không có SBD)
   const nextStt = (batchId, phach) => String(1 + RES.filter(x => x.batchId === batchId && normPhach(x.phach) === normPhach(phach)).reduce((m, x) => Math.max(m, +normSbd(x.sbd) || 0), 0)).padStart(2, '0');
-  async function gradeSource(src, w, h, batchId, review = false) {
+  // ---- nhận ra CÙNG MỘT PHIẾU bị quét nhiều lần (v89) ----
+  // 1) cùng tệp ảnh: dấu vân tay SHA-1 của tệp; 2) chụp lại cùng phiếu: mẫu ô đã tô (kể cả SBD, mã đề) gần như trùng khớp.
+  // Trước đây chỉ so kết quả đọc nên khi bộ đọc cập nhật / phiếu đã sửa tay thì cùng một ảnh vẫn bị nhận thêm lần nữa.
+  async function fileHash(f) {
+    try { const d = await crypto.subtle.digest('SHA-1', await f.arrayBuffer()); return [...new Uint8Array(d)].map(x => x.toString(16).padStart(2, '0')).join(''); }
+    catch (e) { return ''; }
+  }
+  function sameSheet(a, c) {
+    if (!a || !c || a.id === c.id) return false;
+    if (a.fh && c.fh && a.fh === c.fh) return true;
+    const m = a.marks, n = c.marks;
+    if (!m || !n || m.length !== n.length || (a.lay || '') !== (c.lay || '')) return false;
+    // ô SBD + mã đề phải giống hệt và SBD phải được tô (phiếu không có ô SBD thì không dùng cách này:
+    // 2 em cùng phòng làm đúng hết cùng mã đề sẽ có mẫu tô giống nhau)
+    const ids = layOfRec(a).bubbles.map(x => x.id);
+    let d = 0, sbdOn = 0, on = 0;
+    for (let i = 0; i < m.length; i++) {
+      const id = ids[i] || '', diff = !!m[i][3] !== !!n[i][3];
+      if (/^(sbd|made)_/.test(id)) { if (diff) return false; if (id.startsWith('sbd_') && m[i][3]) sbdOn++; }
+      else if (diff && ++d > 2) return false;
+      if (m[i][3]) on++;
+    }
+    return sbdOn >= 5 && on >= 12;
+  }
+  // các bài cần xoá để mỗi phiếu chỉ còn 1 bài: giữ phiếu chính thức > đã chấm > đã sửa tay > quét trước
+  function dupIds(list, b) {
+    const keep = [], del = [];
+    const rank = r => [b && b.official?.[gkey(r)]?.id === r.id ? 0 : 1, isGraded(r) ? 0 : 1, r.edited ? 0 : 1, r.time];
+    const cmp = (x, y) => { const p = rank(x), q = rank(y); for (let i = 0; i < p.length; i++) if (p[i] !== q[i]) return p[i] - q[i]; return 0; };
+    list.slice().sort(cmp).forEach(r => {
+      const sig = resSig(r, b);
+      if (keep.some(k => sameSheet(k, r) || (sig && resSig(k, b) === sig))) del.push(r.id); else keep.push(r);
+    });
+    return del;
+  }
+  async function gradeSource(src, w, h, batchId, review = false, fh = '') {
     if (S.cur !== batchId || view !== 'batch') throw new Error('Đợt chấm đã thay đổi');
     const c = toCanvas(src, w, h, 2400);
     const img = c.getContext('2d').getImageData(0, 0, c.width, c.height);
@@ -2054,6 +2089,7 @@ nav.tabs .nbadge{position:absolute;top:3px;left:calc(50% + 8px);min-width:18px;h
     const lay = layOfRead(r);
     const marks = lay.bubbles.map(b => { const m = r.marks[b.id]; return [Math.round(m.x * k2 * 10) / 10, Math.round(m.y * k2 * 10) / 10, Math.round(m.r * k2 * 10) / 10, m.on ? 1 : 0]; });
     const rec = { id: uid(), batchId, time: Date.now(), sbd: r.sbd, made: r.made, p1: r.p1, p2: r.p2, p3: r.p3, warn: r.warn, cancelled: r.cancelled || [], marks, img: blob, edited: false };
+    if (fh) rec.fh = fh;
     if (lay !== L) rec.lay = lay.name;
     if (r.hw) { rec.hw = compactHw(r.hw); try { hwFix(rec, B()); } catch (e) { } }
     if (stt && r.layout === 'std4p') {
@@ -2066,7 +2102,7 @@ nav.tabs .nbadge{position:absolute;top:3px;left:calc(50% + 8px);min-width:18px;h
       if (!rec.phach || rec.idConf.phach < 0.55 || rec.idConf.stt < 0.7) rec.idCheck = true;
     }
     const sig = resSig(rec, bb);
-    const same = sig && RES.find(x => x.batchId === batchId && resSig(x, bb) === sig);
+    const same = RES.find(x => x.batchId === batchId && sameSheet(x, rec)) || (sig && RES.find(x => x.batchId === batchId && resSig(x, bb) === sig));
     if (same) return { ok: true, dup: true, rec: same };
     if (stt) {
       if (!normSbd(rec.sbd)) rec.sbd = r.layout === 'std4p' ? nextStt(batchId, rec.phach) : nextStt(batchId);
@@ -3248,6 +3284,7 @@ Chữ nào không đọc được thì để chuỗi rỗng, không đoán.`;
       ${need.length ? `<div class="warnbox">Chạm vào từng phiếu có ghi lỗi màu đỏ, đối chiếu với ảnh rồi sửa (số báo danh, mã đề, ô tô…). Sửa xong, phiếu tự ra khỏi danh sách. Nếu app đọc đúng (học sinh tô 2 ô thật) thì bấm <b>Đã đối chiếu, giữ kết quả đọc</b>.</div>`
         : ung ? `<div class="okbox">✔ Không còn phiếu cần rà soát. <button class="btn sm pri" data-tab="cham" style="margin-left:6px">Sang bước 3: Chấm bài ›</button></div>`
         : `<div class="mute">Không có phiếu nào đang chờ chấm.${RES.length ? '' : ' Sang bước 1 để quét ảnh phiếu.'}</div>`}
+      ${(nd => nd ? `<div class="errbox" style="margin-top:10px"><b>${nd} ảnh là phiếu đã quét trước đó</b> (cùng tệp ảnh hoặc cùng một phiếu chụp lại). <button class="btn sm pri" data-act="dedupres" style="margin-left:6px">🗑 Xoá ${nd} bản quét trùng</button></div>` : '')(dupIds(RES, b).length)}
       ${need.length || fails.length ? `<div class="row" style="margin-top:10px"><button class="btn pri" data-act="zipreview" title="Tải về máy các ảnh cần rà soát; tên mỗi ảnh ghi rõ lỗi">⬇ Tải ${need.length + fails.length} ảnh cần rà soát (tên ảnh ghi lỗi)</button></div>` : ''}
       <div class="row" style="margin-top:10px;align-items:center"><label class="toggle"><input type="checkbox" data-rsall ${rsAll ? 'checked' : ''}> Hiện tất cả ảnh (${RES.length})</label>
         ${RES.length ? `<button class="btn sm" data-act="regrade" title="Đọc lại tất cả ảnh đã lưu bằng bộ đọc mới nhất">🔄 Đọc lại tất cả ảnh</button><button class="btn sm" data-act="zipmarked">⬇ Tải tất cả ảnh</button><button class="btn sm" data-act="movepapers">↪ Chuyển phiếu sang đợt khác</button><button class="btn sm danger" data-act="clearres">🗑 Xoá tất cả ảnh</button>` : ''}</div>
@@ -3572,8 +3609,10 @@ Chữ nào không đọc được thì để chuỗi rỗng, không đoán.`;
       let f = null;
       try {
         f = files[i].get ? await files[i].get() : files[i];
+        const fh = await fileHash(f), twin = fh && RES.find(x => x.batchId === batchId && x.fh === fh);
+        if (twin) { dupN++; lastOk = { ok: true, dup: true, rec: twin }; last = lastOk; if (files[i].done) files[i].done(); continue; }
         const im = await loadImage(f);
-        const r = await gradeSource(im, im.naturalWidth, im.naturalHeight, batchId, true);
+        const r = await gradeSource(im, im.naturalWidth, im.naturalHeight, batchId, true, fh);
         if (r.ok && files[i].done) files[i].done();
         if (r.ok && r.dup) { dupN++; lastOk = r; } else if (r.ok) { okN++; lastOk = r; }
         else { bad++; errs.push(`${files[i].name}: ${r.reason}`); fails.push({ name: files[i].name, reason: r.reason || 'Không đọc được phiếu', url: f ? URL.createObjectURL(f) : '' }); }
@@ -4168,11 +4207,10 @@ Chữ nào không đọc được thì để chuỗi rỗng, không đoán.`;
     const statuses = new Map(RES.map(r => [r.id, scoreStatus(b, r, groups.get(gkey(r)))]));
     const needsReview = status => status && status !== 'Phiếu đối chiếu' && !status.startsWith('Chưa chấm');
     const pending = [...statuses.values()].filter(needsReview).length;
-    const signatures = RES.map(resSig).filter(Boolean);
-    const nDup = signatures.length - new Set(signatures).size;
+    const nDup = dupIds(RES, b).length;
     let h = flowHTML(4) + exportReminderHTML(b) + `<div class="card"><h2>Kết quả đã lưu</h2>${ungH}${st}
       ${toReview ? `<div class="warnbox">Có <b>${toReview}</b> số báo danh cần xác nhận phiếu chính thức.</div>` : ''}
-      ${nDup ? `<div class="warnbox" style="margin-top:8px">Có <b>${nDup}</b> bài bị chấm trùng (cùng một phiếu chấm nhiều lần). <button class="btn sm" data-act="dedupres" style="margin-left:6px">Xoá bài trùng</button></div>` : ''}
+      ${nDup ? `<div class="warnbox" style="margin-top:8px">Có <b>${nDup}</b> bài bị chấm trùng (cùng một phiếu / cùng một ảnh quét nhiều lần). <button class="btn sm" data-act="dedupres" style="margin-left:6px">Xoá bài trùng</button></div>` : ''}
       <div class="row" style="margin-top:10px;align-items:center;${isPhach(b) ? 'display:none' : ''}"><span class="mute">Bảng điểm ghi theo:</span><select data-idcols style="width:auto">${Object.entries(ID_MODES).map(([k, t]) => `<option value="${k}" ${idMode(b) === k ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
       <div class="mute" style="margin-top:4px">Họ tên, lớp lấy theo số báo danh trong danh sách học sinh (tab Thí sinh) nếu đã nhập.${isStt(b) ? ' Đợt đánh STT: app vẫn đọc số báo danh học sinh tô trên phiếu (nếu phiếu có ô SBD).' : ''}</div>
       <div class="row" style="margin-top:10px"><button class="btn sm pri" data-act="stats" style="background:#7c3aed;border-color:#7c3aed">📈 Thống kê đề (phổ điểm, tỉ lệ đúng từng câu)</button><button class="btn sm pri" data-act="exportres">⬇ Tải bảng điểm Excel</button><button class="btn sm pri" data-act="printscores">👁 Xem · 🖨 In · ⬇ Tải bảng điểm PDF</button><button class="btn sm" data-act="zipimg">🗂 Tải tất cả ảnh phiếu (ZIP)</button><button class="btn sm" data-act="regrade" title="Đọc lại tất cả ảnh đã lưu bằng bộ đọc mới nhất">🔄 Chấm lại từ ảnh đã lưu</button><button class="btn sm" data-act="aireview" style="border-color:#7c3aed;color:#6d28d9">🤖 Rà soát lại bằng AI</button><button class="btn sm" data-act="xferout" data-id="${b.id}">📤 Chuyển sang máy khác</button><button class="btn sm danger" data-act="clearres">Xoá tất cả</button></div></div>
@@ -4218,6 +4256,7 @@ Chữ nào không đọc được thì để chuỗi rỗng, không đoán.`;
               <div style="padding:8px 10px;background:${me ? '#eff6ff' : '#f8fafc'};display:flex;justify-content:space-between;gap:6px;flex-wrap:wrap"><b>Phiếu ${i + 1}${me ? ' · đang mở' : ''}</b><span>Mã đề <b>${esc(r2.made || '—')}</b> · ${g2.has ? '<b>' + fmt(g2.total) + '</b> điểm' : 'chưa có điểm'}</span></div>
               <div style="aspect-ratio:16/9;overflow:hidden;border-bottom:1px solid var(--line)"><canvas data-dupth="${esc(r2.id)}" style="width:100%;display:block"></canvas></div>
               <div style="padding:8px 10px" class="mute">Chấm lúc ${esc(new Date(r2.time).toLocaleString('vi-VN'))}${r2.aiId && r2.aiId.ten ? ` · AI đọc tên: <b style="color:var(--ink)">${esc(r2.aiId.ten)}</b>` : ''}${r2.idFix ? ' · đã sửa SBD' : ''}</div>
+              ${!me && sameSheet(rec, r2) ? `<div class="errbox" style="margin:0 10px 8px">⚠ <b>Cùng một phiếu với phiếu đang mở</b> (quét 2 lần) – không phải 2 học sinh.<br><button type="button" class="btn sm danger" data-act="del-twin" data-id="${esc((r2.time > rec.time ? r2 : rec).id)}" style="margin-top:6px">🗑 Xoá bản quét sau (${esc(new Date(Math.max(r2.time, rec.time)).toLocaleString('vi-VN'))})</button></div>` : ''}
               ${me ? '' : `<div style="padding:0 10px 10px"><button type="button" class="btn sm" data-act="open-other" data-id="${esc(r2.id)}">Mở phiếu ${i + 1} để xem / sửa SBD</button></div>`}</div>`;
           }).join('')}</div>
           <div class="mute">Ảnh trên là phần đầu mỗi phiếu (họ tên, số báo danh viết tay). Phiếu nào không phải của em ${esc(studentOf(b, rec.sbd)?.name || 'có SBD này')} thì mở phiếu đó, chọn đúng học sinh ở ô “Họ tên viết trên phiếu không khớp?”.</div>` : ''}
@@ -4246,6 +4285,10 @@ Chữ nào không đọc được thì để chuỗi rỗng, không đoán.`;
           close();
           if (nx) setTimeout(() => openResult(nx.id), 50); else toast('Đã rà soát xong – sang bước 3: Chấm bài', 3500);
           return;
+        }
+        if (t.dataset.act === 'del-twin') {
+          const did = t.dataset.id; if (!confirm('Xoá bản quét sau của phiếu này? Bản quét trước được giữ lại.')) return;
+          await delRes(did); if (did === rec.id || !RES.some(x => x.id === rec.id)) close(); else paint(); toast('Đã xoá bản quét trùng'); return;
         }
         if (t.dataset.act === 'open-other') { const oid = t.dataset.id; close(); setTimeout(() => openResult(oid, returnToSbd), 50); return; }
         if (t.dataset.act === 'ai-ok') { if (rec.ai) rec.ai.d = []; resPut(rec).catch(() => { }); paint(); render(); return; }
@@ -5349,11 +5392,8 @@ Trả về DUY NHẤT một đối tượng JSON (không giải thích) dạng:
     else if (act === 'delres') { e.stopPropagation(); if (confirm('Xoá bài này? Không hoàn tác được.')) delRes(id); }
     else if (act === 'clearres') { if (confirm(`Xoá toàn bộ ${RES.length} ảnh / bài của đợt này? Không hoàn tác được.${RES.some(r => r.graded !== false) ? ' Nên tải bảng điểm trước.' : ''}`)) { await deleteResults(S.cur, RES.map(r => r.id)); render(); } }
     else if (act === 'dedupres') {
-      const seen = new Set(), del = [];
-      const isSelected = r => b.official?.[gkey(r)]?.id === r.id;
-      RES.slice().sort((x, y) => Number(isSelected(y)) - Number(isSelected(x)) || x.time - y.time)
-        .forEach(r => { const k = resSig(r); if (!k) return; if (seen.has(k)) del.push(r.id); else seen.add(k); });
-      if (del.length && confirm(`Xoá ${del.length} bài chấm trùng (giữ lại 1 bài cho mỗi phiếu)?`)) {
+      const del = dupIds(RES, b);
+      if (del.length && confirm(`Xoá ${del.length} bài chấm trùng (giữ lại 1 bài cho mỗi phiếu: ưu tiên phiếu chính thức, đã chấm, đã sửa tay, quét trước)?`)) {
         await deleteResults(S.cur, del);
         render(); toast(`Đã xoá ${del.length} bài trùng`);
       }
