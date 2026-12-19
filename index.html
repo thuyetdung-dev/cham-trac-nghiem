@@ -1192,7 +1192,11 @@ nav.tabs .nbadge{position:absolute;top:3px;left:calc(50% + 8px);min-width:18px;h
         if (mids < 2 || !orientOk) continue;
         nearMiss = true;   // đã thấy đủ 6 ô neo và ô chỉ hướng, chỉ hỏng ở bước kiểm tra sau → thường do giấy cong / chụp nghiêng
         // phân biệt các mẫu cùng vị trí ô neo (mã đề 3 / 4 chữ số) bằng ô nhận dạng
-        const at = q => { const pp = apply(H, q[0], q[1]); return meanAt(G, pp[0], pp[1], (q[2] || 0.8) * pxmm); };
+        // dò quanh điểm dự kiến (±1,2 mm): giấy cong / chụp nghiêng làm phép chiếu lệch 1–2 mm, ô nhận dạng chỉ 4 mm
+        // nên đo đúng tâm có khi chỉ trùm nửa ô (trước đây nhận nhầm mẫu không SBD thành mẫu có SBD → đọc sai cả phiếu)
+        const at = q => { const rr = (q[2] || 0.8) * pxmm, sh = q[2] && q[2] < 0.6 ? 0 : 1.2; let v = 255;
+          for (const ox of [-sh, 0, sh]) for (const oy of [-sh, 0, sh]) { const pp = apply(H, q[0] + ox, q[1] + oy); v = Math.min(v, meanAt(G, pp[0], pp[1], rr)); }
+          return v; };
         if ((L.darkAt || []).some(q => at(q) > vw * thinK) || (L.whiteAt || []).some(q => at(q) < vw * 0.75)) continue;
         if (wd < long * 0.25) continue;
         // phiếu thật chiếm phần lớn ảnh: ưu tiên tứ giác lớn, tránh chọn nhầm 4 ô đã tô ở giữa phiếu
@@ -1447,6 +1451,68 @@ nav.tabs .nbadge{position:absolute;top:3px;left:calc(50% + 8px);min-width:18px;h
   }
 
   // ---------- đọc toàn bộ phiếu ----------
+
+  // ---- Nắn lưới theo VÀNH IN của mọi ô (kể cả ô trống) ----
+  // Phiếu chụp khi còn nằm trên xấp bài / tờ gấp đôi bị cong phồng: lưới căn theo 6 ô neo lệch dần tới 1/2 – 1 hàng ô
+  // ở Phần III. Chỉ dựa vào ô đã tô thì không biết ô tô đó thuộc hàng nào (trước đây đọc 2 thành 3, 5 thành 6…).
+  // Vành in của các ô (cả ô trống) có ở khắp nơi: với từng khối ô (cột mã đề, khung câu), tìm độ dời làm vành in rơi
+  // vào chỗ tối và khe giữa các ô sáng; rồi chia khối thành mảng ~10 mm để theo độ cong, lọc trung vị và nội suy.
+  // Trả về { ok, warn }: warn = các khối cạnh nhau lệch nhau quá xa (có thể khối nào đó bị nắn sang hàng bên cạnh).
+  function ringAlign(G, P) {
+    const { g, w, h } = G, NS = 24, CS = [], SN = [];
+    for (let i = 0; i < NS; i++) { CS.push(Math.cos(i * 2 * Math.PI / NS)); SN.push(Math.sin(i * 2 * Math.PI / NS)); }
+    const DG = [0, 1, 2, 3].map(i => [Math.cos(Math.PI / 4 + i * Math.PI / 2), Math.sin(Math.PI / 4 + i * Math.PI / 2)]);
+    const px = (x, y) => { const xi = x | 0, yi = y | 0; return (xi < 0 || yi < 0 || xi >= w || yi >= h) ? 255 : g[yi * w + xi]; };
+    const score = (q, dx, dy) => {             // dx, dy tính bằng mm
+      const cx = q.x + dx * q.s, cy = q.y + dy * q.s, R = q.b.r * q.s;
+      let ring = 0, out = 0;
+      for (let i = 0; i < NS; i++) ring += Math.min(px(cx + 0.97 * R * CS[i], cy + 0.97 * R * SN[i]), px(cx + 0.88 * R * CS[i], cy + 0.88 * R * SN[i]), px(cx + 1.06 * R * CS[i], cy + 1.06 * R * SN[i]));
+      for (const [c, sn] of DG) for (const f of [1.45, 1.6]) out += px(cx + f * R * c, cy + f * R * sn);   // khe trắng giữa 4 ô
+      return (out / 8 - ring / NS) / q.paper;
+    };
+    const search = (mem, cx, cy, rng, st) => {
+      let best = -1e9, bx = cx, by = cy;
+      for (let dy = -rng; dy <= rng + 1e-9; dy += st) for (let dx = -rng; dx <= rng + 1e-9; dx += st) {
+        const X = cx + dx, Y = cy + dy; let v = 0;
+        for (const q of mem) v += score(q, X, Y);
+        v = v / mem.length - 0.002 * (X * X + Y * Y);
+        if (v > best) { best = v; bx = X; by = Y; }
+      }
+      return { dx: bx, dy: by, v: best };
+    };
+    const med = a => { a = a.slice().sort((x, y) => x - y); return a[a.length >> 1]; };
+    const byG = {};
+    for (const q of P) (byG[q.b.g] = byG[q.b.g] || []).push(q);
+    const tilesAll = []; let n = 0;
+    for (const gk in byG) {
+      const mem = byG[gk]; if (mem.length < 8) continue;
+      let B0 = search(mem, 0, 0, 4, 0.5); B0 = search(mem, B0.dx, B0.dy, 0.5, 0.125);
+      if (B0.v < 0.06) continue;                          // ảnh mờ, không thấy vành in → giữ lưới cũ
+      const T = 10, cells = new Map();
+      let x0 = 1e9, y0 = 1e9; for (const q of mem) { x0 = Math.min(x0, q.b.x); y0 = Math.min(y0, q.b.y); }
+      for (const q of mem) { const ix = Math.round((q.b.x - x0) / T), iy = Math.round((q.b.y - y0) / T), k = ix + ',' + iy; if (!cells.has(k)) cells.set(k, { ix, iy, tx: x0 + ix * T, ty: y0 + iy * T }); }
+      const tl = [];
+      for (const t of cells.values()) {
+        const m2 = mem.filter(q => Math.abs(q.b.x - t.tx) <= 7 && Math.abs(q.b.y - t.ty) <= 7);
+        if (m2.length < 3) continue;
+        let r = search(m2, B0.dx, B0.dy, 2, 0.5); r = search(m2, r.dx, r.dy, 0.4, 0.125);
+        tl.push(Object.assign(t, { dx: r.dx, dy: r.dy }));
+      }
+      const sm = tl.map(t => { const nb = tl.filter(o => Math.abs(o.ix - t.ix) <= 1 && Math.abs(o.iy - t.iy) <= 1); return { g: gk, tx: t.tx, ty: t.ty, dx: med(nb.map(o => o.dx)), dy: med(nb.map(o => o.dy)) }; });
+      for (const q of mem) {
+        let sw = 0, sx = 0, sy = 0;
+        for (const t of sm) { const d2 = (q.b.x - t.tx) ** 2 + (q.b.y - t.ty) ** 2 + 4, wt = 1 / (d2 * d2); sw += wt; sx += wt * t.dx; sy += wt * t.dy; }
+        q.ox = (sw ? sx / sw : B0.dx) * q.s; q.oy = (sw ? sy / sw : B0.dy) * q.s;
+      }
+      tilesAll.push(...sm); n++;
+    }
+    // giấy cong thì độ dời đổi dần; hai khối cạnh nhau (cùng hàng) lệch nhau > 2,5 mm là dấu hiệu một khối bị nắn nhầm hàng
+    const bad = new Set();
+    for (const a of tilesAll) for (const b of tilesAll)
+      if (a.g < b.g && Math.abs(a.ty - b.ty) <= 3 && Math.abs(a.tx - b.tx) <= 35 && Math.hypot(a.dx - b.dx, a.dy - b.dy) > 2.5) { bad.add(a.g); bad.add(b.g); }
+    return { ok: n >= 3, bad: [...bad] };
+  }
+
   function readSheet(img, opts = {}) {
     const thr = opts.thr ?? 0.22, thrS = 0.55 * thr;
     const F = opts.frame || findSheet(img, opts);
@@ -1468,9 +1534,12 @@ nav.tabs .nbadge{position:absolute;top:3px;left:calc(50% + 8px);min-width:18px;h
     // Nắn lưới theo vị trí thật của các ô đã tô (giấy cong/phồng khi chụp làm vùng giữa phiếu lệch khỏi
     // phép căn phẳng theo 6 ô neo – có thể lệch tới nửa ô). Mỗi ô tô đậm cho một vectơ lệch;
     // mỗi ô lấy độ lệch trung vị có trọng số của các ô tô đậm xung quanh (≈ 2 cm), lặp 2 lần.
+    const RA = opts.rings !== false ? ringAlign(G, P) : { ok: false, bad: [] }, ringed = RA.ok;
+    for (const q of P) { q.bx0 = q.ox; q.by0 = q.oy; }
     if (opts.refine !== false) {
       const base0 = P.map(q => dAt(q, q.x, q.y)).sort((a, c) => a - c)[Math.floor(P.length * 0.4)];
-      for (const [R, st] of [[1.25, 0.25], [0.8, 0.2], [0.5, 0.15]]) {
+      // đã nắn theo vành in thì chỉ chỉnh nhỏ (dò rộng dễ bắt nhầm ô tô ở hàng bên cạnh)
+      for (const [R, st] of (ringed ? [[0.45, 0.15]] : [[1.25, 0.25], [0.8, 0.2], [0.5, 0.15]])) {
         const found = [];
         for (const q of P) {
           const cx = q.x + q.ox, cy = q.y + q.oy, rr = R * q.b.r * q.s, step = Math.max(0.6, st * q.b.r * q.s);
@@ -1480,7 +1549,7 @@ nav.tabs .nbadge{position:absolute;top:3px;left:calc(50% + 8px);min-width:18px;h
             const v = dAt(q, cx + dx, cy + dy); if (v > best) { best = v; bx = dx; by = dy; }
           }
           // chỉ tin ô tô đậm rõ, và tâm đậm nhất nằm bên trong vùng dò (không phải vệt ô bên cạnh ở mép)
-          if (best - base0 > Math.max(0.2, thr) && Math.hypot(bx, by) < 0.8 * rr) found.push({ q, ex: q.ox + bx, ey: q.oy + by });
+          if (best - base0 > Math.max(0.2, thr) && Math.hypot(bx, by) < 0.8 * rr) found.push({ q, ex: q.ox + bx - q.bx0, ey: q.oy + by - q.by0 });
         }
         if (found.length < 3) break;
         const wmed = (arr) => { arr.sort((a, c) => a[0] - c[0]); const tot = arr.reduce((t, a) => t + a[1], 0); let c = 0; for (const a of arr) { c += a[1]; if (c >= tot / 2) return a[0]; } return 0; };
@@ -1490,9 +1559,12 @@ nav.tabs .nbadge{position:absolute;top:3px;left:calc(50% + 8px);min-width:18px;h
             const dd = Math.hypot(f.q.b.x - q.b.x, f.q.b.y - q.b.y); if (dd > 30) continue;
             const w = Math.exp(-dd * dd / (2 * 9 * 9)) + 1e-3; ax.push([f.ex, w]); ay.push([f.ey, w]);
           }
-          if (ax.length >= 2) { q.ox = wmed(ax); q.oy = wmed(ay); }
-          else { q.ox = wmed(found.map(f => [f.ex, 1])); q.oy = wmed(found.map(f => [f.ey, 1])); }
-          const lim = 1.4 * q.b.r * q.s, n = Math.hypot(q.ox, q.oy); if (n > lim) { q.ox *= lim / n; q.oy *= lim / n; }
+          // độ lệch còn lại so với lưới đã nắn theo vành in (bx0, by0); không nắn thì bx0 = by0 = 0 như trước
+          let rx, ry;
+          if (ax.length >= 2) { rx = wmed(ax); ry = wmed(ay); }
+          else { rx = wmed(found.map(f => [f.ex, 1])); ry = wmed(found.map(f => [f.ey, 1])); }
+          const lim = (ringed ? 0.6 : 1.4) * q.b.r * q.s, n = Math.hypot(rx, ry); if (n > lim) { rx *= lim / n; ry *= lim / n; }
+          q.ox = q.bx0 + rx; q.oy = q.by0 + ry;
         }
       }
     }
@@ -1677,6 +1749,23 @@ nav.tabs .nbadge{position:absolute;top:3px;left:calc(50% + 8px);min-width:18px;h
     if (!F.orientOk) warn.push('Không thấy ô chỉ hướng – kiểm tra phiếu có bị ngược không');
     if (F.mids < 2) warn.push('Thiếu ô neo giữa mép – độ chính xác có thể giảm');
     warn.push(...faint);
+    // vệt mực / vết bẩn máy photo kéo ngang qua nhiều ô cùng hàng: khe giữa 2 ô kề nhau cũng tối như ô tô
+    // (học sinh tô 2 ô cạnh nhau thì khe giữa vẫn sáng hơn lòng ô; vệt bẩn thì khe tối bằng hoặc hơn). Chỉ cảnh báo để giáo viên xem lại.
+    {
+      const smear = new Set();
+      for (const q of P) {
+        const t = q.b.id.split('_'); if (t[0] !== 'p3' || !marks[q.b.id].on) continue;
+        const nb = PI[`p3_${t[1]}_${+t[2] + 1}_${t[3]}`]; if (!nb || !marks[nb.b.id].on) continue;
+        const mx = (q.x + q.ox + nb.x + nb.ox) / 2, my = (q.y + q.oy + nb.y + nb.oy) / 2;
+        const gap = Math.max(0, (q.paper - meanAt(G, mx, my, Math.max(1, 0.3 * q.b.r * q.s))) / q.paper);
+        if (gap > 1.05 * Math.min(marks[q.b.id].d, marks[nb.b.id].d)) smear.add(+t[1] + 1);
+      }
+      for (const k of smear) warn.push(`Câu III.${k}: có vệt mực/vết bẩn kéo ngang qua nhiều ô – kiểm tra lại`);
+    }
+    if (RA.bad.length) {
+      const nm = gk => { const t = gk.split('_'); return t[0] === 'p3' ? 'III.' + (+t[1] + 1) : t[0] === 'p2' ? 'II.' + (+t[1] + 1) : t[0] === 'p1' ? 'Phần I' : t[0] === 'made' ? 'Mã đề' : t[0] === 'sbd' ? 'SBD' : gk; };
+      warn.push('Phiếu bị cong, có thể đọc lệch hàng ở ' + [...new Set(RA.bad.map(nm))].join(', ') + ' – đối chiếu với số viết tay, nên chụp lại phẳng');
+    }
     return {
       ok: true, sbd, made, p1, p2, p3, warn, hw, cancelled, ids: idr,
       frame: F, marks, layout: L.name || 'std',
@@ -1834,7 +1923,7 @@ nav.tabs .nbadge{position:absolute;top:3px;left:calc(50% + 8px);min-width:18px;h
     schedulePush();
     return saved;
   };
-  const APP_BUILD = 'v95';
+  const APP_BUILD = 'v96';
   const B = () => S.batches.find(b => b.id === S.cur);
   // ---- nhắc tải bảng điểm / ảnh phiếu sau mỗi phòng thi (ghi nhận trên từng thiết bị) ----
   const expKey = id => 'tn_exp_' + id, lastKey = id => 'tn_last_' + id;
@@ -4971,6 +5060,7 @@ Trả về DUY NHẤT một đối tượng JSON (không giải thích) dạng:
       else if (/^Không có số báo danh/.test(t)) x = 'Không có SBD';
       else if (/^Chưa có số thứ tự/.test(t)) x = 'Thiếu STT';
       else if (/^Không tô mã đề/.test(t)) x = 'Chưa tô mã đề';
+      else if (/^Phiếu bị cong/.test(t)) x = 'Phiếu cong - kiểm tra lệch hàng';
       else if (/^Trùng/.test(t)) x = 'Trùng ' + (/thứ tự/.test(t) ? 'STT' : 'SBD');
       else if ((m = t.match(/^Mã đề (\S+) chưa có đáp án/))) x = 'Đề ' + m[1] + ' chưa có đáp án';
       else if ((m = t.match(/^(SBD|Mã đề|Câu \S+?)(?: cột \d+)?: .*tô rất mờ/))) x = m[1] + ' tô mờ';

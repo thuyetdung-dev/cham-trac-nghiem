@@ -145,7 +145,7 @@
     schedulePush();
     return saved;
   };
-  const APP_BUILD = 'v95';
+  const APP_BUILD = 'v96';
   const B = () => S.batches.find(b => b.id === S.cur);
   // ---- nhắc tải bảng điểm / ảnh phiếu sau mỗi phòng thi (ghi nhận trên từng thiết bị) ----
   const expKey = id => 'tn_exp_' + id, lastKey = id => 'tn_last_' + id;
@@ -3282,6 +3282,7 @@ Trả về DUY NHẤT một đối tượng JSON (không giải thích) dạng:
       else if (/^Không có số báo danh/.test(t)) x = 'Không có SBD';
       else if (/^Chưa có số thứ tự/.test(t)) x = 'Thiếu STT';
       else if (/^Không tô mã đề/.test(t)) x = 'Chưa tô mã đề';
+      else if (/^Phiếu bị cong/.test(t)) x = 'Phiếu cong - kiểm tra lệch hàng';
       else if (/^Trùng/.test(t)) x = 'Trùng ' + (/thứ tự/.test(t) ? 'STT' : 'SBD');
       else if ((m = t.match(/^Mã đề (\S+) chưa có đáp án/))) x = 'Đề ' + m[1] + ' chưa có đáp án';
       else if ((m = t.match(/^(SBD|Mã đề|Câu \S+?)(?: cột \d+)?: .*tô rất mờ/))) x = m[1] + ' tô mờ';
