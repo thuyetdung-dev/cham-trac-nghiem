@@ -207,3 +207,4 @@ nav.tabs .nbadge{position:absolute;top:3px;left:calc(50% + 8px);min-width:18px;h
 #progBox .pbn{font-size:calc(40px * var(--fz));font-weight:800;color:#1d4ed8;margin:8px 0 12px;font-variant-numeric:tabular-nums}
 #progBox .pbbar{height:14px;background:#e5e7eb;border-radius:8px;overflow:hidden}
 #progBox .pbbar i{display:block;height:100%;width:0;background:#22c55e;transition:width .15s}
+label.fl{display:block;margin-top:10px;font-weight:600}label.fl input{margin-top:4px;font-weight:400}
