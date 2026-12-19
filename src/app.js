@@ -145,7 +145,7 @@
     schedulePush();
     return saved;
   };
-  const APP_BUILD = 'v97';
+  const APP_BUILD = 'v98';
   const B = () => S.batches.find(b => b.id === S.cur);
   // ---- nhắc tải bảng điểm / ảnh phiếu sau mỗi phòng thi (ghi nhận trên từng thiết bị) ----
   const expKey = id => 'tn_exp_' + id, lastKey = id => 'tn_last_' + id;
@@ -2541,7 +2541,7 @@ Chữ nào không đọc được thì để chuỗi rỗng, không đoán.`;
       ${nDup ? `<div class="warnbox" style="margin-top:8px">Có <b>${nDup}</b> bài bị chấm trùng (cùng một phiếu / cùng một ảnh quét nhiều lần). <button class="btn sm" data-act="dedupres" style="margin-left:6px">Xoá bài trùng</button></div>` : ''}
       <div class="row" style="margin-top:10px;align-items:center;${isPhach(b) ? 'display:none' : ''}"><span class="mute">Bảng điểm ghi theo:</span><select data-idcols style="width:auto">${Object.entries(ID_MODES).map(([k, t]) => `<option value="${k}" ${idMode(b) === k ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
       <div class="mute" style="margin-top:4px">Họ tên, lớp lấy theo số báo danh trong danh sách học sinh (tab Thí sinh) nếu đã nhập.${isStt(b) ? ' Đợt đánh STT: app vẫn đọc số báo danh học sinh tô trên phiếu (nếu phiếu có ô SBD).' : ''}</div>
-      <div class="row" style="margin-top:10px"><button class="btn sm pri" data-act="stats" style="background:#7c3aed;border-color:#7c3aed">📈 Thống kê đề (phổ điểm, tỉ lệ đúng từng câu)</button><button class="btn sm pri" data-act="exportres">⬇ Tải bảng điểm Excel</button><button class="btn sm pri" data-act="printscores">👁 Xem · 🖨 In · ⬇ Tải bảng điểm PDF</button>${idMode(b) === 'phach' ? '<button class="btn sm pri" data-act="phieucham" style="background:#b91c1c;border-color:#b91c1c">📋 Phiếu chấm theo phòng (mẫu trường)</button>' : ''}<button class="btn sm pri" data-act="zipmarked" title="Ảnh có đánh dấu đúng/sai, họ tên, điểm – gửi cho học sinh xem">🖍 Tải ảnh ĐÃ CHẤM (đánh dấu đúng/sai)</button><button class="btn sm" data-act="zipimg" title="Ảnh chụp gốc, không có đánh dấu">🗂 Tải ảnh gốc (ZIP)</button><button class="btn sm" data-act="regrade" title="Đọc lại tất cả ảnh đã lưu bằng bộ đọc mới nhất">🔄 Chấm lại từ ảnh đã lưu</button><button class="btn sm" data-act="aireview" style="border-color:#7c3aed;color:#6d28d9">🤖 Rà soát lại bằng AI</button><button class="btn sm" data-act="xferout" data-id="${b.id}">📤 Chuyển sang máy khác</button><button class="btn sm danger" data-act="clearres">Xoá tất cả</button></div></div>
+      <div class="row" style="margin-top:10px"><button class="btn sm pri" data-act="stats" style="background:#7c3aed;border-color:#7c3aed">📈 Thống kê đề (phổ điểm, tỉ lệ đúng từng câu)</button><button class="btn sm pri" data-act="exportres">⬇ Tải bảng điểm Excel</button><button class="btn sm pri" data-act="printscores">👁 Xem · 🖨 In · ⬇ Tải bảng điểm PDF</button>${idMode(b) === 'phach' ? '<button class="btn sm pri" data-act="phieucham" style="background:#b91c1c;border-color:#b91c1c">📋 Phiếu chấm theo phòng (2 loại)</button>' : ''}<button class="btn sm pri" data-act="zipmarked" title="Ảnh có đánh dấu đúng/sai, họ tên, điểm – gửi cho học sinh xem">🖍 Tải ảnh ĐÃ CHẤM (đánh dấu đúng/sai)</button><button class="btn sm" data-act="zipimg" title="Ảnh chụp gốc, không có đánh dấu">🗂 Tải ảnh gốc (ZIP)</button><button class="btn sm" data-act="regrade" title="Đọc lại tất cả ảnh đã lưu bằng bộ đọc mới nhất">🔄 Chấm lại từ ảnh đã lưu</button><button class="btn sm" data-act="aireview" style="border-color:#7c3aed;color:#6d28d9">🤖 Rà soát lại bằng AI</button><button class="btn sm" data-act="xferout" data-id="${b.id}">📤 Chuyển sang máy khác</button><button class="btn sm danger" data-act="clearres">Xoá tất cả</button></div></div>
       <div class="card"><div class="row"><span class="mute">Sắp xếp:</span><select data-sort style="width:auto"><option value="new" ${resSort === 'new' ? 'selected' : ''}>Mới chấm trước</option><option value="sbd" ${resSort === 'sbd' ? 'selected' : ''}>Theo số báo danh</option><option value="score" ${resSort === 'score' ? 'selected' : ''}>Điểm cao trước</option></select>
       <label class="toggle"><input type="checkbox" data-review-only ${reviewOnly ? 'checked' : ''}> Cần xử lý (${pending})</label></div>
       <div style="margin-top:6px">${reviewOnly && !pending ? '<div class="mute">Không có phiếu cần xử lý.</div>' : ''}${sortedRes().filter(r => isGraded(r) && (!reviewOnly || needsReview(statuses.get(r.id)))).map(r => {
@@ -2794,6 +2794,7 @@ Chữ nào không đọc được thì để chuỗi rỗng, không đoán.`;
     out.tot = fmt(g.total); out.words = scoreWords(g.total);
     return out;
   }
+  // o.phach = true: loại 2 – thêm cột MÃ PHÁCH (chữ đỏ) ở từng bài để khi gộp giấy các phòng không nhầm phòng
   function renderPhieuCham(b, o) {
     const W = 1240, Hh = 1754, FONT = '"Times New Roman", Times, "Noto Serif", serif', pages = [];
     const { rooms, loose } = phieuChamRooms(b);
@@ -2818,21 +2819,25 @@ Chữ nào không đọc được thì để chuỗi rỗng, không đoán.`;
       dots(lab('Họ và tên giám khảo:', L, y), Rr, y, o.gk); y += 50;
       const mx = lab('Mã phòng:', W / 2 - 170, y); dots(mx, W / 2 + 220, y, room.ph, true); y += 40;
       // bảng điểm
-      const cols = [['STT', 0.085], ['ĐIỂM TN', 0.145], ['ĐIỂM TL', 0.145], ['ĐIỂM TỔNG\nBÀI THI', 0.17], ['ĐIỂM VIẾT\nBẰNG CHỮ', 0.27], ['GHI CHÚ', 0.185]];
+      const cols = o.phach
+        ? [['STT', 0.07], ['MÃ PHÁCH', 0.13], ['ĐIỂM TN', 0.115], ['ĐIỂM TL', 0.115], ['ĐIỂM TỔNG\nBÀI THI', 0.145], ['ĐIỂM VIẾT\nBẰNG CHỮ', 0.255], ['GHI CHÚ', 0.17]]
+        : [['STT', 0.085], ['ĐIỂM TN', 0.145], ['ĐIỂM TL', 0.145], ['ĐIỂM TỔNG\nBÀI THI', 0.17], ['ĐIỂM VIẾT\nBẰNG CHỮ', 0.27], ['GHI CHÚ', 0.185]];
+      const kind = cols.map(c => ({ 'STT': 'stt', 'MÃ PHÁCH': 'ph', 'ĐIỂM TN': 'tn', 'ĐIỂM TL': 'tl', 'GHI CHÚ': 'note' }[c[0]] || (/TỔNG/.test(c[0]) ? 'tot' : 'words')));
       const cw = cols.map(c => c[1] * tw), hh = 74, rh = Math.min(50, (Hh - 120 - y - hh - 70) / room.n);
       x.lineWidth = 2.2; x.strokeStyle = '#000';
       let cx = L;
-      cols.forEach(([h], i) => { x.strokeRect(cx, y, cw[i], hh); font(24, true); x.textAlign = 'center'; const ls = h.split('\n'); ls.forEach((l, k) => x.fillText(l, cx + cw[i] / 2, y + hh / 2 + (k - (ls.length - 1) / 2) * 28)); cx += cw[i]; });
+      cols.forEach(([h], i) => { x.strokeRect(cx, y, cw[i], hh); x.textAlign = 'center'; const ls = h.split('\n'); let fz = 24; font(fz, true); while (fz > 15 && Math.max(...ls.map(l => x.measureText(l).width)) > cw[i] - 10) font(--fz, true); ls.forEach((l, k) => x.fillText(l, cx + cw[i] / 2, y + hh / 2 + (k - (ls.length - 1) / 2) * 28)); cx += cw[i]; });
       y += hh;
       for (let k = 1; k <= room.n; k++) {
-        const r = phieuChamRow(b, k, room.get(k)), vals = [String(k), r.tn, r.tl, r.tot, r.words, r.note];
+        const e = room.get(k), r = phieuChamRow(b, k, e), V = { stt: String(k), ph: e ? room.ph : '', tn: r.tn, tl: r.tl, tot: r.tot, words: r.words, note: r.note };
         cx = L;
-        vals.forEach((v, i) => {
+        kind.forEach((kd, i) => {
+          const v = V[kd], bold = kd === 'tot' || kd === 'ph';
           x.lineWidth = 1.6; x.strokeRect(cx, y, cw[i], rh);
           if (v) {
-            let sz = i === 0 ? 24 : i === 3 ? 27 : i === 4 ? 23 : i === 5 ? 19 : 25; font(sz, i === 3);
-            while (sz > 14 && x.measureText(v).width > cw[i] - 12) { sz--; font(sz, i === 3); }
-            x.textAlign = 'center'; x.fillText(v, cx + cw[i] / 2, y + rh / 2 + 1);
+            let sz = { stt: 24, ph: 25, tot: 27, words: 23, note: 19 }[kd] || 25; font(sz, bold);
+            while (sz > 14 && x.measureText(v).width > cw[i] - 12) { sz--; font(sz, bold); }
+            x.fillStyle = kd === 'ph' ? '#d00' : '#000'; x.textAlign = 'center'; x.fillText(v, cx + cw[i] / 2, y + rh / 2 + 1); x.fillStyle = '#000';
           }
           cx += cw[i];
         });
@@ -2844,6 +2849,13 @@ Chữ nào không đọc được thì để chuỗi rỗng, không đoán.`;
     }
     return { pages, loose };
   }
+  // kind: '1' | '2' | '12' (cả 2 loại, xen kẽ theo từng phòng)
+  function phieuChamPages(b, o, kind) {
+    const r1 = kind.includes('1') ? renderPhieuCham(b, o) : null, r2 = kind.includes('2') ? renderPhieuCham(b, Object.assign({}, o, { phach: true })) : null;
+    const pages = r1 && r2 ? r1.pages.flatMap((p, i) => [p, r2.pages[i]]) : (r1 || r2).pages;
+    return { pages, loose: (r1 || r2).loose };
+  }
+  const pcOpts = b => { const pc = b.pc || {}; return { title: S.set.pcTitle || 'PHIẾU CHẤM BÀI KIỂM TRA CUỐI HK I NĂM HỌC 2026 - 2027', mon: pc.mon ?? 'Toán', khoi: pc.khoi ?? ((String(b.name).match(/\b(1[0-2])\b|(?:khối|lớp)\s*(1[0-2])/i) || []).slice(1).find(Boolean) || ''), gk: pc.gk || '' }; };
   function phieuCham() {
     const b = B(); if (!b) return;
     if (!RES.length) return toast('Đợt này chưa có bài nào');
@@ -2854,12 +2866,18 @@ Chữ nào không đọc được thì để chuỗi rỗng, không đoán.`;
       <label class="fl">Tiêu đề<input type="text" id="pcT" value="${esc(title)}"></label>
       <div class="row"><label class="fl" style="flex:2">Môn<input type="text" id="pcM" value="${esc(pc.mon ?? 'Toán')}"></label><label class="fl" style="flex:1">Khối<input type="text" id="pcK" value="${esc(pc.khoi ?? kh)}"></label></div>
       <label class="fl">Họ và tên giám khảo (để trống nếu ghi tay)<input type="text" id="pcG" value="${esc(pc.gk || '')}"></label>
+      <label class="fl">Loại phiếu</label>
+      <label class="toggle"><input type="radio" name="pcKind" value="1"> <span><b>Loại 1 – giống mẫu của trường</b> (STT · Điểm TN · TL · Tổng · Chữ · Ghi chú)</span></label>
+      <label class="toggle" style="margin-top:6px"><input type="radio" name="pcKind" value="2"> <span><b>Loại 2 – có cột MÃ PHÁCH</b> (chữ đỏ) ở từng bài, để không nhầm phòng</span></label>
+      <label class="toggle" style="margin-top:6px"><input type="radio" name="pcKind" value="12" checked> <span><b>Cả 2 loại</b> (mỗi phòng: trang loại 1 rồi trang loại 2)</span></label>
       <button class="btn pri full" id="pcGo" style="margin-top:12px">👁 Xem phiếu chấm</button>`, (mb, close) => {
+      const sel = S.set.pcKind; if (sel) { const r = mb.querySelector(`input[name=pcKind][value="${sel}"]`); if (r) r.checked = true; }
       mb.querySelector('#pcGo').onclick = async () => {
         const o = { title: mb.querySelector('#pcT').value.trim() || title, mon: mb.querySelector('#pcM').value.trim(), khoi: mb.querySelector('#pcK').value.trim(), gk: mb.querySelector('#pcG').value.trim() };
+        const kindSel = mb.querySelector('input[name=pcKind]:checked')?.value || '12'; S.set.pcKind = kindSel;
         S.set.pcTitle = o.title; b.pc = { mon: o.mon, khoi: o.khoi, gk: o.gk }; save('set'); save();
         close(); progBox('Đang tạo phiếu chấm…', 0, 1); await nextFrame();
-        let res; try { res = renderPhieuCham(b, o); } finally { progClose(); }
+        let res; try { res = phieuChamPages(b, o, kindSel); } finally { progClose(); }
         if (res.loose.length) toast(`${res.loose.length} bài chưa đọc được Số phách / STT nên chưa có trong phiếu chấm – sửa ở tab Kết quả rồi in lại`, 7000);
         previewPages(res.pages, 'phieu_cham_' + b.name, b.id, 'Phiếu chấm theo phòng');
       };
@@ -2960,6 +2978,11 @@ Chữ nào không đọc được thì để chuỗi rỗng, không đoán.`;
   }
   async function makePdf(sections, name) {
     return pdfFromPages(renderPdfPages(sections), name);
+  }
+  async function pagesPdfBlob(pages) {
+    const jpgs = [];
+    for (const c of pages) jpgs.push(new Uint8Array(await (await new Promise(ok => c.toBlob(ok, 'image/jpeg', 0.92))).arrayBuffer()));
+    return jpegsToPdf(jpgs, pages[0].width, pages[0].height);
   }
   async function pdfFromPages(pages, name) {
     const W = pages[0].width, Hh = pages[0].height;
@@ -3484,7 +3507,12 @@ Trả về DUY NHẤT một đối tượng JSON (không giải thích) dạng:
     const x = out.getContext('2d');
     x.fillStyle = '#fff'; x.fillRect(0, 0, W, band); x.drawImage(cv, 0, band);
     x.fillStyle = '#111827'; x.font = `bold ${Math.round(24 * u)}px system-ui, Arial`;
-    x.fillText([st ? st.name : '', idText(b, r), 'Mã đề ' + (r.made || '_')].filter(Boolean).join('  ·  '), 12 * u, 30 * u);
+    if (r.lay === 'std4p') {
+      // phiếu có phách (lớp 10, 11): mã phách in đỏ trên từng ảnh để không nhầm phòng
+      const ph = 'Mã phách ' + (normPhach(r.phach) || '?');
+      x.fillStyle = '#d00'; x.fillText(ph, 12 * u, 30 * u); const w0 = x.measureText(ph + '  ').width; x.fillStyle = '#111827';
+      x.fillText(['STT ' + (r.sbd || '_'), st ? st.name : '', 'Mã đề ' + (r.made || '_')].filter(Boolean).join('  ·  '), 12 * u + w0, 30 * u);
+    } else x.fillText([st ? st.name : '', idText(b, r), 'Mã đề ' + (r.made || '_')].filter(Boolean).join('  ·  '), 12 * u, 30 * u);
     const sc = ok ? `Điểm: ${fmt(g.total)} / ${fmt(g.max)}` : isGraded(r) ? 'Điểm tạm tính' : 'Chưa chấm';
     x.font = `bold ${Math.round(28 * u)}px system-ui, Arial`; x.fillStyle = ok ? '#1d4ed8' : '#b45309'; x.fillText(sc, 12 * u, 66 * u);
     x.font = `${Math.round(17 * u)}px system-ui, Arial`; x.fillStyle = '#6b7280'; x.textAlign = 'right'; x.fillText(b.name, W - 12 * u, 66 * u); x.textAlign = 'left';
@@ -3511,12 +3539,26 @@ Trả về DUY NHẤT một đối tượng JSON (không giải thích) dạng:
         let blob = null;
         try { blob = await markedBlob(r, b, groups); } catch (e) { blob = null; }
         if (!blob) { miss++; continue; }
-        const student = studentOf(b, realSbd(b, r)), g = grade(r, b);
-        const name = [String(i + 1).padStart(3, '0'), idText(b, r), student?.name, student?.cls,
-          'Đề ' + (r.made || '_'), !scoreStatus(b, r, groups.get(gkey(r))) ? fmt(g.total) + 'đ' : ''].filter(Boolean).map(filePart).join(' - ');
-        zip.file(name + '.jpg', blob);
+        const student = studentOf(b, realSbd(b, r)), g = grade(r, b), sc = !scoreStatus(b, r, groups.get(gkey(r))) ? fmt(g.total) + 'đ' : '';
+        if (r.lay === 'std4p') {
+          // phiếu có phách: mỗi phòng (mã phách) một thư mục, tên ảnh bắt đầu bằng mã phách + STT
+          const ph = normPhach(r.phach) || 'chua_ro';
+          const name = ['Phach ' + ph, 'STT ' + (r.sbd || '_'), student?.name, 'Đề ' + (r.made || '_'), sc].filter(Boolean).map(filePart).join(' - ');
+          zip.file('Phong ' + ph + '/' + name + '.jpg', blob);
+        } else {
+          const name = [String(i + 1).padStart(3, '0'), idText(b, r), student?.name, student?.cls, 'Đề ' + (r.made || '_'), sc].filter(Boolean).map(filePart).join(' - ');
+          zip.file(name + '.jpg', blob);
+        }
       }
       if (window.XLSX) zip.file('_bang_diem.xlsx', XLSX.write(resultWorkbook(b, a), { type: 'array', bookType: 'xlsx' }));
+      // phiếu có phách: kèm 2 loại phiếu chấm (mẫu trường, và có mã phách từng bài)
+      if (a.some(r => r.lay === 'std4p') && phieuChamRooms(B()).rooms.length) {
+        try {
+          const o = pcOpts(B());
+          zip.file('_phieu_cham_loai_1_mau_truong.pdf', await pagesPdfBlob(renderPhieuCham(B(), o).pages));
+          zip.file('_phieu_cham_loai_2_co_ma_phach.pdf', await pagesPdfBlob(renderPhieuCham(B(), Object.assign({}, o, { phach: true })).pages));
+        } catch (e) { }
+      }
       const url = URL.createObjectURL(await zip.generateAsync({ type: 'blob' }));
       const link = document.createElement('a');
       link.href = url; link.download = `anh_da_cham_${filePart(b.name)}.zip`;
