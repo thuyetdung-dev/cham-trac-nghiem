@@ -160,6 +160,7 @@
       for (const p of ext.slice(0, dx && dy ? 2 : 3)) if (!top.includes(p)) top.push(p);
     }
     let bestAll = null;
+    let nearMiss = false;
     for (const L of (opts.layout ? [opts.layout] : opts.layouts || LAYOUTS)) {
     const M = L.markers, ratio0 = (M.tr[0] - M.tl[0]) / (M.bl[1] - M.tl[1]);
     const zone4 = [M.tl, M.tr, M.br, M.bl];
@@ -214,6 +215,7 @@
         const thinK = L.orient.s < 2 ? 0.72 : 0.6;
         const orientOk = vo < vw * thinK;
         if (mids < 2 || !orientOk) continue;
+        nearMiss = true;   // đã thấy đủ 6 ô neo và ô chỉ hướng, chỉ hỏng ở bước kiểm tra sau → thường do giấy cong / chụp nghiêng
         // phân biệt các mẫu cùng vị trí ô neo (mã đề 3 / 4 chữ số) bằng ô nhận dạng
         const at = q => { const pp = apply(H, q[0], q[1]); return meanAt(G, pp[0], pp[1], (q[2] || 0.8) * pxmm); };
         if ((L.darkAt || []).some(q => at(q) > vw * thinK) || (L.whiteAt || []).some(q => at(q) < vw * 0.75)) continue;
@@ -227,7 +229,7 @@
     if (best && (!bestAll || best.score > bestAll.score)) bestAll = Object.assign(best, { layout: L });
     }
     const best = bestAll;
-    if (!best) return { ok: false, reason: 'Không xác định được 4 góc phiếu. Chụp thẳng, thấy đủ 4 ô vuông đen.', nCand: cand.length };
+    if (!best) return { ok: false, reason: nearMiss ? 'Phiếu bị cong/phồng hoặc chụp nghiêng nhiều nên lưới ô bị lệch. Ép phẳng phiếu (gỡ khỏi xấp bài), chụp thẳng từ trên xuống rồi chụp lại.' : 'Không xác định được 4 góc phiếu. Chụp thẳng, thấy đủ 4 ô vuông đen.', nCand: cand.length };
     const S = p => [p[0] * k + (k - 1) / 2, p[1] * k + (k - 1) / 2];
     return {
       ok: true,

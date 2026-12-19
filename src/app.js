@@ -145,7 +145,7 @@
     schedulePush();
     return saved;
   };
-  const APP_BUILD = 'v94';
+  const APP_BUILD = 'v95';
   const B = () => S.batches.find(b => b.id === S.cur);
   // ---- nhắc tải bảng điểm / ảnh phiếu sau mỗi phòng thi (ghi nhận trên từng thiết bị) ----
   const expKey = id => 'tn_exp_' + id, lastKey = id => 'tn_last_' + id;
@@ -472,7 +472,7 @@
     let bmp;
     if (rec.img) bmp = await createImageBitmap(rec.img);
     else if (rec.imgUrl) bmp = await createImageBitmap(await remoteImg(rec.imgUrl));
-    else return;
+    else { const e = new Error('Phiếu này không có ảnh trên máy này'); e.noImg = true; throw e; }
     if (!bmp.width) { bmp.width = bmp.naturalWidth; }
     // chỉ hiện vùng tô (cắt theo khung các ô)
     let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
@@ -1910,7 +1910,7 @@ Chữ nào không đọc được thì để chuỗi rỗng, không đoán.`;
       <div class="row" style="margin-top:10px"><button class="btn pri" data-act="nextsheet" style="flex:1">${isGraded(rec) ? 'Chấm phiếu tiếp' : 'Quét phiếu tiếp'}</button><button class="btn" data-act="openres" data-id="${rec.id}">Xem & sửa</button></div>
       <h3>Ảnh đã nhận diện</h3><canvas class="sheet" id="lastCanvas"></canvas>
       <div class="mute" style="margin-top:6px">Xanh lá = đúng · Đỏ = sai · Nét đứt = đáp án đúng ở câu làm sai/bỏ trống · Xanh dương = SBD, mã đề · Tím = câu chưa có đáp án.</div></div>`;
-    drawSheet($('#lastCanvas'), rec).catch(() => toast('Chưa tải được ảnh phiếu'));
+    drawSheet($('#lastCanvas'), rec).catch(e => toast(e.noImg ? e.message : 'Chưa tải được ảnh phiếu'));
   }
 
   async function handleFiles(files) {
@@ -2499,7 +2499,7 @@ Chữ nào không đọc được thì để chuỗi rỗng, không đoán.`;
     const draw = async cv => {
       const rec = RES.find(r => r.id === cv.dataset.th); if (!rec || cv.dataset.done) return;
       cv.dataset.done = 1;
-      try { await drawSheet(cv, rec); } catch (e) { const p = document.createElement('div'); p.className = 'tnone'; p.textContent = 'Chưa tải được ảnh'; cv.replaceWith(p); }
+      try { await drawSheet(cv, rec); } catch (e) { const p = document.createElement('div'); p.className = 'tnone'; p.textContent = e.noImg ? 'Không có ảnh trên máy này' : 'Chưa tải được ảnh'; cv.replaceWith(p); }
     };
     const cvs = [...document.querySelectorAll('canvas[data-th]')];
     if (!('IntersectionObserver' in window)) { cvs.forEach(draw); return; }
@@ -2602,7 +2602,7 @@ Chữ nào không đọc được thì để chuỗi rỗng, không đoán.`;
         <div class="card"><h3 style="margin-top:0">Ảnh phiếu</h3>${!rec.img && !rec.imgUrl ? '<div class="mute">Ảnh phiếu chỉ lưu trên máy đã chấm bài này (đang bật “Chỉ đồng bộ điểm”). Mở trên máy đó để xem ảnh.</div>' : ''}<canvas class="sheet" id="detCanvas"></canvas>${rec.img || rec.imgUrl ? '<button type="button" class="btn sm pri" data-act="dl-marked" style="margin-top:8px">⬇ Tải ảnh đã chấm của bài này (gửi học sinh)</button>' : ''}</div>`;
     };
     modal('Xem và sửa bài', `<div id="detBody" data-rec="${rec.id}"></div>${!isGraded(rec) ? `<div class="row" style="margin-top:12px"><button class="btn pri full" data-act="nextreview">Phiếu cần rà soát tiếp theo ›</button></div>` : ''}`, (mb, close) => {
-      const paint = () => { mb.querySelector('#detBody').innerHTML = body(); drawSheet(mb.querySelector('#detCanvas'), rec).catch(() => toast('Chưa tải được ảnh phiếu')); drawIdCrop(mb.querySelector('[data-idcrop]'), rec).catch(() => { });
+      const paint = () => { mb.querySelector('#detBody').innerHTML = body(); drawSheet(mb.querySelector('#detCanvas'), rec).catch(e => { const cv = mb.querySelector('#detCanvas'); if (e.noImg && cv) cv.replaceWith(Object.assign(document.createElement('div'), { className: 'mute', textContent: 'Phiếu này không có ảnh trên máy này (ảnh nằm ở máy đã chấm bài, đang bật "chỉ đồng bộ điểm").', style: 'padding:10px' })); else toast('Chưa tải được ảnh phiếu'); }); drawIdCrop(mb.querySelector('[data-idcrop]'), rec).catch(() => { });
         mb.querySelectorAll('canvas[data-dupth]').forEach(cv => { const r2 = RES.find(x => x.id === cv.dataset.dupth); if (r2) drawSheet(cv, r2).catch(() => { cv.replaceWith(Object.assign(document.createElement('div'), { className: 'mute', textContent: 'Chưa tải được ảnh', style: 'padding:10px' })); }); }); };
       const commit = () => commitResult(rec);
       paint();
@@ -3313,10 +3313,15 @@ Trả về DUY NHẤT một đối tượng JSON (không giải thích) dạng:
       for (const { r, iss } of need.sort((x, y) => bySbd(x.r, y.r))) {
         k++;
         const cv = document.createElement('canvas');
-        let blob = null;
-        try { await drawSheet(cv, r, b); if (cv.width) blob = await new Promise(ok => cv.toBlob(ok, 'image/jpeg', 0.88)); } catch (e) { }
-        if (!blob) { miss++; progBox('Đang tạo ảnh cần rà soát…', k, total); continue; }
+        let blob = null, noImg = false;
+        try { await drawSheet(cv, r, b); blob = await new Promise(ok => cv.toBlob(ok, 'image/jpeg', 0.88)); } catch (e) { noImg = !!e.noImg; }
         const st = studentOf(b, realSbd(b, r));
+        if (!blob) {
+          // không có ảnh (phiếu chấm trên máy khác khi bật "chỉ đồng bộ điểm", hoặc chưa tải được ảnh): vẫn ghi vào danh sách Excel
+          miss++;
+          rows.push([k, '(không có ảnh – ' + (noImg ? 'ảnh phiếu nằm ở máy đã chấm bài này' : 'chưa tải được ảnh, kiểm tra mạng') + ')', idText(b, r) + (st ? ' · ' + st.name : ''), r.made || '', iss.join('; ')]);
+          progBox('Đang tạo ảnh cần rà soát…', k, total); continue;
+        }
         const base = [String(k).padStart(3, '0'), filePart(idText(b, r)), st ? filePart(st.name) : '', 'Đề ' + filePart(r.made || '_'), 'LỖI ' + why(shortIssues(iss))].filter(Boolean).join(' - ');
         rows.push([k, add(base, blob), idText(b, r), r.made || '', iss.join('; ')]);
         progBox('Đang tạo ảnh cần rà soát…', k, total);
@@ -3327,7 +3332,7 @@ Trả về DUY NHẤT một đối tượng JSON (không giải thích) dạng:
         let blob = null;
         try { if (f.url) blob = await (await fetch(f.url)).blob(); } catch (e) { }
         if (!blob) { miss++; progBox('Đang tạo ảnh cần rà soát…', k, total); continue; }
-        const reason = 'KHÔNG ĐỌC ĐƯỢC ' + why(f.reason || '').slice(0, 40).trim();
+        const reason = 'KHÔNG ĐỌC ĐƯỢC ' + (/cong/.test(f.reason || '') ? 'Phiếu cong hoặc chụp nghiêng - chụp lại' : /4 góc|4 ô vuông/.test(f.reason || '') ? 'Không thấy 4 góc phiếu' : why(f.reason || '').slice(0, 40).trim());
         const base = [String(k).padStart(3, '0'), filePart(String(f.name || 'anh').replace(/\.[a-z0-9]+$/i, '')), reason].join(' - ');
         rows.push([k, add(base, blob), '', '', 'Ảnh không đọc được: ' + (f.reason || '') + ' (tệp gốc: ' + (f.name || '') + ')']);
         progBox('Đang tạo ảnh cần rà soát…', k, total);
@@ -3344,7 +3349,7 @@ Trả về DUY NHẤT một đối tượng JSON (không giải thích) dạng:
       document.body.appendChild(link); link.click(); link.remove();
       setTimeout(() => URL.revokeObjectURL(url), 60000);
       progBox('✔ Đã tạo xong', total, total);
-      toast(`Đã tải ${total - miss} ảnh cần rà soát` + (miss ? ` (${miss} ảnh không tạo được)` : ''), 5000);
+      toast(`Đã tải ${total - miss} ảnh cần rà soát` + (miss ? ` (${miss} bài không có ảnh trên máy này – xem danh sách Excel trong tệp ZIP)` : ''), miss ? 8000 : 5000);
     } catch (e) { toast('Không tạo được ZIP: ' + e.message, 5000); }
     finally { zippingReview = false; progClose(900); }
   }
@@ -3354,8 +3359,7 @@ Trả về DUY NHẤT một đối tượng JSON (không giải thích) dạng:
   // ảnh đã chấm để gửi học sinh: dải đầu ghi họ tên, SBD, mã đề, điểm và chú thích màu, bên dưới là phiếu có đánh dấu
   async function markedBlob(r, b, groups) {
     const cv = document.createElement('canvas');
-    await drawSheet(cv, r, b);
-    if (!cv.width) return null;
+    try { await drawSheet(cv, r, b); } catch (e) { return null; }
     const st = studentOf(b, realSbd(b, r)), g = grade(r, b), ok = isGraded(r) && g.has && !scoreStatus(b, r, (groups || paperGroups(b, RES)).get(gkey(r)));
     const W = cv.width, u = W / 800, band = Math.round(118 * u);
     const out = document.createElement('canvas'); out.width = W; out.height = cv.height + band;
