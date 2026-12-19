@@ -407,7 +407,10 @@
   }
   // Đọc dãy chữ số viết/đóng dấu tự do trong một ô chữ nhật (không kẻ ô từng chữ số): Số phách, STT.
   // Vùng [x0,y0]–[x1,y1] tính theo toạ độ bố cục (mm), đã chừa nhãn in và khung.
-  function readFree(G, map, x0, y0, x1, y1, net) {
+  function readFree(G, map, bx0, by0, bx1, by1, net) {
+    // nới vùng đọc 3 mm mỗi phía: giấy cong / chụp nghiêng làm ô Số phách – STT lệch khỏi vị trí tính theo ô neo
+    // (trước đây cắt mất nửa trên con số đóng dấu, hoặc lấy cả khung ô + chữ in bên dưới → đọc ra 1 chữ số sai)
+    const PAD = 3, x0 = bx0 - PAD, y0 = by0 - PAD, x1 = bx1 + PAD, y1 = by1 + PAD;
     const S = 8, W = Math.round((x1 - x0) * S), H = Math.round((y1 - y0) * S);
     const v = new Float32Array(W * H);
     for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
@@ -418,10 +421,9 @@
     }
     const sorted = Float32Array.from(v).sort(), paper = Math.max(40, sorted[Math.floor(sorted.length * 0.8)]);
     const dk = new Float32Array(W * H), bin = new Uint8Array(W * H);
-    for (let i = 0; i < W * H; i++) { dk[i] = Math.max(0, (paper - v[i]) / paper); bin[i] = dk[i] > 0.28 ? 1 : 0; }
-    // bỏ vạch khung sót ở mép vùng (cột/hàng tối gần như liền)
-    for (let i = 0; i < W; i++) { let c = 0; for (let j = 0; j < H; j++) c += bin[j * W + i]; if (c > 0.7 * H) for (let j = 0; j < H; j++) { bin[j * W + i] = 0; dk[j * W + i] = 0; } }
-    for (let j = 0; j < H; j++) { let c = 0; for (let i = 0; i < W; i++) c += bin[j * W + i]; if (c > 0.7 * W) for (let i = 0; i < W; i++) { bin[j * W + i] = 0; dk[j * W + i] = 0; } }
+    for (let i = 0; i < W * H; i++) { dk[i] = Math.max(0, (paper - v[i]) / paper); bin[i] = dk[i] > 0.22 ? 1 : 0; }
+    // nối nét đứt (bút bi mảnh, dấu mực đỏ nhòe): giãn 1 điểm ảnh rồi mới tách vết – chữ số không bị vỡ thành nhiều mảnh
+    { const b2 = bin.slice(); for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) { const t = y * W + x; if (!bin[t] && (bin[t - 1] + bin[t + 1] + bin[t - W] + bin[t + W] + bin[t - W - 1] + bin[t - W + 1] + bin[t + W - 1] + bin[t + W + 1]) >= 2) b2[t] = 1; } bin.set(b2); }
     const lab = new Int32Array(W * H).fill(-1), comps = [];
     for (let s0 = 0; s0 < W * H; s0++) {
       if (!bin[s0] || lab[s0] >= 0) continue;
@@ -437,13 +439,32 @@
       }
       comps.push({ px, cx: sx / px.length, x0: a0, x1: a1, y0: b0, y1: b1 });
     }
-    // bỏ chấm bẩn, mẩu nét quá nhỏ; nét chạm mép vùng mà dẹt (mẩu khung) cũng bỏ
-    let cs = comps.filter(c => c.px.length >= 0.3 * S * S * 0.5 && Math.max(c.x1 - c.x0, c.y1 - c.y0) + 1 >= 0.8 * S &&
+    // ---- khung ô: vết dài (cạnh khung, có thể nghiêng / cong) → tìm các vạch dọc, vạch ngang của khung,
+    // lấy phần bên trong khung chứa tâm ô dự kiến; bỏ khung và mọi nét nằm ngoài (chữ in quanh ô, ô bên cạnh)
+    const isFrame = c => { const bw = c.x1 - c.x0 + 1, bh = c.y1 - c.y0 + 1; return (bw > 0.45 * W || bh > 0.55 * H) && c.px.length < 0.3 * bw * bh; };
+    const fr = comps.filter(isFrame);
+    let ix0 = 0, ix1 = W - 1, iy0 = 0, iy1 = H - 1;
+    if (fr.length) {
+      const colN = new Int32Array(W), rowN = new Int32Array(H);
+      for (const c of fr) for (const q of c.px) { colN[q % W]++; rowN[(q - q % W) / W]++; }
+      const cx = (bx0 + bx1) / 2 - x0, cy = (by0 + by1) / 2 - y0, CX = cx * S, CY = cy * S;
+      // vạch: cột / hàng có nhiều điểm khung (cạnh nghiêng vẫn dồn vào vài cột liền nhau)
+      const lines = (N, len, n) => { const out = []; for (let i = 0; i < n; i++) if (N[i] > 0.3 * len) out.push(i); return out; };
+      const vx = lines(colN, H, W), hy = lines(rowN, W, H);
+      for (const x of vx) { if (x < CX - 0.15 * (bx1 - bx0) * S) ix0 = Math.max(ix0, x + 2); else if (x > CX + 0.15 * (bx1 - bx0) * S) ix1 = Math.min(ix1, x - 2); }
+      for (const y of hy) { if (y < CY - 0.2 * (by1 - by0) * S) iy0 = Math.max(iy0, y + 2); else if (y > CY + 0.2 * (by1 - by0) * S) iy1 = Math.min(iy1, y - 2); }
+      for (const c of fr) for (const q of c.px) { bin[q] = 0; dk[q] = 0; }
+    }
+    // bỏ chấm bẩn, mẩu nét quá nhỏ; nét nằm ngoài khung; nét chạm mép vùng mà dẹt (mẩu khung) cũng bỏ
+    let cs = comps.filter(c => !isFrame(c) && (c.x0 + c.x1) / 2 >= ix0 && (c.x0 + c.x1) / 2 <= ix1 && (c.y0 + c.y1) / 2 >= iy0 && (c.y0 + c.y1) / 2 <= iy1).filter(c => c.px.length >= 0.3 * S * S * 0.5 && Math.max(c.x1 - c.x0, c.y1 - c.y0) + 1 >= 0.8 * S &&
       !((c.y1 - c.y0 + 1) < 0.5 * S && (c.y0 < 2 || c.y1 > H - 3)) && !((c.x1 - c.x0 + 1) < 0.5 * S && (c.x0 < 2 || c.x1 > W - 3)));
     if (!cs.length) return { text: '', conf: 0, n: 0 };
     // chiều cao chữ số chủ đạo; bỏ nét thấp hơn nhiều (dấu chấm, gạch chân)
     const hs = cs.map(c => c.y1 - c.y0 + 1).sort((a, b) => a - b), hMed = hs[Math.floor(hs.length / 2)];
     cs = cs.filter(c => c.y1 - c.y0 + 1 >= 0.45 * hMed);
+    // chữ in "SỐ PHÁCH" / "STT" ở đầu ô: nhỏ (cao < 2,6 mm) và nằm sát mép trên phần trong khung
+    cs = cs.filter(c => !(c.y1 - c.y0 + 1 < 2.6 * S && (c.y0 + c.y1) / 2 < iy0 + 0.3 * (iy1 - iy0)));
+    if (!cs.length) return { text: '', conf: 0, n: 0 };
     // gom các mảnh chồng lên nhau theo chiều ngang thành một chữ số
     cs.sort((a, b) => a.x0 - b.x0);
     const groups = [];
@@ -451,6 +472,22 @@
       const g = groups[groups.length - 1];
       if (g && Math.min(g.x1, c.x1) - Math.max(g.x0, c.x0) > 0.4 * Math.min(g.x1 - g.x0, c.x1 - c.x0)) { g.cs.push(c); g.x0 = Math.min(g.x0, c.x0); g.x1 = Math.max(g.x1, c.x1); }
       else groups.push({ cs: [c], x0: c.x0, x1: c.x1 });
+    }
+    // 2 chữ số viết dính nhau (VD "04" liền nét) thành 1 vết rộng: tách ở cột ít mực nhất giữa vết
+    for (let gi = 0; gi < groups.length; gi++) {
+      const g = groups[gi], gw = g.x1 - g.x0 + 1;
+      if (g.cs.length !== 1 || gw < 1.15 * hMed) continue;
+      const c = g.cs[0], col = new Int32Array(gw);
+      for (const q of c.px) col[(q % W) - g.x0]++;
+      let best = -1, bv = 1e9;
+      for (let x = Math.floor(gw * 0.3); x <= Math.ceil(gw * 0.7); x++) if (col[x] < bv) { bv = col[x]; best = x; }
+      if (best < 0 || bv > 0.25 * hMed) continue;
+      const cut = g.x0 + best, A = [], Bp = [];
+      for (const q of c.px) ((q % W) < cut ? A : Bp).push(q);
+      const mk = px => { let a0 = W, a1 = 0, b0 = H, b1 = 0, sx = 0; for (const q of px) { const qx = q % W, qy = (q - qx) / W; a0 = Math.min(a0, qx); a1 = Math.max(a1, qx); b0 = Math.min(b0, qy); b1 = Math.max(b1, qy); sx += qx; } return { px, cx: sx / px.length, x0: a0, x1: a1, y0: b0, y1: b1 }; };
+      if (A.length < 0.15 * c.px.length || Bp.length < 0.15 * c.px.length) continue;
+      const ca = mk(A), cb = mk(Bp);
+      groups.splice(gi, 1, { cs: [ca], x0: ca.x0, x1: ca.x1 }, { cs: [cb], x0: cb.x0, x1: cb.x1 }); gi++;
     }
     let text = '', conf = 1;
     for (const g of groups) {
