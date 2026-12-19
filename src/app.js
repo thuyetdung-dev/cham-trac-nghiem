@@ -145,7 +145,7 @@
     schedulePush();
     return saved;
   };
-  const APP_BUILD = 'v99';
+  const APP_BUILD = 'v100';
   const B = () => S.batches.find(b => b.id === S.cur);
   // ---- nhắc tải bảng điểm / ảnh phiếu sau mỗi phòng thi (ghi nhận trên từng thiết bị) ----
   const expKey = id => 'tn_exp_' + id, lastKey = id => 'tn_last_' + id;
@@ -1351,7 +1351,7 @@
       ${nk ? '' : `<div class="warnbox">Đợt này chưa có đáp án. Vẫn quét được, nhưng nên nhập đáp án (tab 📝 Đáp án) trước khi chấm.</div>`}
       <div class="grid2" style="margin-top:6px">
         <label class="btn pri big">🖼 Chọn ảnh có sẵn<input type="file" accept="image/*" multiple class="hidden" data-file="many"></label>
-        <label class="btn big">📸 Chụp ảnh<input type="file" accept="image/*" capture="environment" class="hidden" data-file="one"></label>
+        <button class="btn big" data-act="camscan">📸 Chụp ảnh (tự căn, tự chụp)</button><input type="file" accept="image/*" capture="environment" class="hidden" data-file="one" id="camFallback">
       </div>
       <button class="btn full" data-act="gdrive" style="margin-top:8px">☁️ Lấy ảnh từ Google Drive</button>
       <div class="mute" style="margin-top:8px">Ở bước này app <b>chỉ đọc phiếu, chưa tính điểm</b>. Quét xong sang <b>2 · Rà soát</b> để sửa các phiếu đọc sai, rồi sang <b>3 · Chấm bài</b> bấm chấm một lần.</div>
@@ -1954,11 +1954,19 @@ Chữ nào không đọc được thì để chuỗi rỗng, không đoán.`;
 
   // ---------------- camera ----------------
   const CAM = { stream: null, on: false, busy: false, stable: 0, prev: null, armed: true, timer: null, showing: false };
-  async function openCam() {
-    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { toast('Trình duyệt không hỗ trợ camera trực tiếp – dùng "Chụp và chấm".', 4000); return; }
+  // mode 'scan' (nút Chụp ảnh): khung căn chỉnh + tự chụp khi app đọc được phiếu, chỉ quét (chưa tính điểm) như chọn ảnh;
+  // mode mặc định (Chấm bằng camera): chấm và hiện điểm ngay
+  async function openCam(mode) {
+    const scan = mode === 'scan';
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      if (scan && $('#camFallback')) { toast('Máy này không mở được camera trực tiếp – mở máy ảnh để chụp', 3000); $('#camFallback').click(); return; }
+      toast('Trình duyệt không hỗ trợ camera trực tiếp – dùng "Chụp và chấm".', 4000); return;
+    }
+    CAM.scan = scan; CAM.nScan = 0;
     const el = document.createElement('div'); el.id = 'cam';
     el.innerHTML = `<div class="vbox"><video playsinline muted></video><canvas id="camOv"></canvas><div class="msg" id="camMsg">Đang mở camera…</div>
-      <div class="opts"><label><input type="checkbox" id="optAuto" ${S.set.autoNext ? 'checked' : ''}> Chấm liên tiếp</label><label><input type="checkbox" id="optSnd" ${S.set.sound ? 'checked' : ''}> Âm báo</label></div>
+      ${scan ? '<div class="camcount" id="camCount">Đã chụp: 0 phiếu</div>' : ''}
+      <div class="opts">${scan ? '' : `<label><input type="checkbox" id="optAuto" ${S.set.autoNext ? 'checked' : ''}> Chấm liên tiếp</label>`}<label><input type="checkbox" id="optSnd" ${S.set.sound ? 'checked' : ''}> Âm báo</label></div>
       <div class="prog" id="camProg"></div><div id="camCard" class="rescard hidden"></div></div>
       <div class="bar"><button class="btn" id="camShot">Chụp ngay</button><button class="btn danger" id="camClose">Đóng</button></div>`;
     document.body.appendChild(el);
@@ -1967,11 +1975,11 @@ Chữ nào không đọc được thì để chuỗi rỗng, không đoán.`;
     const shot = el.querySelector('#camShot');
     shot.disabled = true;
     shot.onclick = capture;
-    el.querySelector('#optAuto').onchange = e => { S.set.autoNext = e.target.checked; save('set'); };
+    el.querySelector('#optAuto')?.addEventListener('change', e => { S.set.autoNext = e.target.checked; save('set'); });
     el.querySelector('#optSnd').onchange = e => { S.set.sound = e.target.checked; save('set'); };
     let stream;
     try {
-      stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } } });
+      stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: 'environment' }, width: { ideal: scan ? 2560 : 1920 }, height: { ideal: scan ? 1440 : 1080 } } });
     } catch (e) {
       el.querySelector('#camMsg').textContent = 'Không mở được camera (' + e.name + '). Hãy cho phép camera hoặc dùng "Chụp và chấm".';
       return;
@@ -1988,6 +1996,35 @@ Chữ nào không đọc được thì để chuỗi rỗng, không đoán.`;
     shot.disabled = false;
     el.querySelector('#camMsg').textContent = 'Đưa phiếu vào khung, thấy đủ 6 ô vuông đen';
     loop();
+  }
+  // khung căn chỉnh khi chưa thấy phiếu: khung tỉ lệ vùng tô, 6 ô vuông mẫu ở 4 góc + 2 giữa mép
+  function drawGuide(ctx, X, Y, W, H, color) {
+    const b = B(), Lx = (sheetOf(b) === 'pdlp' || isPhach(b)) ? L.std4p : isBgd(b) ? (L.bgd25 || L) : L, M = (Lx && Lx.markers) || L.markers;
+    const zw = (M.tr[0] - M.tl[0]), zh = (M.bl[1] - M.tl[1]), asp = zw / zh;
+    let gh = H * 0.82, gw = gh * asp; if (gw > W * 0.9) { gw = W * 0.9; gh = gw / asp; }
+    const x0 = X + (W - gw) / 2, y0 = Y + (H - gh) / 2, s = Math.max(14, gw * 0.04);
+    ctx.save(); ctx.strokeStyle = color; ctx.lineWidth = 3; ctx.setLineDash([10, 8]); ctx.strokeRect(x0, y0, gw, gh); ctx.setLineDash([]);
+    ctx.fillStyle = color + '55';
+    const mk = [[0, 0], [1, 0], [0, (M.ml[1] - M.tl[1]) / zh], [1, (M.mr[1] - M.tr[1]) / zh], [0, 1], [1, 1]];
+    for (const [u, v] of mk) { const cx = x0 + u * gw, cy = y0 + v * gh; ctx.fillRect(cx - s / 2, cy - s / 2, s, s); ctx.strokeRect(cx - s / 2, cy - s / 2, s, s); }
+    ctx.restore();
+  }
+  // đánh giá khung đã thấy: đủ lớn, không nghiêng quá, đủ sáng → mới tự chụp
+  function camQuality(F, small) {
+    const P = ['tl', 'tr', 'br', 'bl'].map(k => F[k]);
+    let area = 0; for (let i = 0; i < 4; i++) { const a = P[i], c = P[(i + 1) % 4]; area += a[0] * c[1] - c[0] * a[1]; } area = Math.abs(area) / 2;
+    const frac = area / (small.width * small.height);
+    const d = (a, c) => Math.hypot(a[0] - c[0], a[1] - c[1]);
+    const t = d(P[0], P[1]), b = d(P[3], P[2]), l = d(P[0], P[3]), r = d(P[1], P[2]);
+    const skew = Math.max(t / b, b / t, l / r, r / l);
+    const g = small.getContext('2d').getImageData(Math.round(small.width * 0.3), Math.round(small.height * 0.3), Math.round(small.width * 0.4), Math.round(small.height * 0.4)).data;
+    let sum = 0; for (let i = 0; i < g.length; i += 16) sum += g[i] + g[i + 1] + g[i + 2]; const lum = sum / (g.length / 16) / 3;
+    // phiếu dọc trong khung hình ngang (hoặc ngược lại) không thể lấp kín: xét theo chiều phiếu chiếm nhiều nhất
+    const xs = P.map(p => p[0]), ys = P.map(p => p[1]), fill = Math.max((Math.max(...xs) - Math.min(...xs)) / small.width, (Math.max(...ys) - Math.min(...ys)) / small.height);
+    if (fill < 0.5 || frac < 0.12) return 'Đưa camera lại gần hơn – phiếu chiếm gần kín khung';
+    if (skew > 1.18) return 'Cầm máy song song với mặt giấy (đang nghiêng)';
+    if (lum < 80) return 'Hơi tối – ra chỗ sáng hơn hoặc bật đèn';
+    return '';
   }
   function closeCam() {
     if (S.cur && needExport(S.cur)) setTimeout(() => toast('Chấm xong phòng này? Nhớ tải bảng điểm và ảnh phiếu ở tab Kết quả.', 5000), 300);
@@ -2011,20 +2048,23 @@ Chữ nào không đọc được thì để chuỗi rỗng, không đoán.`;
     const fr = fitRect(small.width, small.height, ov.width, ov.height);
     const prog = $('#camProg');
     if (!F.ok) {
+      if (CAM.scan) drawGuide(ctx, fr.ox, fr.oy, small.width * fr.k, small.height * fr.k, '#facc15');
       CAM.stable = 0; CAM.prev = null; prog.style.width = '0'; CAM.lost = (CAM.lost || 0) + 1;
       // chỉ sẵn sàng chấm phiếu mới khi phiếu cũ đã ra khỏi khung đủ lâu (tránh chấm lại 1 phiếu nhiều lần)
-      if (!CAM.showing && CAM.lost >= 4) { CAM.armed = true; $('#camMsg').textContent = 'Đưa phiếu vào khung, thấy đủ 6 ô vuông đen'; }
+      if (!CAM.showing && CAM.lost >= 4) { CAM.armed = true; $('#camMsg').textContent = CAM.scan ? 'Đặt phiếu phẳng, đưa 6 ô vuông đen vào 6 ô vàng' : 'Đưa phiếu vào khung, thấy đủ 6 ô vuông đen'; }
       return;
     }
     CAM.lost = 0;
+    const hint = CAM.scan ? camQuality(F, small) : '';
     const P = ['tl', 'tr', 'br', 'bl'].map(k => [F[k][0] * fr.k + fr.ox, F[k][1] * fr.k + fr.oy]);
-    ctx.strokeStyle = '#22c55e'; ctx.lineWidth = 3; ctx.beginPath(); P.forEach((p, i) => i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])); ctx.closePath(); ctx.stroke();
+    ctx.strokeStyle = hint ? '#f97316' : '#22c55e'; ctx.lineWidth = 3; ctx.beginPath(); P.forEach((p, i) => i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])); ctx.closePath(); ctx.stroke();
     for (const k of ['tl', 'tr', 'br', 'bl', 'ml', 'mr']) { ctx.beginPath(); ctx.arc(F[k][0] * fr.k + fr.ox, F[k][1] * fr.k + fr.oy, 9, 0, 7); ctx.stroke(); }
     const diag = Math.hypot(small.width, small.height);
     const shift = CAM.prev ? Math.max(...['tl', 'tr', 'br', 'bl'].map(k => Math.hypot(F[k][0] - CAM.prev[k][0], F[k][1] - CAM.prev[k][1]))) : 1e9;
     CAM.stable = shift < diag * 0.012 ? CAM.stable + 1 : 1; CAM.prev = F;
     if (CAM.showing || !CAM.armed) { prog.style.width = '0'; return; }
-    $('#camMsg').textContent = 'Đã thấy phiếu – giữ yên…';
+    if (hint) { CAM.stable = 0; prog.style.width = '0'; $('#camMsg').textContent = hint; return; }
+    $('#camMsg').textContent = CAM.scan ? 'Đã căn đúng – giữ yên, app tự chụp…' : 'Đã thấy phiếu – giữ yên…';
     prog.style.width = Math.min(100, CAM.stable / 4 * 100) + '%';
     if (CAM.stable >= 4) capture();
   }
@@ -2032,11 +2072,25 @@ Chữ nào không đọc được thì để chuỗi rỗng, không đoán.`;
     const v = CAM.video, msg = $('#camMsg');
     if (!CAM.on || CAM.busy || !v?.videoWidth || !msg) return;
     CAM.busy = true;
-    msg.textContent = 'Đang chấm…';
+    msg.textContent = CAM.scan ? 'Đang chụp và đọc phiếu…' : 'Đang chấm…';
     try {
-      const r = await gradeSource(v, v.videoWidth, v.videoHeight, S.cur);
+      const r = await gradeSource(v, v.videoWidth, v.videoHeight, S.cur, !!CAM.scan);
       if (!msg.isConnected) return;
-      if (!r.ok) { beep(false); msg.textContent = r.reason; return; }
+      // chế độ chụp tự động: chưa đọc được thì im lặng chờ khung sau (không lưu ảnh hỏng)
+      if (!r.ok) { if (CAM.scan) { CAM.stable = 0; msg.textContent = 'Chưa đọc rõ – giữ yên, đặt phiếu phẳng…'; return; } beep(false); msg.textContent = r.reason; return; }
+      if (CAM.scan) {
+        CAM.armed = false; lastResult = r; beep(true);
+        if (!r.dup) CAM.nScan++;
+        const cnt = $('#camCount'); if (cnt) cnt.textContent = 'Đã chụp: ' + CAM.nScan + ' phiếu';
+        const card = $('#camCard'); card.classList.remove('hidden');
+        const rec = r.rec, who = rec.lay === 'std4p' ? `<b style="color:#d00">Phách ${esc(rec.phach || '?')}</b> · STT ${esc(rec.sbd || '?')}` : esc(idText(B(), rec));
+        card.innerHTML = `<div style="font-size:1.15em">✔ ${r.dup ? 'Phiếu này đã có – không lưu thêm' : 'Đã chụp'}: ${who} · Mã đề ${esc(rec.made || '?')}</div>
+          ${(rec.warn || []).length || rec.idCheck ? '<div class="mute" style="margin-top:4px">Có chỗ cần rà soát – xem ở bước 2 · Rà soát</div>' : ''}
+          <div class="mute" style="margin-top:4px">Bỏ phiếu này ra, đưa phiếu tiếp theo vào khung.</div>`;
+        clearTimeout(CAM.nextT); CAM.nextT = setTimeout(() => card.classList.add('hidden'), 1800);
+        msg.textContent = 'Bỏ phiếu này ra, đưa phiếu tiếp theo vào';
+        return;
+      }
       CAM.armed = false; CAM.showing = true; lastResult = r;
       beep(true);
       const card = $('#camCard'); card.classList.remove('hidden');
@@ -3988,6 +4042,7 @@ Trả về DUY NHẤT một đối tượng JSON (không giải thích) dạng:
     else if (act === 'qrcode') loginWithCode(($('#lgCode') || {}).value);
     else if (act === 'localmode') { LS.set('tn_mode', 'local'); await openDB('cham-tn-pdl'); await loadLocal(); view = 'home'; render(); }
     else if (act === 'cam') openCam();
+    else if (act === 'camscan') openCam('scan');
     else if (act === 'nextsheet') { lastResult = null; render(); }
     else if (act === 'gradeall') gradeAll();
     else if (act === 'dropfail') { const a = FAILED.get(S.cur) || [], i = t.dataset.i; (i === 'all' ? a.splice(0) : a.splice(+i, 1)).forEach(f => f.url && URL.revokeObjectURL(f.url)); render(); }

@@ -208,3 +208,4 @@ nav.tabs .nbadge{position:absolute;top:3px;left:calc(50% + 8px);min-width:18px;h
 #progBox .pbbar{height:14px;background:#e5e7eb;border-radius:8px;overflow:hidden}
 #progBox .pbbar i{display:block;height:100%;width:0;background:#22c55e;transition:width .15s}
 label.fl{display:block;margin-top:10px;font-weight:600}label.fl input{margin-top:4px;font-weight:400}
+#cam .camcount{position:absolute;left:8px;top:44px;background:#000a;color:#fff;border-radius:9px;padding:5px 10px;font-weight:700;font-size:calc(14px * var(--fz))}
